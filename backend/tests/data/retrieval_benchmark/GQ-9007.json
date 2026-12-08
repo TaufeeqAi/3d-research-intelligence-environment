@@ -1,0 +1,88 @@
+{
+  "question_id": "GQ-9007",
+  "benchmark_version": "0.0.1",
+  "split": "dev",
+  "question": "What are the limitations of WorldSim and DreamFlow?",
+  "category": "synthesis",
+  "difficulty_tags": [
+    "multi_paper"
+  ],
+  "expected_papers": {
+    "required": [
+      {
+        "corpus_paper_id": "FIX-WORLDSIM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:1fa95f77eb7a1ccb90c743c89df8b009eb8cfd6f10d9b7a9bd38e27f26e255a3"
+      },
+      {
+        "corpus_paper_id": "FIX-DREAMFLOW",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:8327815cc7afc41bad53e94be187120208283333554fd331191d5b2d0b4c0ec0"
+      }
+    ],
+    "acceptable": []
+  },
+  "gold_spans": [
+    {
+      "span_id": "S1",
+      "paper_version": {
+        "corpus_paper_id": "FIX-WORLDSIM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:1fa95f77eb7a1ccb90c743c89df8b009eb8cfd6f10d9b7a9bd38e27f26e255a3"
+      },
+      "page": 2,
+      "span_kind": "text",
+      "section_kind": "limitations",
+      "exact_text": "Our model fails on rollouts longer than 64 frames, where errors accumulate and objects drift."
+    },
+    {
+      "span_id": "S2",
+      "paper_version": {
+        "corpus_paper_id": "FIX-DREAMFLOW",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:8327815cc7afc41bad53e94be187120208283333554fd331191d5b2d0b4c0ec0"
+      },
+      "page": 2,
+      "span_kind": "text",
+      "section_kind": "limitations",
+      "exact_text": "DreamFlow is slow at inference, taking 12 seconds per rollout, and it was evaluated only on daytime scenes."
+    }
+  ],
+  "reference_claims": [
+    {
+      "claim_id": "RC-01",
+      "text": "WorldSim fails on rollouts longer than 64 frames.",
+      "importance": "essential",
+      "span_ids": [
+        "S1"
+      ]
+    },
+    {
+      "claim_id": "RC-02",
+      "text": "DreamFlow is slow at inference and was tested on daytime scenes only.",
+      "importance": "essential",
+      "span_ids": [
+        "S2"
+      ]
+    }
+  ],
+  "counterevidence": [],
+  "negative_answer": {
+    "is_negative": false
+  },
+  "rubric": [
+    {
+      "criterion_id": "C1",
+      "description": "States what the cited passage reports, with its scope.",
+      "max_points": 2
+    }
+  ],
+  "provenance": {
+    "annotators": [
+      "fixture"
+    ],
+    "guideline_version": "1.0",
+    "created_at": "2026-12-08",
+    "adjudication_notes": "Synthetic fixture over two generated test papers. Single annotator, not adjudicated: it checks the evaluation code, not retrieval quality."
+  }
+}

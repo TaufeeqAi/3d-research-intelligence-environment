@@ -281,6 +281,29 @@ class RelationshipBasis(StrEnum):
     HUMAN = "human"
 
 
+class StructuralPredicate(StrEnum):
+    """Graph edges that restate a canonical record rather than a scientific statement.
+
+    Each one is read off a foreign key or a mention row, so it carries no basis and no review
+    status of its own; the record it restates is its provenance (invariant I7).
+    """
+
+    HAS_VERSION = "HAS_VERSION"  # paper -> paper_version
+    HAS_EXPERIMENT = "HAS_EXPERIMENT"  # paper_version -> experiment
+    HAS_RESULT = "HAS_RESULT"  # experiment -> result
+    RESULT_FOR = "RESULT_FOR"  # result -> entity: the method or model the value belongs to
+    MENTIONS = "MENTIONS"  # paper_version -> entity: an entity mention with its span
+
+
+class GraphRecordType(StrEnum):
+    """Canonical records a structural graph edge can stand for."""
+
+    PAPER_VERSION = "paper_version"
+    EXPERIMENT = "experiment"
+    RESULT = "result"
+    ENTITY_MENTION = "entity_mention"
+
+
 # ------------------------------------------------------------------ analysis
 class ConflictType(StrEnum):
     DIRECT_EMPIRICAL = "direct_empirical"
@@ -382,6 +405,13 @@ class ProjectionStatus(StrEnum):
     CURRENT = "current"
     STALE = "stale"
     FAILED = "failed"
+
+
+class ChunkType(StrEnum):
+    """What a retrieval chunk was cut from: running text, or one table with its caption."""
+
+    TEXT = "text"
+    TABLE = "table"
 
 
 class ReviewableType(StrEnum):

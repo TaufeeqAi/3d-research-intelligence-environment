@@ -2,10 +2,23 @@
 
 from fastapi import APIRouter
 
-from app.api.routes import claims, health, identity, library
+from app.api.routes import (
+    claims,
+    documents,
+    graph,
+    health,
+    identity,
+    ingestion,
+    library,
+    research,
+)
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(health.router)
 api_router.include_router(identity.router)
 api_router.include_router(library.router)
 api_router.include_router(claims.router)
+api_router.include_router(ingestion.router)
+api_router.include_router(documents.router)
+api_router.include_router(research.router)
+api_router.include_router(graph.router)

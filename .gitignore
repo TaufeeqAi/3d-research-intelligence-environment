@@ -37,3 +37,6 @@ Thumbs.db
 
 # Crash dumps from shell tools
 *.stackdump
+
+# Local object storage of the backend (uploaded papers, pipeline artifacts)
+backend/.data/

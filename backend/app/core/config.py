@@ -7,7 +7,7 @@ file that is never committed. See ``.env.example`` at the repository root.
 from functools import lru_cache
 from typing import Literal, Self
 
-from pydantic import AliasChoices, Field, model_validator
+from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["local", "test", "ci", "staging", "production"]
@@ -62,6 +62,68 @@ class Settings(BaseSettings):
         default=False, validation_alias=AliasChoices("OTEL_SDK_DISABLED")
     )
 
+    # Object storage for uploaded files and pipeline artifacts. "filesystem" keeps them under
+    # storage_path (local work and tests); "s3" talks to MinIO or any S3-compatible store.
+    storage_backend: Literal["filesystem", "s3"] = "filesystem"
+    storage_path: str = ".data/objects"
+    s3_endpoint_url: str | None = "http://127.0.0.1:9000"
+    s3_bucket: str = "research-documents"
+    s3_region: str = "us-east-1"
+    s3_access_key: SecretStr | None = None
+    s3_secret_key: SecretStr | None = None
+
+    # Ingestion. Uploads above the limit are refused before anything is stored.
+    upload_max_bytes: int = Field(default=50 * 1024 * 1024, gt=0)
+    parser_timeout_seconds: int = Field(default=120, gt=0)
+    parser_max_pages: int = Field(default=300, gt=0)
+    parser_memory_bytes: int = Field(default=1536 * 1024 * 1024, gt=0)
+
+    # "builtin" is the deterministic rule-based extractor that needs no provider; "anthropic"
+    # uses Claude for extraction and an independent Claude call for support checks (V3).
+    extractor: Literal["builtin", "anthropic"] = "builtin"
+    anthropic_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ANTHROPIC_API_KEY", "RESEARCH_ANTHROPIC_API_KEY"),
+    )
+    extraction_model: str = "claude-opus-5-5"
+    verification_model: str = "claude-sonnet-5-5"
+    extraction_token_budget: int = Field(default=400_000, gt=0)
+
+    # Search index (ADR-007). "qdrant" talks to a Qdrant server. "memory" keeps the index inside
+    # the process: it is lost on exit and not shared with other processes, so it is for tests.
+    vector_backend: Literal["qdrant", "memory"] = "qdrant"
+    qdrant_url: str = "http://127.0.0.1:6333"
+    qdrant_api_key: SecretStr | None = None
+    qdrant_timeout_seconds: int = Field(default=60, gt=0)
+    index_prefix: str = Field(default="research", pattern=r"^[a-z][a-z0-9_]{0,30}$")
+
+    # Embeddings. "hashing" is the built-in lexical embedding that needs no model. "http" calls
+    # a service with the common POST /embeddings contract and sends document text to it.
+    embedder: Literal["hashing", "http"] = "hashing"
+    embedding_dimensions: int = Field(default=384, ge=32, le=8192)
+    embedding_url: str | None = None
+    embedding_model: str | None = None
+    embedding_model_version: str = "1"
+    embedding_api_key: SecretStr | None = None
+    embedding_send_dimensions: bool = False
+
+    retrieval_mode: Literal["keyword", "dense", "hybrid"] = "hybrid"
+    retrieval_top_k: int = Field(default=10, ge=1, le=50)
+    retrieval_candidates: int = Field(default=50, ge=10, le=500)
+    reranker: Literal["none", "lexical"] = "none"
+
+    # Answers. "builtin" quotes the best-matching sentences and writes nothing of its own;
+    # "anthropic" drafts with Claude and checks support with an independent Claude call.
+    synthesizer: Literal["builtin", "anthropic"] = "builtin"
+    synthesis_model: str = "claude-opus-5-5"
+    research_top_k: int = Field(default=8, ge=1, le=50)
+    research_max_statements: int = Field(default=6, ge=1, le=20)
+    research_token_budget: int = Field(default=60_000, gt=0)
+
+    worker_poll_seconds: float = Field(default=2.0, gt=0)
+    worker_lease_seconds: int = Field(default=900, ge=60)
+    worker_max_attempts: int = Field(default=3, ge=1)
+
     @property
     def effective_migration_database_url(self) -> str:
         return self.migration_database_url or self.database_url
@@ -75,6 +137,20 @@ class Settings(BaseSettings):
                 raise ValueError("RESEARCH_AUTH_MODE=dev is not allowed in staging or production")
             if any("localhost" in origin for origin in self.cors_origins):
                 raise ValueError("localhost CORS origins are not allowed in staging or production")
+            if self.storage_backend != "s3":
+                raise ValueError("RESEARCH_STORAGE_BACKEND must be s3 in staging or production")
+            if self.vector_backend != "qdrant":
+                raise ValueError("RESEARCH_VECTOR_BACKEND must be qdrant in staging or production")
+        key = self.anthropic_api_key
+        has_key = key is not None and bool(key.get_secret_value())
+        if self.extractor == "anthropic" and not has_key:
+            raise ValueError("RESEARCH_EXTRACTOR=anthropic needs ANTHROPIC_API_KEY")
+        if self.synthesizer == "anthropic" and not has_key:
+            raise ValueError("RESEARCH_SYNTHESIZER=anthropic needs ANTHROPIC_API_KEY")
+        if self.embedder == "http" and not (self.embedding_url and self.embedding_model):
+            raise ValueError(
+                "RESEARCH_EMBEDDER=http needs RESEARCH_EMBEDDING_URL and RESEARCH_EMBEDDING_MODEL"
+            )
         return self
 
 

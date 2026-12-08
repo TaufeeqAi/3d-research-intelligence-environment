@@ -7,6 +7,7 @@ from app.domain.vocabulary import (
     FailureClass,
     IngestionState,
     RunStatus,
+    VerificationStatus,
 )
 from app.infrastructure.postgres.schema import (
     Item,
@@ -21,16 +22,64 @@ from app.infrastructure.postgres.schema import (
     user_ref,
 )
 
+# The states that hold a job in the pipeline. At most one such job exists per paper version.
+UNFINISHED_INGESTION_STATES = ", ".join(
+    f"'{state.value}'"
+    for state in IngestionState
+    if state not in {IngestionState.COMPLETED, IngestionState.FAILED, IngestionState.CANCELLED}
+)
+# The states a worker may pick up: every working stage, and a retry waiting for its time.
+READY_INGESTION_STATES = ", ".join(
+    f"'{state.value}'"
+    for state in IngestionState
+    if state
+    not in {
+        IngestionState.COMPLETED,
+        IngestionState.FAILED,
+        IngestionState.CANCELLED,
+        IngestionState.NEEDS_REVIEW,
+    }
+)
+
 ingestion_jobs = define(
     "ingestion_jobs",
     Scope.WORKSPACE,
     ref("asset_id", "document_assets"),
+    ref("paper_version_id", "paper_versions"),
     enum_column("state", IngestionState, default=IngestionState.UPLOADED),
     enum_column("failed_stage", IngestionState, nullable=True),
     enum_column("failure_class", FailureClass, nullable=True),
     Column("attempt_count", Integer, nullable=False, server_default=text("0")),
     jsonb("error"),
+    # Identifiers produced by finished stages (parse run, extraction run, artifacts), so a retry
+    # resumes at the failed stage with what came before it.
+    jsonb("stage_outputs", default="{}"),
+    # What the requester asked for (e.g. whether the paper title may come from the document).
+    jsonb("options", default="{}"),
+    # Earliest time a worker may pick the job up (backoff after a retryable failure).
+    timestamp("available_at", nullable=False),
+    # The worker holding the job, until when. An expired lease lets another worker take over.
+    Column("lease_owner", Text),
+    timestamp("lease_expires_at"),
+    timestamp("finished_at"),
     CheckConstraint("attempt_count >= 0", name="attempt_count_not_negative"),
+    CheckConstraint("(lease_owner IS NULL) = (lease_expires_at IS NULL)", name="lease_complete"),
+    CheckConstraint(
+        "(state IN ('COMPLETED', 'FAILED', 'CANCELLED')) = (finished_at IS NOT NULL)",
+        name="finished_at_matches_state",
+    ),
+    Index(
+        "uq_ingestion_jobs_unfinished_version",
+        "tenant_id",
+        "paper_version_id",
+        unique=True,
+        postgresql_where=text(f"state IN ({UNFINISHED_INGESTION_STATES})"),
+    ),
+    Index(
+        "ix_ingestion_jobs_ready",
+        "available_at",
+        postgresql_where=text(f"state IN ({READY_INGESTION_STATES})"),
+    ),
     mutable=True,
 )
 
@@ -51,6 +100,20 @@ def _run_columns() -> list[Item]:
 
 retrieval_runs = define("retrieval_runs", Scope.PROJECT, _run_columns())
 research_runs = define("research_runs", Scope.PROJECT, _run_columns())
+# The evidence bundle of an answer (Evidence Policy §7): one row per citation of a statement,
+# pointing at the span it cites, with the verification layers it passed. Written once.
+research_run_citations = define(
+    "research_run_citations",
+    Scope.PROJECT,
+    ref("research_run_id", "research_runs", Scope.PROJECT),
+    ref("evidence_span_id", "source_spans"),
+    Column("statement_ordinal", Integer, nullable=False),
+    Column("ordinal", Integer, nullable=False),
+    enum_column("verification_status", VerificationStatus),
+    jsonb("verification_details", default="{}"),
+    uq("research_run_id", "statement_ordinal", "ordinal", key="position"),
+    CheckConstraint("statement_ordinal >= 0 AND ordinal >= 0", name="ordinals_not_negative"),
+)
 evaluation_runs = define(
     "evaluation_runs",
     Scope.TENANT,
@@ -119,8 +182,21 @@ outbox_events = define(
     timestamp("processed_at"),
     Column("attempts", Integer, nullable=False, server_default=text("0")),
     Column("last_error", Text),
+    # Set while a relay worker delivers the event; an expired lease is picked up again.
+    Column("lease_owner", Text),
+    timestamp("lease_expires_at"),
+    # Earliest time of the next delivery attempt after a failure.
+    timestamp("available_at"),
     Index(
         "ix_outbox_events_pending",
+        "created_at",
+        postgresql_where=text("processed_at IS NULL"),
+    ),
+    # Events of one aggregate are delivered in order; this finds an earlier pending one.
+    Index(
+        "ix_outbox_events_aggregate_pending",
+        "tenant_id",
+        "aggregate_id",
         "created_at",
         postgresql_where=text("processed_at IS NULL"),
     ),

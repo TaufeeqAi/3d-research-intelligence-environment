@@ -15,9 +15,13 @@ from app.api.errors import install_error_handlers
 from app.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
 from app.api.routes import api_router
 from app.application.claims.service import ClaimService
+from app.application.extraction.service import ExtractionReadService
 from app.application.identity.service import IdentityService
+from app.application.ingestion.service import IngestionService
+from app.application.library.documents import DocumentService
 from app.application.library.service import LibraryService
-from app.application.system.readiness import ReadinessService
+from app.application.system.readiness import CallableProbe, ReadinessService
+from app.composition import blob_store_factory, graph_stack, retrieval_stack
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
 from app.core.telemetry import configure_tracing, instrument_app, shutdown_tracing
@@ -61,10 +65,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.database = database
-    app.state.readiness = ReadinessService([PostgresProbe(database)])
     app.state.identity = IdentityService(PostgresPrincipalDirectory(database.engine), units_of_work)
     app.state.library = LibraryService(units_of_work)
     app.state.claims = ClaimService(units_of_work)
+    stores = blob_store_factory(settings)
+    app.state.ingestion = IngestionService(
+        units_of_work, stores, max_upload_bytes=settings.upload_max_bytes
+    )
+    app.state.documents = DocumentService(units_of_work, stores)
+    app.state.extraction = ExtractionReadService(units_of_work)
+    stack = retrieval_stack(settings, units_of_work, stores)
+    app.state.search_index = stack.index
+    app.state.indexing = stack.indexing
+    app.state.retrieval = stack.retrieval
+    app.state.research = stack.research
+    graph = graph_stack(units_of_work, stores)
+    app.state.graph = graph.service
+    app.state.graph_projector = graph.projector
+    app.state.readiness = ReadinessService(
+        [PostgresProbe(database), CallableProbe("search_index", stack.index.reachable)]
+    )
 
     app.add_middleware(
         CORSMiddleware,

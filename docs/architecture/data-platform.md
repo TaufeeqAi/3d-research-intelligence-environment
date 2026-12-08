@@ -15,22 +15,24 @@ This document explains how the scientific ontology is stored and protected: wher
 
 ## 1. What exists
 
-- **69 tables** covering every group in ontology §8, created by migration `0002`.
-- **Tenant isolation** by PostgreSQL row-level security on all 66 tenant-owned tables.
+- **71 tables** covering every group in ontology §8: 69 created by migration `0002`, two added by `0004`.
+- **Tenant isolation** by PostgreSQL row-level security on all 68 tenant-owned tables.
 - **Invariants in the database**: immutability of evidence and history, the review lifecycle, and the cross-row rules I1, I3, I4, I5 and I8, enforced by constraints and triggers.
 - **A working path with no model involved**: a publication can be registered, versioned, given a parse run, evidence spans and claims, and those claims can be reviewed and corrected, through the HTTP API.
 - **An audit trail and a transactional outbox** written in the same transaction as every change.
+- **Ingestion and extraction (M3)**: uploaded PDFs are stored, parsed in a sandbox, extracted, verified against the evidence policy and persisted as canonical records by a worker, with machine verification. See [Ingestion and extraction](ingestion.md); migration `0003` adds what it needs.
+- **Retrieval and baseline question answering (M4)**: paper versions are chunked and indexed, and questions are answered with checked citations. See [Retrieval and baseline question answering](retrieval.md). Migration `0004` adds `document_chunks` (retrieval units, rebuildable from the parse output) and `research_run_citations` (the evidence bundle of an answer, immutable), and makes finished `retrieval_runs` and `research_runs` immutable.
+- **Scientific knowledge graph (M5)**: relationships and citations are derived from ingested papers and projected into `kg_nodes` and `kg_edges`. See [Scientific knowledge graph](knowledge-graph.md). Migration `0005` adds `paper_version_id` and `derivation` to `relationships` (with a unique index on derived relationships), `label`, `resolution` and `derivation` to `paper_citations`, and the projection's structural edges: every edge names exactly one canonical source (a relationship, a citation, or the record it restates).
 
 What is **not** built yet, and arrives with the milestone that needs it:
 
 | Not yet built | Arrives with |
 |---|---|
-| File upload, storage and parsing. A version is registered by the SHA-256 of its file; the bytes are not stored. | M3 |
-| Checking a span against stored parse output (locator rules R1, R3–R5). Spans entered through the API are trusted input from an authenticated researcher. | M3 |
-| Machine verification (`machine_verified`). Only human review is available. | M3 |
-| Services and endpoints for experiments, results, entities, relationships, conflict assessments and hypotheses. Their tables and database rules exist and are tested. | M3, M5, M7 |
+| Checking spans entered through the API against parse output when they are created. They are checked on request (`GET .../spans/{id}/resolution`, rules R1-R4); spans written by ingestion are checked before they are stored. | M4 |
+| Services and endpoints for relationships, conflict assessments and hypotheses. Their tables and database rules exist and are tested. Experiments, results and entities are readable since M3. | M5, M7 |
+| Handlers for outbox events (search index, graph projection). The worker delivers events in order and marks them processed. | M4, M5 |
 | OIDC sign-in. Only the development sign-in exists, and it cannot start in staging or production. | M11, or earlier if a shared deployment is needed |
-| The worker that delivers outbox events, and governed deletion of papers and assets. | M3, M11 |
+| Governed deletion of papers and assets. | M11 |
 
 ---
 
@@ -45,7 +47,7 @@ A rule is enforced at the lowest layer that can express it, and again above it w
 | **I3** A version's `content_hash` never changes and equals its primary asset's hash | Column trigger; deferred check that the primary asset exists and matches | Version registration is idempotent on the hash |
 | **I4** A relationship has the basis it claims | Check constraints; deferred trigger for the evidence basis | With the relationship services (M5) |
 | **I5** No reference crosses tenants or workspaces | Composite foreign keys that include `tenant_id` and `workspace_id`; row-level security; typed-reference trigger | The tenant comes only from the authenticated principal |
-| **I6** Extracted items name their extraction run | Check constraint | With extraction (M3) |
+| **I6** Extracted items name their extraction run | Check constraint | The ingestion pipeline sets the run on every item it stores |
 | **I8** An accepted hypothesis can be falsified | Check constraint; deferred trigger for the criterion | With the hypothesis services (M7) |
 | **I9** Conflicts are assessed between claims or results | Check constraint; no paper-to-paper predicate exists | — |
 | **I11** No field is a probability of truth | Unit test over all column names | — |
@@ -65,11 +67,14 @@ Deferred checks run at commit. A transaction may therefore insert a claim and it
 4. The application role (`research_app`) does not own the tables and cannot bypass row-level security. The schema owner (`research_owner`) is exempt and is used only by migrations and operator commands.
 5. Composite foreign keys make cross-tenant references impossible even for the schema owner.
 
-One function reads across tenants: `resolve_principal(issuer, subject)`. It is needed to find out which tenant an identity belongs to, and it returns only identifiers and status.
+Four functions read across tenants, each returning only identifiers, status and leases:
+
+- `resolve_principal(issuer, subject)` finds the tenant an identity belongs to;
+- `claim_ingestion_job`, `claim_outbox_events` and `complete_outbox_event` let a worker find and lease work of any tenant (ADR-021). The work itself then runs in a unit of work scoped to that tenant.
 
 Trigger functions that check invariants run with the owner's rights, so row-level security cannot hide the rows they need. They only raise an error or stay silent.
 
-**Consequences to remember.** A tenant cannot be created by the application: use the operator command (§6). A background worker that must read several tenants (the outbox relay) will need its own role and policy; that decision belongs to M3.
+**Consequences to remember.** A tenant cannot be created by the application: use the operator command (§6). Background workers use the application role too: they reach other tenants only through the functions above, never by reading tables directly.
 
 ---
 

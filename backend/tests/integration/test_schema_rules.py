@@ -419,6 +419,7 @@ def test_a_finished_extraction_run_is_frozen(alpha: Lab, app_engine: Engine) -> 
             prompt_version="1",
             schema_name="claims",
             schema_version="1",
+            config_hash="0" * 64,
         )
         connection.execute(
             text(

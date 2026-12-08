@@ -8,6 +8,7 @@
 | Date | 2026-12-08 |
 | Deciders | Principal architecture (pending approval) |
 | Milestone | M3 Ingestion and extraction (research workflows from M4) |
+| Amended by | ADR-021: ingestion (workflow A) runs as a PostgreSQL-backed stage pipeline. ADR-022: the baseline of question answering (workflow B) runs as a bounded in-process pipeline |
 
 ## Context
 

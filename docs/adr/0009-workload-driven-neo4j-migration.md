@@ -60,7 +60,7 @@ Migration = implement the graph port for the new engine, build the projection fr
 
 ## Validation criteria
 
-- [ ] The graph port has a contract test suite that any engine implementation must pass.
+- [ ] The graph port has a contract test suite that any engine implementation must pass. *The port exists (`GraphRepository` in `application/ports.py`, implemented for PostgreSQL), and the graph integration tests exercise it through the API; they are not yet packaged as a suite another engine can run.*
 - [ ] Capacity test reports include the three trigger measurements.
 - [ ] Any future graph-engine ADR attaches the trigger evidence.
 

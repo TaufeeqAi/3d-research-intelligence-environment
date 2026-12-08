@@ -1,0 +1,64 @@
+{
+  "question_id": "GQ-9009",
+  "benchmark_version": "0.0.1",
+  "split": "dev",
+  "question": "How expensive is it to train the diffusion driving model?",
+  "category": "paper_lookup",
+  "difficulty_tags": [
+    "single_paper",
+    "terminology_variant"
+  ],
+  "expected_papers": {
+    "required": [
+      {
+        "corpus_paper_id": "FIX-DREAMFLOW",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:8327815cc7afc41bad53e94be187120208283333554fd331191d5b2d0b4c0ec0"
+      }
+    ],
+    "acceptable": []
+  },
+  "gold_spans": [
+    {
+      "span_id": "S1",
+      "paper_version": {
+        "corpus_paper_id": "FIX-DREAMFLOW",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:8327815cc7afc41bad53e94be187120208283333554fd331191d5b2d0b4c0ec0"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "experiments",
+      "exact_text": "Training takes six days on 16 GPUs, which is the main cost of the approach."
+    }
+  ],
+  "reference_claims": [
+    {
+      "claim_id": "RC-01",
+      "text": "Training takes six days on 16 GPUs.",
+      "importance": "essential",
+      "span_ids": [
+        "S1"
+      ]
+    }
+  ],
+  "counterevidence": [],
+  "negative_answer": {
+    "is_negative": false
+  },
+  "rubric": [
+    {
+      "criterion_id": "C1",
+      "description": "States what the cited passage reports, with its scope.",
+      "max_points": 2
+    }
+  ],
+  "provenance": {
+    "annotators": [
+      "fixture"
+    ],
+    "guideline_version": "1.0",
+    "created_at": "2026-12-08",
+    "adjudication_notes": "Synthetic fixture over two generated test papers. Single annotator, not adjudicated: it checks the evaluation code, not retrieval quality."
+  }
+}

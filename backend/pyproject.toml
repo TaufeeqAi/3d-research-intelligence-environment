@@ -6,15 +6,20 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
+    "anthropic>=2.18.0",
+    "boto3>=1.44.20",
     "fastapi>=0.165.2",
     "opentelemetry-api>=1.46.1",
     "opentelemetry-exporter-otlp-proto-http>=1.46.1",
     "opentelemetry-instrumentation-fastapi>=0.67b1",
     "opentelemetry-instrumentation-sqlalchemy>=0.67b1",
     "opentelemetry-sdk>=1.46.1",
+    "pdfminer-six>=20260107",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "python-multipart>=0.0.34",
+    "qdrant-client>=1.20.0",
     "sqlalchemy[asyncio]>=2.1.10",
     "structlog>=26.1.0",
     "uvicorn[standard]>=0.56.0",
@@ -22,11 +27,14 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "boto3-stubs[s3]>=1.44.20",
     "httpx2>=2.18.1",
     "import-linter>=2.17",
+    "jsonschema>=4.26.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "types-jsonschema>=4.26.0.20261006",
 ]
 
 [tool.uv]
@@ -44,6 +52,11 @@ select = ["E", "W", "F", "I", "B", "UP", "N", "S", "SIM", "RUF", "PT", "C4", "PT
 [tool.ruff.lint.per-file-ignores]
 # RUF001: normalization tests need typographic characters on purpose.
 "tests/**" = ["S101", "S105", "S106", "RUF001"]
+# Text normalization and number parsing match typographic characters on purpose.
+"app/domain/common/numbers.py" = ["RUF001"]
+"app/domain/documents/locate.py" = ["RUF001"]
+"app/infrastructure/extraction/builtin.py" = ["RUF001"]
+"app/infrastructure/parsing/pdf.py" = ["RUF001"]
 # These tests commit a transaction inside pytest.raises because deferred constraints fire at
 # commit, and they build SQL from constants to attack the schema directly.
 "tests/integration/test_schema_rules.py" = ["SIM117", "PT012", "S608"]
@@ -93,6 +106,10 @@ forbidden_modules = [
     "structlog",
     "opentelemetry",
     "pydantic_settings",
+    "anthropic",
+    "boto3",
+    "pdfminer",
+    "qdrant_client",
 ]
 
 [[tool.importlinter.contracts]]
@@ -106,4 +123,8 @@ forbidden_modules = [
     "alembic",
     "psycopg",
     "uvicorn",
+    "anthropic",
+    "boto3",
+    "pdfminer",
+    "qdrant_client",
 ]

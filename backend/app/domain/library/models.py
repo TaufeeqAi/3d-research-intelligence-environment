@@ -101,6 +101,7 @@ class ParseRun:
     page_coordinate_system: str
     created_at: datetime
     created_by: UUID | None
+    page_count: int | None = None
 
 
 _TEXT_KINDS = frozenset({SpanKind.TEXT, SpanKind.FIGURE_CAPTION})

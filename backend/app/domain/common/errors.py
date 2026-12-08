@@ -49,3 +49,16 @@ class InvariantViolationError(DomainError):
     """A rule of the scientific ontology would be broken (scientific-ontology.md §6)."""
 
     code = "invariant_violation"
+
+
+class PayloadTooLargeError(InvalidInputError):
+    """An uploaded file is larger than the deployment accepts."""
+
+    code = "payload_too_large"
+
+
+class UnavailableError(DomainError):
+    """A service the request depends on (the search index, a model provider) cannot be used
+    right now. Nothing was changed; the request can be repeated."""
+
+    code = "dependency_unavailable"

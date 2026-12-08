@@ -13,6 +13,7 @@
     "api:check": "cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run lint-imports",
     "api:test": "cd backend && uv run pytest",
     "api:cli": "cd backend && uv run python -m app.cli",
+    "api:worker": "cd backend && uv run python -m app.worker",
     "build": "pnpm --filter @research/web build",
     "lint": "eslint .",
     "format": "prettier --write .",

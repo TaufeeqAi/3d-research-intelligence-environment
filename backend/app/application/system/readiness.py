@@ -1,6 +1,6 @@
 """Readiness: is this process able to serve requests that need its dependencies?"""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -23,6 +23,17 @@ class ReadinessReport:
     @property
     def ready(self) -> bool:
         return all(self.checks.values())
+
+
+@dataclass(frozen=True)
+class CallableProbe:
+    """A probe made from a function that says whether a dependency answers."""
+
+    name: str
+    answers: Callable[[], bool]
+
+    def check(self) -> bool:
+        return self.answers()
 
 
 class ReadinessService:

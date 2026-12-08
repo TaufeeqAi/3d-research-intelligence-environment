@@ -5,6 +5,7 @@ from enum import StrEnum
 
 import pytest
 from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Table
+from sqlalchemy.dialects.postgresql import JSONB
 
 from app.domain import vocabulary
 from app.infrastructure.postgres.schema import MAX_IDENTIFIER_LENGTH, TABLE_SCOPES, Scope
@@ -91,6 +92,18 @@ def test_every_vocabulary_is_enforced_by_a_check_constraint() -> None:
         if f"({values})" not in checks:
             unused.append(name)
     assert unused == []
+
+
+def test_a_missing_json_value_is_stored_as_null() -> None:
+    """None must be SQL NULL, not the JSON value null, or checks such as "resolution IS NULL"
+    and "inference_inputs IS NOT NULL" would let a missing value through."""
+    stored_as_json_null = [
+        f"{table.name}.{column.name}"
+        for table in TABLES
+        for column in table.columns
+        if isinstance(column.type, JSONB) and not column.type.none_as_null
+    ]
+    assert stored_as_json_null == []
 
 
 def test_no_column_claims_to_be_a_probability_of_truth() -> None:

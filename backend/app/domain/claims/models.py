@@ -44,6 +44,7 @@ class Claim:
     created_at: datetime
     created_by: UUID | None
     row_version: int = 1
+    condition_set_id: UUID | None = None
 
     @classmethod
     def create_by_human(
@@ -95,6 +96,48 @@ class Claim:
             superseded_by_id=None,
             created_at=created_at,
             created_by=created_by,
+        )
+
+    @classmethod
+    def create_extracted(
+        cls,
+        *,
+        tenant_id: UUID,
+        workspace_id: UUID,
+        paper_version_id: UUID,
+        extraction_run_id: UUID,
+        claim_type: ClaimType,
+        proposition: str,
+        epistemic_status: EpistemicStatus,
+        qualifiers: Iterable[str] = (),
+        condition_set_id: UUID | None = None,
+        created_at: datetime,
+    ) -> Claim:
+        """A claim proposed by an extraction run. It starts ``proposed`` like every item."""
+        text = proposition.strip()
+        if not text:
+            raise InvalidInputError("a claim needs a proposition")
+        if epistemic_status in {EpistemicStatus.SYSTEM_INFERRED, EpistemicStatus.HUMAN_ASSERTED}:
+            raise InvalidInputError(
+                f"an extracted claim cannot have epistemic status {epistemic_status.value}"
+            )
+        return cls(
+            id=new_id(),
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+            project_id=None,
+            paper_version_id=paper_version_id,
+            claim_type=claim_type,
+            proposition=text,
+            epistemic_status=epistemic_status,
+            qualifiers=tuple(q.strip() for q in qualifiers if q.strip()),
+            origin=Origin.EXTRACTED,
+            review_status=ReviewStatus.PROPOSED,
+            extraction_run_id=extraction_run_id,
+            superseded_by_id=None,
+            created_at=created_at,
+            created_by=None,
+            condition_set_id=condition_set_id,
         )
 
     @property

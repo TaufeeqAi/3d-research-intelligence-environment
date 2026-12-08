@@ -74,7 +74,7 @@ class ClaimRecord:
     reviews: list[ClaimReview] = field(default_factory=list)
 
 
-def _snapshot(claim: Claim, evidence: Sequence[ClaimEvidence]) -> dict[str, Any]:
+def claim_snapshot(claim: Claim, evidence: Sequence[ClaimEvidence]) -> dict[str, Any]:
     return {
         "claim_type": claim.claim_type.value,
         "proposition": claim.proposition,
@@ -163,7 +163,9 @@ class ClaimService:
 
             uow.claims.add_claim(claim)
             links = self._link(uow, principal, claim, command.evidence)
-            uow.claims.add_snapshot(claim, "created", _snapshot(claim, links), principal.user_id)
+            uow.claims.add_snapshot(
+                claim, "created", claim_snapshot(claim, links), principal.user_id
+            )
             uow.activity.record(
                 actor=principal,
                 action="claim.created",
@@ -171,7 +173,7 @@ class ClaimService:
                 object_id=claim.id,
                 workspace_id=workspace.id,
                 project_id=claim.project_id,
-                after=_snapshot(claim, links),
+                after=claim_snapshot(claim, links),
             )
             return ClaimRecord(claim, links)
 
@@ -304,7 +306,10 @@ class ClaimService:
             ]
             links = self._link(uow, principal, successor, carried)
             uow.claims.add_snapshot(
-                successor, "created_as_correction", _snapshot(successor, links), principal.user_id
+                successor,
+                "created_as_correction",
+                claim_snapshot(successor, links),
+                principal.user_id,
             )
 
             superseded = uow.claims.mark_superseded(original, successor.id)
@@ -313,7 +318,7 @@ class ClaimService:
             uow.claims.add_snapshot(
                 superseded,
                 "superseded",
-                _snapshot(superseded, uow.claims.list_evidence(original.id)),
+                claim_snapshot(superseded, uow.claims.list_evidence(original.id)),
                 principal.user_id,
             )
             uow.activity.record(
@@ -429,7 +434,7 @@ class ClaimService:
         uow.claims.add_snapshot(
             updated,
             f"review:{to_status.value}",
-            _snapshot(updated, uow.claims.list_evidence(claim.id)),
+            claim_snapshot(updated, uow.claims.list_evidence(claim.id)),
             principal.user_id,
         )
         uow.activity.record(

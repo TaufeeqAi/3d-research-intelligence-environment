@@ -105,6 +105,23 @@ relationships = define(
     jsonb("inference_inputs"),
     user_ref("reviewer_id", nullable=True),
     provenance(),
+    # The paper version a derived relationship was read from, and the rule that derived it
+    # (e.g. "relations-1/reports"). Both are null for a relationship a person asserted.
+    ref("paper_version_id", "paper_versions", nullable=True),
+    Column("derivation", Text),
+    CheckConstraint("derivation IS NULL OR origin <> 'human_created'", name="derived_not_human"),
+    # One derived relationship per rule, run and pair: deriving again writes nothing new.
+    Index(
+        "uq_relationships_derived",
+        "tenant_id",
+        "workspace_id",
+        "extraction_run_id",
+        "derivation",
+        "subject_id",
+        "object_id",
+        unique=True,
+        postgresql_where=text("derivation IS NOT NULL"),
+    ),
     # Invariant I4 (the evidence-basis half is a deferred trigger, see the migration).
     CheckConstraint(
         "basis <> 'inference' OR (inference_rule IS NOT NULL AND inference_inputs IS NOT NULL)",

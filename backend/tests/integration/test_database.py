@@ -82,9 +82,13 @@ def test_readiness_reports_ready_against_a_real_database(
         environment="test",
         log_level="WARNING",
         database_url=test_database.app_database_url,
+        vector_backend="memory",
     )
     with TestClient(create_app(settings)) as client:
         response = client.get("/api/v1/health/ready")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ready", "checks": {"database": "ok"}}
+    assert response.json() == {
+        "status": "ready",
+        "checks": {"database": "ok", "search_index": "ok"},
+    }

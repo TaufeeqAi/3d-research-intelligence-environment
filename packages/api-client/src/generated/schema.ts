@@ -228,7 +228,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Parse Runs */
+        get: operations["listParseRuns"];
         put?: never;
         /** Register Parse Run */
         post: operations["registerParseRun"];
@@ -410,6 +411,674 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Paper
+         * @description Store a PDF and queue it for ingestion.
+         *
+         *     The same bytes uploaded again return the existing version and its latest job. Without a
+         *     title, the title is taken from the document once it has been parsed.
+         */
+        post: operations["uploadPaper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/paper-versions/{version_id}/ingestion-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reingest Paper Version
+         * @description Run ingestion again. Stages whose inputs are unchanged reuse what they produced.
+         */
+        post: operations["reingestPaperVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/ingestion-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ingestion Jobs */
+        get: operations["listIngestionJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/ingestion-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ingestion Job */
+        get: operations["getIngestionJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/ingestion-jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Ingestion Job
+         * @description Try a failed job again from the stage that failed.
+         */
+        post: operations["retryIngestionJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/ingestion-jobs/{job_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Ingestion Job
+         * @description Let a job that stopped for review store its items. Needs the review permission.
+         */
+        post: operations["approveIngestionJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/ingestion-jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Ingestion Job */
+        post: operations["cancelIngestionJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/assets/{asset_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Asset Content
+         * @description The stored file, after checking that it still has its recorded checksum.
+         */
+        get: operations["getAssetContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/parse-runs/{parse_run_id}/structure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Document Structure
+         * @description Sections, tables and figures found by a parse run.
+         */
+        get: operations["getDocumentStructure"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/spans/{span_id}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve Evidence Span
+         * @description Check that a span still points at its text in its paper version (rules R1-R4).
+         */
+        get: operations["resolveEvidenceSpan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/paper-versions/{version_id}/extraction-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Extraction Runs */
+        get: operations["listExtractionRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/extraction-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Extraction Run */
+        get: operations["getExtractionRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/paper-versions/{version_id}/research-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Research Questions */
+        get: operations["listResearchQuestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/paper-versions/{version_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Results
+         * @description Reported results with their experiment, its conditions and their evidence.
+         */
+        get: operations["listResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/entities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Entities */
+        get: operations["listEntities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Project
+         * @description Passages of the project's papers that best match a query.
+         *
+         *     Only the papers selected into the project are searched, in the caller's tenant and
+         *     workspace. Every hit carries the paper version and the location it comes from.
+         */
+        post: operations["searchProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/research-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Research Runs */
+        get: operations["listResearchRuns"];
+        put?: never;
+        /**
+         * Ask Research Question
+         * @description Answer a question from the project's papers.
+         *
+         *     The answer consists of statements that each cite evidence spans. A statement is included
+         *     only after its quotations were found in the cited passages, its numbers were compared with
+         *     them, and its support was established; the rest is returned under ``unsupported`` with the
+         *     reason. When the papers do not contain the answer the status says so, with what was
+         *     searched. A run whose model provider failed is returned with status ``failed``.
+         */
+        post: operations["askResearchQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/research-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Research Run
+         * @description A stored run with its answer and evidence bundle, as it was given.
+         */
+        get: operations["getResearchRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/search-index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Search Index Status
+         * @description Whether the search index holds a point for every chunk of the workspace, and no more.
+         */
+        get: operations["getSearchIndexStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Graph Status
+         * @description The current build of the workspace's knowledge graph and what it holds.
+         */
+        get: operations["getGraphStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/graph/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Graph Nodes
+         * @description Nodes whose label contains ``q``: where to start a traversal.
+         */
+        get: operations["searchGraphNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/graph/nodes/{node_id}/neighborhood": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Graph Neighborhood
+         * @description The nodes and edges within ``depth`` hops of a node, edges followed either way.
+         *
+         *     Bounded by ``max_nodes`` and ``max_edges``; ``truncated`` says when a bound was reached.
+         *     Structural edges have no review status and pass any ``review_status`` filter.
+         */
+        get: operations["getGraphNeighborhood"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/graph/paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Graph Paths
+         * @description The shortest paths between two nodes, up to ``max_depth`` edges long.
+         */
+        get: operations["findGraphPaths"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/papers/{paper_id}/citation-graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Citation Graph
+         * @description Papers this paper cites (``cites``) or that cite it (``cited_by``), hop by hop.
+         *
+         *     A citation leaves the citing paper's version node; that node's ``paper_id`` names its
+         *     paper. Only citations resolved to a paper of the workspace are in the graph.
+         */
+        get: operations["getCitationGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/entities/{entity_id}/papers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Entity Papers
+         * @description Papers related to an entity (a method, dataset, metric, researcher...), with how.
+         *
+         *     For example the papers that use a dataset, propose a method or report a metric, each with
+         *     the edges that relate it and their evidence spans.
+         */
+        get: operations["listEntityPapers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/relationships/{relationship_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Relationship
+         * @description A relationship with its basis, its provenance and its evidence links.
+         */
+        get: operations["getRelationship"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/relationships/{relationship_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Relationship
+         * @description Confirm, dispute, reject or reopen a relationship (ontology §5.2).
+         *
+         *     Needs the review permission; disputing or rejecting needs a reason. The decision is kept
+         *     as a review record and in the audit trail, and the graph edge follows it.
+         */
+        post: operations["reviewRelationship"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/paper-versions/{paper_version_id}/relationships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Version Relationships
+         * @description Relationships derived from one paper version.
+         */
+        get: operations["listVersionRelationships"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/paper-versions/{paper_version_id}/citations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Version Citations
+         * @description The reference list of a paper version, each entry with where it was resolved to and
+         *     the sentences that cite it.
+         */
+        get: operations["listVersionCitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/entity-merge-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Merge Candidates
+         * @description Entities that look like duplicates of one another. Nothing is merged automatically.
+         */
+        get: operations["listMergeCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/entities/{entity_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Entity
+         * @description Merge this entity into ``target_entity_id``. Needs the review permission.
+         *
+         *     Nothing is deleted or rewritten: the entity is marked merged and every reader follows it to
+         *     the target, so the merge can be undone with its event.
+         */
+        post: operations["mergeEntity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/entity-merges/{event_id}/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revert Entity Merge
+         * @description Undo a merge. The returned event records the undoing and points at the merge.
+         */
+        post: operations["revertEntityMerge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/entities/{entity_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Entity History
+         * @description An entity's status, aliases, and every merge into or out of it, oldest first.
+         */
+        get: operations["getEntityHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -424,11 +1093,156 @@ export interface components {
          * @enum {string}
          */
         ActorKind: "user" | "system";
+        /** Answer */
+        Answer: {
+            status: components["schemas"]["AnswerStatus"];
+            /** Text */
+            text: string;
+            /** Statements */
+            statements: components["schemas"]["AnswerStatement"][];
+            /** Citations */
+            citations: components["schemas"]["AnswerCitation"][];
+            /** Unsupported */
+            unsupported: components["schemas"]["UnsupportedStatement"][];
+            /** Note */
+            note: string | null;
+            coverage: components["schemas"]["AnswerCoverage"];
+            usage: components["schemas"]["AnswerUsage"];
+        };
+        /** AnswerCitation */
+        AnswerCitation: {
+            /** Number */
+            number: number;
+            /**
+             * Span Id
+             * Format: uuid
+             */
+            span_id: string;
+            /** Passage */
+            passage: string;
+            /**
+             * Paper Id
+             * Format: uuid
+             */
+            paper_id: string;
+            /** Paper Title */
+            paper_title: string;
+            /**
+             * Paper Version Id
+             * Format: uuid
+             */
+            paper_version_id: string;
+            /** Version Label */
+            version_label: string;
+            retraction_status: components["schemas"]["RetractionStatus"];
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /**
+             * Parse Run Id
+             * Format: uuid
+             */
+            parse_run_id: string;
+            span_kind: components["schemas"]["SpanKind"];
+            /** Section */
+            section: string | null;
+            /** Page Start */
+            page_start: number;
+            /** Page End */
+            page_end: number;
+            /** Exact Text */
+            exact_text: string;
+            /** Display Text */
+            display_text: string;
+            verification_status: components["schemas"]["VerificationStatus"];
+            /** Layers */
+            layers: {
+                [key: string]: unknown;
+            };
+        };
+        /** AnswerCoverage */
+        AnswerCoverage: {
+            /** Corpus Snapshot Id */
+            corpus_snapshot_id: string;
+            /** Papers In Scope */
+            papers_in_scope: number;
+            /** Papers Indexed */
+            papers_indexed: number;
+            /** Paper Versions Indexed */
+            paper_versions_indexed: number;
+            retrieval_mode: components["schemas"]["RetrievalMode"];
+            /** Queries */
+            queries: string[];
+            /** Passages Considered */
+            passages_considered: number;
+            /** Limitations */
+            limitations: string[];
+        };
+        /** AnswerStatement */
+        AnswerStatement: {
+            /** Ordinal */
+            ordinal: number;
+            /** Text */
+            text: string;
+            basis: components["schemas"]["SupportBasis"];
+            /** Citations */
+            citations: number[];
+        };
+        /**
+         * AnswerStatus
+         * @enum {string}
+         */
+        AnswerStatus: "answered" | "partially_answered" | "insufficient_evidence";
+        /** AnswerUsage */
+        AnswerUsage: {
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cost Estimate Usd */
+            cost_estimate_usd: string | null;
+        };
+        /** AskRequest */
+        AskRequest: {
+            /** Question */
+            question: string;
+            mode?: components["schemas"]["RetrievalMode"] | null;
+            /** Top K */
+            top_k?: number | null;
+            /** Paper Ids */
+            paper_ids?: string[] | null;
+        };
         /**
          * AssetKind
          * @enum {string}
          */
         AssetKind: "primary_pdf" | "supplementary_pdf" | "latex_source" | "html_rendering" | "dataset_card" | "code_archive" | "other";
+        /** Body_uploadPaper */
+        Body_uploadPaper: {
+            /**
+             * File
+             * Format: binary
+             * @description The paper as a PDF
+             */
+            file: string;
+            /** Title */
+            title?: string | null;
+            /**
+             * Version Label
+             * @default v1
+             */
+            version_label: string;
+            /** @default unknown */
+            version_kind: components["schemas"]["VersionKind"];
+            /** Doi */
+            doi?: string | null;
+            /** Arxiv Id */
+            arxiv_id?: string | null;
+            /** Origin Url */
+            origin_url?: string | null;
+        };
         /** BoundingBox */
         BoundingBox: {
             /** Page */
@@ -448,6 +1262,55 @@ export interface components {
             row: number;
             /** Column */
             column: number;
+        };
+        /**
+         * ChunkType
+         * @description What a retrieval chunk was cut from: running text, or one table with its caption.
+         * @enum {string}
+         */
+        ChunkType: "text" | "table";
+        /** Citation */
+        Citation: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Citing Paper Version Id
+             * Format: uuid
+             */
+            citing_paper_version_id: string;
+            /** Ordinal */
+            ordinal: number | null;
+            /** Label */
+            label: string | null;
+            /** Raw Reference Text */
+            raw_reference_text: string;
+            /** Parsed Reference */
+            parsed_reference: {
+                [key: string]: unknown;
+            } | null;
+            /** Resolved Paper Id */
+            resolved_paper_id: string | null;
+            /** Resolution */
+            resolution: {
+                [key: string]: unknown;
+            } | null;
+            /** Reference Entry Span Id */
+            reference_entry_span_id: string | null;
+            /** Mention Span Ids */
+            mention_span_ids: string[];
+        };
+        /**
+         * CitationDirection
+         * @enum {string}
+         */
+        CitationDirection: "cites" | "cited_by";
+        /** CitationList */
+        CitationList: {
+            /** Items */
+            items: components["schemas"]["Citation"][];
         };
         /** Claim */
         Claim: {
@@ -623,6 +1486,39 @@ export interface components {
          * @enum {string}
          */
         ClaimType: "contribution" | "empirical_finding" | "comparative_finding" | "method_property" | "negative_result" | "limitation" | "assumption" | "background" | "future_work";
+        /** Condition */
+        Condition: {
+            /** Key */
+            key: string;
+            /** Value Text */
+            value_text: string | null;
+            /** Unit */
+            unit: string | null;
+            value_source: components["schemas"]["ConditionValueSource"];
+            /** Evidence Span Id */
+            evidence_span_id: string | null;
+            /** Inference Basis */
+            inference_basis: string | null;
+        };
+        /**
+         * ConditionValueSource
+         * @enum {string}
+         */
+        ConditionValueSource: "stated" | "stated_elsewhere" | "inferred" | "not_reported";
+        /**
+         * Coverage
+         * @description What was searched (Evidence Policy §7, rule C6).
+         */
+        Coverage: {
+            /** Corpus Snapshot Id */
+            corpus_snapshot_id: string;
+            /** Papers In Scope */
+            papers_in_scope: number;
+            /** Papers Indexed */
+            papers_indexed: number;
+            /** Paper Versions Indexed */
+            paper_versions_indexed: number;
+        };
         /** DocumentAsset */
         DocumentAsset: {
             /**
@@ -642,6 +1538,202 @@ export interface components {
             /** Origin Url */
             origin_url: string | null;
         };
+        /** DocumentFigure */
+        DocumentFigure: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Section Id */
+            section_id: string | null;
+            /** Label */
+            label: string | null;
+            /** Caption Text */
+            caption_text: string | null;
+            /** Page */
+            page: number | null;
+            /** Bounding Box */
+            bounding_box: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** DocumentSection */
+        DocumentSection: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Parent Section Id */
+            parent_section_id: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Heading Text */
+            heading_text: string | null;
+            /** Level */
+            level: number;
+            section_kind: components["schemas"]["SectionKind"];
+            /** Page Start */
+            page_start: number | null;
+            /** Page End */
+            page_end: number | null;
+        };
+        /** DocumentStructure */
+        DocumentStructure: {
+            parse_run: components["schemas"]["ParseRun"];
+            /** Sections */
+            sections: components["schemas"]["DocumentSection"][];
+            /** Tables */
+            tables: components["schemas"]["DocumentTable"][];
+            /** Figures */
+            figures: components["schemas"]["DocumentFigure"][];
+        };
+        /** DocumentTable */
+        DocumentTable: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Section Id */
+            section_id: string | null;
+            /** Label */
+            label: string | null;
+            /** Caption Text */
+            caption_text: string | null;
+            /** Page */
+            page: number | null;
+            /** Bounding Box */
+            bounding_box: {
+                [key: string]: unknown;
+            } | null;
+            /** Cells */
+            cells: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** Entity */
+        Entity: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            entity_type: components["schemas"]["EntityType"];
+            /** Canonical Name */
+            canonical_name: string;
+            /** Description */
+            description: string | null;
+            /** Mention Count */
+            mention_count: number;
+        };
+        /** EntityHistory */
+        EntityHistory: {
+            entity: components["schemas"]["EntitySummary"];
+            /** Aliases */
+            aliases: string[];
+            /** Merges */
+            merges: components["schemas"]["EntityMergeEvent"][];
+        };
+        /** EntityList */
+        EntityList: {
+            /** Items */
+            items: components["schemas"]["Entity"][];
+        };
+        /** EntityMergeEvent */
+        EntityMergeEvent: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Source Entity Id
+             * Format: uuid
+             */
+            source_entity_id: string;
+            /**
+             * Target Entity Id
+             * Format: uuid
+             */
+            target_entity_id: string;
+            /** Reason */
+            reason: string;
+            /** Reversible */
+            reversible: boolean;
+            /** Reverts Event Id */
+            reverts_event_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+        };
+        /** EntityMergeRequest */
+        EntityMergeRequest: {
+            /**
+             * Target Entity Id
+             * Format: uuid
+             */
+            target_entity_id: string;
+            /** Reason */
+            reason: string;
+        };
+        /** EntityPaper */
+        EntityPaper: {
+            paper: components["schemas"]["GraphNode"];
+            /** Predicates */
+            predicates: string[];
+            /** Evidence Span Ids */
+            evidence_span_ids: string[];
+            /** Edges */
+            edges: components["schemas"]["GraphEdge"][];
+        };
+        /** EntityPaperList */
+        EntityPaperList: {
+            /** Projection Version */
+            projection_version: number;
+            /** Items */
+            items: components["schemas"]["EntityPaper"][];
+        };
+        /** EntityRef */
+        EntityRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            entity_type: components["schemas"]["EntityType"];
+            /** Canonical Name */
+            canonical_name: string;
+        };
+        /**
+         * EntityStatus
+         * @enum {string}
+         */
+        EntityStatus: "active" | "merged" | "deprecated";
+        /** EntitySummary */
+        EntitySummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            entity_type: components["schemas"]["EntityType"];
+            /** Canonical Name */
+            canonical_name: string;
+            status: components["schemas"]["EntityStatus"];
+            /** Merged Into Id */
+            merged_into_id: string | null;
+        };
+        /**
+         * EntityType
+         * @enum {string}
+         */
+        EntityType: "method" | "model" | "dataset" | "metric" | "task" | "benchmark" | "software" | "hardware" | "researcher" | "institution" | "venue";
         /**
          * EpistemicStatus
          * @enum {string}
@@ -653,6 +1745,30 @@ export interface components {
             confirmed: boolean;
             /** Note */
             note?: string | null;
+        };
+        /** EvidenceLink */
+        EvidenceLink: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Evidence Span Id
+             * Format: uuid
+             */
+            evidence_span_id: string;
+            evidence_role: components["schemas"]["EvidenceRole"];
+            verification_status: components["schemas"]["VerificationStatus"];
+            /** Verification Details */
+            verification_details: {
+                [key: string]: unknown;
+            };
+            verifier_kind: components["schemas"]["VerifierKind"] | null;
+            /** Verifier Id */
+            verifier_id: string | null;
+            /** Checked At */
+            checked_at: string | null;
         };
         /**
          * EvidenceRole
@@ -745,6 +1861,241 @@ export interface components {
             /** Items */
             items: components["schemas"]["EvidenceSpan"][];
         };
+        /** Experiment */
+        Experiment: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            review_status: components["schemas"]["ReviewStatus"];
+            /** Conditions */
+            conditions: components["schemas"]["Condition"][];
+        };
+        /** ExtractionRun */
+        ExtractionRun: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Parse Run Id
+             * Format: uuid
+             */
+            parse_run_id: string;
+            /** Provider */
+            provider: string;
+            /** Model Name */
+            model_name: string;
+            /** Model Version */
+            model_version: string | null;
+            /** Prompt Name */
+            prompt_name: string;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Schema Name */
+            schema_name: string;
+            /** Schema Version */
+            schema_version: string;
+            /** Config Hash */
+            config_hash: string;
+            status: components["schemas"]["RunStatus"];
+            /** Token Usage */
+            token_usage: {
+                [key: string]: unknown;
+            } | null;
+            /** Cost Estimate Usd */
+            cost_estimate_usd: number | null;
+            /** Error */
+            error: {
+                [key: string]: unknown;
+            } | null;
+            /** Report */
+            report: {
+                [key: string]: unknown;
+            } | null;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ExtractionRunList */
+        ExtractionRunList: {
+            /** Items */
+            items: components["schemas"]["ExtractionRun"][];
+        };
+        /**
+         * FailureClass
+         * @enum {string}
+         */
+        FailureClass: "invalid_input" | "parser_error" | "extraction_schema_violation" | "provider_error" | "budget_exceeded" | "timeout" | "internal_error";
+        /** GraphAnchor */
+        GraphAnchor: {
+            /** Type */
+            type: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** GraphEdge */
+        GraphEdge: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Predicate */
+            predicate: string;
+            /**
+             * Source Node Id
+             * Format: uuid
+             */
+            source_node_id: string;
+            /**
+             * Target Node Id
+             * Format: uuid
+             */
+            target_node_id: string;
+            basis: components["schemas"]["RelationshipBasis"] | null;
+            review_status: components["schemas"]["ReviewStatus"] | null;
+            /** Relationship Id */
+            relationship_id: string | null;
+            /** Citation Id */
+            citation_id: string | null;
+            record_type: components["schemas"]["GraphRecordType"] | null;
+            /** Record Id */
+            record_id: string | null;
+            /** Paper Id */
+            paper_id: string | null;
+            /** Qualifiers */
+            qualifiers: {
+                [key: string]: unknown;
+            };
+            /** Evidence Span Ids */
+            evidence_span_ids: string[];
+        };
+        /**
+         * GraphLeads
+         * @description The papers and entities a query named, and what the graph connected to them.
+         */
+        GraphLeads: {
+            /** Linker */
+            linker?: string | null;
+            /**
+             * Anchors
+             * @default []
+             */
+            anchors: components["schemas"]["GraphAnchor"][];
+            /**
+             * Papers
+             * @default []
+             */
+            papers: string[];
+            /**
+             * Spans
+             * @default 0
+             */
+            spans: number;
+            /**
+             * Chunks
+             * @default 0
+             */
+            chunks: number;
+            /** Skipped */
+            skipped?: string | null;
+        };
+        /** GraphNode */
+        GraphNode: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            node_type: components["schemas"]["RefType"];
+            /**
+             * Canonical Id
+             * Format: uuid
+             */
+            canonical_id: string;
+            /** Label */
+            label: string;
+            /** Paper Id */
+            paper_id: string | null;
+            /** Properties */
+            properties: {
+                [key: string]: unknown;
+            };
+            /** Depth */
+            depth?: number | null;
+        };
+        /** GraphNodeList */
+        GraphNodeList: {
+            /** Projection Version */
+            projection_version: number;
+            /** Items */
+            items: components["schemas"]["GraphNode"][];
+        };
+        /** GraphPath */
+        GraphPath: {
+            /** Length */
+            length: number;
+            /** Nodes */
+            nodes: components["schemas"]["GraphNode"][];
+            /** Edges */
+            edges: components["schemas"]["GraphEdge"][];
+        };
+        /** GraphPathList */
+        GraphPathList: {
+            /** Projection Version */
+            projection_version: number;
+            /** Paths */
+            paths: components["schemas"]["GraphPath"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /**
+         * GraphRecordType
+         * @description Canonical records a structural graph edge can stand for.
+         * @enum {string}
+         */
+        GraphRecordType: "paper_version" | "experiment" | "result" | "entity_mention";
+        /** GraphStatus */
+        GraphStatus: {
+            /** Projection Version */
+            projection_version: number | null;
+            projection_status: components["schemas"]["ProjectionStatus"] | null;
+            /** Built At */
+            built_at: string | null;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Node Counts */
+            node_counts: {
+                [key: string]: number;
+            };
+            /** Edge Counts */
+            edge_counts: {
+                [key: string]: number;
+            };
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -759,6 +2110,78 @@ export interface components {
             version: string;
             /** Environment */
             environment: string;
+        };
+        /** IngestionJob */
+        IngestionJob: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Paper Version Id
+             * Format: uuid
+             */
+            paper_version_id: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            state: components["schemas"]["IngestionState"];
+            failed_stage: components["schemas"]["IngestionState"] | null;
+            failure_class: components["schemas"]["FailureClass"] | null;
+            /** Attempt Count */
+            attempt_count: number;
+            /** Error */
+            error: {
+                [key: string]: unknown;
+            } | null;
+            /** Stage Outputs */
+            stage_outputs: {
+                [key: string]: unknown;
+            };
+            /**
+             * Available At
+             * Format: date-time
+             */
+            available_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** IngestionJobList */
+        IngestionJobList: {
+            /** Items */
+            items: components["schemas"]["IngestionJob"][];
+        };
+        /**
+         * IngestionState
+         * @enum {string}
+         */
+        IngestionState: "UPLOADED" | "VALIDATING" | "PARSING" | "EXTRACTING" | "VERIFYING" | "PERSISTING" | "INDEXING" | "COMPLETED" | "FAILED" | "NEEDS_REVIEW" | "RETRY_PENDING" | "CANCELLED";
+        /**
+         * Intent
+         * @enum {string}
+         */
+        Intent: "single_paper" | "cross_paper" | "comparison" | "corpus";
+        /** LocatorRule */
+        LocatorRule: {
+            /** Rule */
+            rule: string;
+            /** Passed */
+            passed: boolean;
+            /** Reason */
+            reason: string | null;
         };
         /** Me */
         Me: {
@@ -777,6 +2200,28 @@ export interface components {
             /** Roles */
             roles: components["schemas"]["RoleAssignment"][];
         };
+        /** MergeCandidate */
+        MergeCandidate: {
+            entity: components["schemas"]["EntitySummary"];
+            other: components["schemas"]["EntitySummary"];
+            /** Reason */
+            reason: string;
+        };
+        /** MergeCandidateList */
+        MergeCandidateList: {
+            /** Items */
+            items: components["schemas"]["MergeCandidate"][];
+        };
+        /** MergeRevertRequest */
+        MergeRevertRequest: {
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * MetricDirection
+         * @enum {string}
+         */
+        MetricDirection: "higher_is_better" | "lower_is_better" | "not_applicable";
         /**
          * Origin
          * @enum {string}
@@ -955,6 +2400,8 @@ export interface components {
             status: components["schemas"]["ParseStatus"];
             /** Page Coordinate System */
             page_coordinate_system: string;
+            /** Page Count */
+            page_count?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -974,11 +2421,28 @@ export interface components {
             /** Output Hash */
             output_hash?: string | null;
         };
+        /** ParseRunList */
+        ParseRunList: {
+            /** Items */
+            items: components["schemas"]["ParseRun"][];
+        };
         /**
          * ParseStatus
          * @enum {string}
          */
         ParseStatus: "succeeded" | "failed" | "partial";
+        /** PlannedQuery */
+        PlannedQuery: {
+            /** Text */
+            text: string;
+            /** Paper Ids */
+            paper_ids: string[] | null;
+        };
+        /**
+         * Predicate
+         * @enum {string}
+         */
+        Predicate: "CITES" | "AUTHORED_BY" | "AFFILIATED_WITH" | "PROPOSES" | "EXTENDS" | "VARIANT_OF" | "USES_DATASET" | "EVALUATES_ON_TASK" | "MEASURED_WITH" | "COMPARES_AGAINST" | "REPORTS" | "INTRODUCES_DATASET" | "INTRODUCES_METRIC" | "RELATED_TO";
         /**
          * Problem
          * @description Error body (RFC 9457 problem details, plus a stable machine-readable code).
@@ -1038,10 +2502,31 @@ export interface components {
             items: components["schemas"]["Project"][];
         };
         /**
+         * ProjectionStatus
+         * @enum {string}
+         */
+        ProjectionStatus: "building" | "current" | "stale" | "failed";
+        /**
          * PublicationType
          * @enum {string}
          */
         PublicationType: "journal_article" | "conference_paper" | "preprint" | "workshop_paper" | "technical_report" | "thesis" | "dataset_paper" | "other";
+        /** QueryPlan */
+        QueryPlan: {
+            /** Planner */
+            planner: string;
+            intent: components["schemas"]["Intent"];
+            mode: components["schemas"]["RetrievalMode"];
+            /** Mentioned Papers */
+            mentioned_papers: string[];
+            /** Queries */
+            queries: components["schemas"]["PlannedQuery"][];
+        };
+        /**
+         * QuestionKind
+         * @enum {string}
+         */
+        QuestionKind: "primary" | "secondary";
         /** ReadinessResponse */
         ReadinessResponse: {
             /**
@@ -1063,10 +2548,187 @@ export interface components {
          */
         RecordStatus: "active" | "suspended" | "archived";
         /**
+         * RefType
+         * @description Kinds of object a relationship or conflict assessment may point at.
+         * @enum {string}
+         */
+        RefType: "paper" | "paper_version" | "entity" | "claim" | "experiment" | "result";
+        /** Relationship */
+        Relationship: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            subject_type: components["schemas"]["RefType"];
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            predicate: components["schemas"]["Predicate"];
+            object_type: components["schemas"]["RefType"];
+            /**
+             * Object Id
+             * Format: uuid
+             */
+            object_id: string;
+            /** Qualifiers */
+            qualifiers: {
+                [key: string]: unknown;
+            };
+            basis: components["schemas"]["RelationshipBasis"];
+            /** Inference Rule */
+            inference_rule: string | null;
+            /** Inference Inputs */
+            inference_inputs: {
+                [key: string]: unknown;
+            } | null;
+            review_status: components["schemas"]["ReviewStatus"];
+            /** Reviewer Id */
+            reviewer_id: string | null;
+            origin: components["schemas"]["Origin"];
+            /** Extraction Run Id */
+            extraction_run_id: string | null;
+            /** Paper Version Id */
+            paper_version_id: string | null;
+            /** Derivation */
+            derivation: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Row Version */
+            row_version: number;
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceLink"][];
+        };
+        /**
+         * RelationshipBasis
+         * @enum {string}
+         */
+        RelationshipBasis: "evidence" | "inference" | "human";
+        /** RelationshipList */
+        RelationshipList: {
+            /** Items */
+            items: components["schemas"]["Relationship"][];
+        };
+        /** RelationshipReview */
+        RelationshipReview: {
+            to_status: components["schemas"]["ReviewStatus"];
+            /** Reason */
+            reason?: string | null;
+        };
+        /** ResearchQuestion */
+        ResearchQuestion: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Paper Version Id
+             * Format: uuid
+             */
+            paper_version_id: string;
+            /** Question Text */
+            question_text: string;
+            question_kind: components["schemas"]["QuestionKind"];
+            /** Extraction Run Id */
+            extraction_run_id: string | null;
+            origin: components["schemas"]["Origin"];
+            review_status: components["schemas"]["ReviewStatus"];
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceLink"][];
+        };
+        /** ResearchQuestionList */
+        ResearchQuestionList: {
+            /** Items */
+            items: components["schemas"]["ResearchQuestion"][];
+        };
+        /** ResearchRun */
+        ResearchRun: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            status: components["schemas"]["RunStatus"];
+            /** Question */
+            question: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            answer: components["schemas"]["Answer"] | null;
+            error: components["schemas"]["RunFailure"] | null;
+            /** Versions */
+            versions: {
+                [key: string]: unknown;
+            };
+        };
+        /** ResearchRunList */
+        ResearchRunList: {
+            /** Items */
+            items: components["schemas"]["ResearchRun"][];
+        };
+        /** Result */
+        Result: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Paper Version Id
+             * Format: uuid
+             */
+            paper_version_id: string;
+            experiment: components["schemas"]["Experiment"];
+            subject: components["schemas"]["EntityRef"] | null;
+            metric: components["schemas"]["EntityRef"] | null;
+            /** Value Text */
+            value_text: string;
+            /** Value Numeric */
+            value_numeric: number | null;
+            /** Unit */
+            unit: string | null;
+            direction: components["schemas"]["MetricDirection"];
+            value_origin: components["schemas"]["ValueOrigin"];
+            /** Value Matches Evidence */
+            value_matches_evidence: boolean | null;
+            /** Extraction Run Id */
+            extraction_run_id: string | null;
+            origin: components["schemas"]["Origin"];
+            review_status: components["schemas"]["ReviewStatus"];
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceLink"][];
+        };
+        /** ResultList */
+        ResultList: {
+            /** Items */
+            items: components["schemas"]["Result"][];
+        };
+        /**
          * RetractionStatus
          * @enum {string}
          */
         RetractionStatus: "none" | "expression_of_concern" | "corrected" | "retracted" | "unknown";
+        /**
+         * RetrievalMode
+         * @description The three baselines of the retrieval comparison (benchmark specification §8, A to C).
+         * @enum {string}
+         */
+        RetrievalMode: "keyword" | "dense" | "hybrid";
         /**
          * ReviewStatus
          * @enum {string}
@@ -1086,11 +2748,197 @@ export interface components {
             organization_id: string;
             role: components["schemas"]["Role"];
         };
+        /** RunFailure */
+        RunFailure: {
+            failure_class: components["schemas"]["FailureClass"];
+            /** Message */
+            message: string;
+        };
+        /**
+         * RunStatus
+         * @enum {string}
+         */
+        RunStatus: "running" | "succeeded" | "failed" | "cancelled";
+        /** SearchHit */
+        SearchHit: {
+            /** Rank */
+            rank: number;
+            /** Retrieval Score */
+            retrieval_score: number;
+            /** Rerank Score */
+            rerank_score: number | null;
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            chunk_type: components["schemas"]["ChunkType"];
+            /**
+             * Paper Id
+             * Format: uuid
+             */
+            paper_id: string;
+            /** Paper Title */
+            paper_title: string;
+            /**
+             * Paper Version Id
+             * Format: uuid
+             */
+            paper_version_id: string;
+            /** Version Label */
+            version_label: string;
+            /**
+             * Parse Run Id
+             * Format: uuid
+             */
+            parse_run_id: string;
+            /** Section */
+            section: string | null;
+            section_kind: components["schemas"]["SectionKind"] | null;
+            /** Page Start */
+            page_start: number;
+            /** Page End */
+            page_end: number;
+            /** Char Start */
+            char_start: number | null;
+            /** Char End */
+            char_end: number | null;
+            /** Table Id */
+            table_id: string | null;
+            /** Text */
+            text: string;
+        };
+        /** SearchIndexStatus */
+        SearchIndexStatus: {
+            /** Collection */
+            collection: string;
+            /** Projection Version */
+            projection_version: number | null;
+            projection_status: components["schemas"]["ProjectionStatus"] | null;
+            /** Built At */
+            built_at: string | null;
+            /** Chunks */
+            chunks: number;
+            /** Points */
+            points: number;
+            /** Missing Points */
+            missing_points: number;
+            /** Orphan Points */
+            orphan_points: number;
+            /** In Sync */
+            in_sync: boolean;
+        };
+        /** SearchRequest */
+        SearchRequest: {
+            /** Query */
+            query: string;
+            mode?: components["schemas"]["RetrievalMode"] | null;
+            /** Top K */
+            top_k?: number | null;
+            /** Paper Ids */
+            paper_ids?: string[] | null;
+            /**
+             * Use Graph
+             * @default false
+             */
+            use_graph: boolean;
+        };
+        /** SearchResponse */
+        SearchResponse: {
+            /**
+             * Retrieval Run Id
+             * Format: uuid
+             */
+            retrieval_run_id: string;
+            mode: components["schemas"]["RetrievalMode"];
+            plan: components["schemas"]["QueryPlan"];
+            coverage: components["schemas"]["Coverage"];
+            /** Candidates Considered */
+            candidates_considered: number;
+            /** Duplicates Removed */
+            duplicates_removed: number;
+            /** Reranker */
+            reranker: string | null;
+            /** Hits */
+            hits: components["schemas"]["SearchHit"][];
+            graph?: components["schemas"]["GraphLeads"] | null;
+        };
+        /**
+         * SectionKind
+         * @enum {string}
+         */
+        SectionKind: "abstract" | "introduction" | "related_work" | "method" | "experiments" | "results" | "discussion" | "limitations" | "conclusion" | "appendix" | "references" | "acknowledgements" | "other";
         /**
          * SpanKind
          * @enum {string}
          */
         SpanKind: "text" | "table_cell" | "table_region" | "figure" | "figure_caption" | "equation" | "reference_entry";
+        /** SpanResolution */
+        SpanResolution: {
+            span: components["schemas"]["EvidenceSpan"];
+            /** Resolved */
+            resolved: boolean;
+            /** Rules */
+            rules: components["schemas"]["LocatorRule"][];
+        };
+        /** Subgraph */
+        Subgraph: {
+            /** Projection Version */
+            projection_version: number;
+            /** Nodes */
+            nodes: components["schemas"]["GraphNode"][];
+            /** Edges */
+            edges: components["schemas"]["GraphEdge"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /**
+         * SupportBasis
+         * @description Why a statement counts as supported by its citations.
+         * @enum {string}
+         */
+        SupportBasis: "verbatim" | "table_row" | "support_check";
+        /**
+         * UnsupportedStatement
+         * @description Drafted but not shown as supported, with the reason (rule C4).
+         */
+        UnsupportedStatement: {
+            /** Text */
+            text: string;
+            /** Reasons */
+            reasons: string[];
+            /** Quotes */
+            quotes: string[];
+            /** Problems */
+            problems: {
+                [key: string]: unknown;
+            }[];
+            /** Numeric */
+            numeric: {
+                [key: string]: unknown;
+            } | null;
+            /** Support */
+            support: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** Upload */
+        Upload: {
+            /**
+             * Paper Id
+             * Format: uuid
+             */
+            paper_id: string;
+            version: components["schemas"]["PaperVersion"];
+            job: components["schemas"]["IngestionJob"] | null;
+            /** Created */
+            created: boolean;
+        };
+        /**
+         * ValueOrigin
+         * @enum {string}
+         */
+        ValueOrigin: "own_measurement" | "copied_from_cited_work" | "reproduced_by_authors" | "unclear";
         /**
          * VerificationStatus
          * @enum {string}
@@ -2179,6 +4027,74 @@ export interface operations {
             };
         };
     };
+    listParseRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParseRunList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     registerParseRun: {
         parameters: {
             query?: never;
@@ -2914,6 +4830,2432 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Claim"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    uploadPaper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_uploadPaper"];
+            };
+        };
+        responses: {
+            /** @description The same file was uploaded before */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reingestPaperVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionJob"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listIngestionJobs: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["IngestionState"] | null;
+                paper_version_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionJobList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getIngestionJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionJob"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retryIngestionJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionJob"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    approveIngestionJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionJob"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancelIngestionJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestionJob"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAssetContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getDocumentStructure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                parse_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentStructure"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resolveEvidenceSpan: {
+        parameters: {
+            query?: {
+                verify_file?: boolean;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                span_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpanResolution"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listExtractionRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractionRunList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getExtractionRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractionRun"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listResearchQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchQuestionList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listEntities: {
+        parameters: {
+            query?: {
+                entity_type?: components["schemas"]["EntityType"] | null;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    searchProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listResearchRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchRunList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    askResearchQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchRun"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getResearchRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchRun"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSearchIndexStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchIndexStatus"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getGraphStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphStatus"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    searchGraphNodes: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                node_type?: components["schemas"]["RefType"] | null;
+                entity_type?: components["schemas"]["EntityType"] | null;
+                /** @description Limit the graph to the papers selected into this project. */
+                project_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphNodeList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getGraphNeighborhood: {
+        parameters: {
+            query?: {
+                depth?: number;
+                max_nodes?: number;
+                max_edges?: number;
+                predicate?: string[] | null;
+                review_status?: components["schemas"]["ReviewStatus"][] | null;
+                /** @description Limit the graph to the papers selected into this project. */
+                project_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subgraph"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    findGraphPaths: {
+        parameters: {
+            query: {
+                source: string;
+                target: string;
+                max_depth?: number;
+                limit?: number;
+                predicate?: string[] | null;
+                /** @description Limit the graph to the papers selected into this project. */
+                project_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphPathList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCitationGraph: {
+        parameters: {
+            query?: {
+                direction?: components["schemas"]["CitationDirection"];
+                depth?: number;
+                max_nodes?: number;
+                /** @description Limit the graph to the papers selected into this project. */
+                project_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                paper_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subgraph"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listEntityPapers: {
+        parameters: {
+            query?: {
+                predicate?: string[] | null;
+                /** @description Limit the graph to the papers selected into this project. */
+                project_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityPaperList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getRelationship: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                relationship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Relationship"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reviewRelationship: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                relationship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelationshipReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Relationship"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listVersionRelationships: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                paper_version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationshipList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listVersionCitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                paper_version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CitationList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listMergeCandidates: {
+        parameters: {
+            query?: {
+                entity_type?: components["schemas"]["EntityType"] | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeCandidateList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mergeEntity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntityMergeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityMergeEvent"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revertEntityMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRevertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityMergeEvent"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getEntityHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityHistory"];
                 };
             };
             /** @description Not authenticated */

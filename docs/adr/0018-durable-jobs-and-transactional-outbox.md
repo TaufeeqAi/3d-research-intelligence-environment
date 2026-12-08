@@ -8,6 +8,7 @@
 | Date | 2026-12-08 |
 | Deciders | Principal architecture (pending approval) |
 | Milestone | M2 (outbox table), M3 (jobs and consumers) |
+| Amended by | ADR-021: the queue is PostgreSQL (`SKIP LOCKED` with leases) |
 
 ## Context
 

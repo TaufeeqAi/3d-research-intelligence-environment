@@ -134,6 +134,7 @@ parse_runs = define(
     ),
     timestamp("started_at"),
     timestamp("finished_at"),
+    Column("page_count", Integer),
     ForeignKeyConstraint(
         ["tenant_id", "workspace_id", "paper_version_id", "asset_id"],
         [
@@ -145,6 +146,7 @@ parse_runs = define(
         name="fk_parse_runs_asset_of_version",
     ),
     uq("tenant_id", "workspace_id", "paper_version_id", "asset_id", "id", key="locator_scope"),
+    CheckConstraint("page_count IS NULL OR page_count > 0", name="page_count_positive"),
 )
 
 document_sections = define(
@@ -194,6 +196,19 @@ paper_citations = define(
     jsonb("parsed_reference"),
     ref("resolved_paper_id", "papers", nullable=True),
     ref("reference_entry_span_id", "source_spans", nullable=True),
+    # The entry's label as printed ("[3]", "3."), used to find where the text cites it.
+    Column("label", Text),
+    # How the cited paper was found in the workspace: {"by": "doi" | "arxiv_id" | "title", ...}.
+    # A citation is resolved again when a matching paper arrives later.
+    jsonb("resolution"),
+    # The reference reader that produced the row (e.g. "references-1").
+    Column("derivation", Text),
+    CheckConstraint("ordinal IS NULL OR ordinal >= 1", name="ordinal_positive"),
+    CheckConstraint(
+        "(resolved_paper_id IS NULL) = (resolution IS NULL)", name="resolved_has_resolution"
+    ),
+    uq("citing_paper_version_id", "ordinal", key="position"),
+    mutable=True,
 )
 
 paper_citation_mentions = define(

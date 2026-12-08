@@ -1,0 +1,243 @@
+"""Adapters and services chosen from the settings. Shared by the API and the worker."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+from uuid import UUID
+
+from app.application.graph.projection import GraphProjector
+from app.application.graph.relations import RelationshipService
+from app.application.graph.service import GraphService
+from app.application.ingestion.pipeline import IngestionPipeline, PipelineSettings
+from app.application.ports import (
+    BlobStore,
+    ChunkIndex,
+    DocumentParser,
+    Embedder,
+    Extractor,
+    Reranker,
+    SupportVerifier,
+    Synthesizer,
+    UnitOfWorkFactory,
+)
+from app.application.research.service import ResearchService, ResearchSettings
+from app.application.retrieval.indexing import IndexingService
+from app.application.retrieval.service import RetrievalService, RetrievalSettings
+from app.core.config import Settings
+from app.domain.research.planning import RuleBasedPlanner
+from app.domain.retrieval.chunking import ChunkingSettings
+from app.domain.retrieval.lexical import Bm25Encoder
+from app.domain.retrieval.models import EmbedderIdentity, RetrievalMode, collection_name
+from app.infrastructure.storage import FilesystemBlobStore, TenantScopedStore
+
+
+def _secret(value: object) -> str | None:
+    getter = getattr(value, "get_secret_value", None)
+    return getter() if getter is not None else None
+
+
+def blob_store_factory(settings: Settings) -> Callable[[UUID], BlobStore]:
+    """A store per tenant that refuses keys of any other tenant (SEC-TI-2)."""
+    if settings.storage_backend == "s3":
+        from app.infrastructure.storage.s3 import S3BlobStore
+
+        shared: BlobStore = S3BlobStore(
+            bucket=settings.s3_bucket,
+            endpoint_url=settings.s3_endpoint_url,
+            access_key=_secret(settings.s3_access_key),
+            secret_key=_secret(settings.s3_secret_key),
+            region=settings.s3_region,
+            create_bucket=settings.environment in {"local", "test", "ci"},
+        )
+    else:
+        shared = FilesystemBlobStore(Path(settings.storage_path))
+
+    @cache
+    def for_tenant(tenant_id: UUID) -> BlobStore:
+        return TenantScopedStore(shared, tenant_id)
+
+    return for_tenant
+
+
+def document_parser(settings: Settings) -> DocumentParser:
+    from app.infrastructure.parsing.sandbox import SandboxedPdfParser
+
+    return SandboxedPdfParser(
+        timeout_seconds=settings.parser_timeout_seconds,
+        memory_bytes=settings.parser_memory_bytes,
+        max_pages=settings.parser_max_pages,
+    )
+
+
+def extraction_adapters(settings: Settings) -> tuple[Extractor, SupportVerifier | None]:
+    if settings.extractor == "anthropic":
+        import anthropic
+
+        from app.infrastructure.extraction.claude import (
+            ClaudeExtractor,
+            ClaudeSupportVerifier,
+        )
+
+        client = anthropic.Anthropic(api_key=_secret(settings.anthropic_api_key), max_retries=3)
+        return (
+            ClaudeExtractor(client, model=settings.extraction_model),
+            ClaudeSupportVerifier(client, model=settings.verification_model),
+        )
+    from app.infrastructure.extraction.builtin import BuiltinExtractor
+
+    # The rule-based extractor has no independent verifier, so nothing it proposes becomes
+    # machine-verified; its items wait for a person (Evidence Policy §5).
+    return BuiltinExtractor(), None
+
+
+def ingestion_pipeline(settings: Settings, uow: UnitOfWorkFactory) -> IngestionPipeline:
+    extractor, verifier = extraction_adapters(settings)
+    return IngestionPipeline(
+        uow,
+        blob_store_factory(settings),
+        document_parser(settings),
+        extractor,
+        verifier,
+        PipelineSettings(
+            max_attempts=settings.worker_max_attempts,
+            lease_seconds=settings.worker_lease_seconds,
+            token_budget=settings.extraction_token_budget,
+        ),
+    )
+
+
+# --------------------------------------------------------------------------- retrieval
+@dataclass(frozen=True, slots=True)
+class RetrievalStack:
+    """The search index and the services built on it. Shared by the API and the worker."""
+
+    index: ChunkIndex
+    indexing: IndexingService
+    retrieval: RetrievalService
+    research: ResearchService
+
+
+def embedder(settings: Settings) -> Embedder:
+    if settings.embedder == "http":
+        from app.infrastructure.retrieval.embedding import HttpEmbedder
+
+        return HttpEmbedder(
+            base_url=settings.embedding_url or "",
+            model=settings.embedding_model or "",
+            dimensions=settings.embedding_dimensions,
+            api_key=_secret(settings.embedding_api_key),
+            model_version=settings.embedding_model_version,
+            send_dimensions=settings.embedding_send_dimensions,
+        )
+    from app.infrastructure.retrieval.embedding import HashingEmbedder
+
+    return HashingEmbedder(settings.embedding_dimensions)
+
+
+def chunk_index(settings: Settings, identity: EmbedderIdentity, sparse_version: str) -> ChunkIndex:
+    from qdrant_client import QdrantClient
+
+    from app.infrastructure.retrieval.qdrant import QdrantChunkIndex
+
+    in_memory = settings.vector_backend == "memory"
+    client = (
+        QdrantClient(":memory:")
+        if in_memory
+        else QdrantClient(
+            url=settings.qdrant_url,
+            api_key=_secret(settings.qdrant_api_key),
+            timeout=settings.qdrant_timeout_seconds,
+            # The first request finds out whether the server answers; starting must not.
+            check_compatibility=False,
+        )
+    )
+    return QdrantChunkIndex(
+        client,
+        collection=collection_name(settings.index_prefix, identity, sparse_version),
+        embedding_key=identity.key,
+        dimensions=identity.dimensions,
+        payload_indexes=not in_memory,
+    )
+
+
+def answer_adapters(settings: Settings) -> tuple[Synthesizer, SupportVerifier | None]:
+    if settings.synthesizer == "anthropic":
+        import anthropic
+
+        from app.infrastructure.extraction.claude import ClaudeSupportVerifier
+        from app.infrastructure.synthesis.claude import ClaudeSynthesizer
+
+        client = anthropic.Anthropic(api_key=_secret(settings.anthropic_api_key), max_retries=3)
+        return (
+            ClaudeSynthesizer(client, model=settings.synthesis_model),
+            ClaudeSupportVerifier(client, model=settings.verification_model),
+        )
+    from app.infrastructure.synthesis.extractive import ExtractiveSynthesizer
+
+    # A quotation supports itself, so the quoting synthesizer needs no support check.
+    return ExtractiveSynthesizer(), None
+
+
+def retrieval_stack(
+    settings: Settings,
+    uow: UnitOfWorkFactory,
+    stores: Callable[[UUID], BlobStore],
+    *,
+    index: ChunkIndex | None = None,
+) -> RetrievalStack:
+    """``index`` lets a second stack in the same process share an in-memory index."""
+    model = embedder(settings)
+    chunking = ChunkingSettings()
+    sparse = Bm25Encoder()
+    index = index or chunk_index(settings, model.identity, sparse.version)
+    indexing = IndexingService(uow, stores, model, index, chunking=chunking, sparse=sparse)
+    reranker: Reranker | None = None
+    if settings.reranker == "lexical":
+        from app.infrastructure.retrieval.rerank import LexicalReranker
+
+        reranker = LexicalReranker()
+    retrieval = RetrievalService(
+        uow,
+        model,
+        index,
+        RuleBasedPlanner(),
+        reranker=reranker,
+        sparse=sparse,
+        settings=RetrievalSettings(
+            default_mode=RetrievalMode(settings.retrieval_mode),
+            top_k=settings.retrieval_top_k,
+            candidates=settings.retrieval_candidates,
+            chunker_version=chunking.version,
+        ),
+        versions=indexing.versions(),
+    )
+    synthesizer, verifier = answer_adapters(settings)
+    research = ResearchService(
+        uow,
+        stores,
+        retrieval,
+        synthesizer,
+        verifier,
+        settings=ResearchSettings(
+            top_k=settings.research_top_k,
+            max_statements=settings.research_max_statements,
+            token_budget=settings.research_token_budget,
+        ),
+    )
+    return RetrievalStack(index, indexing, retrieval, research)
+
+
+# ----------------------------------------------------------------------- knowledge graph
+@dataclass(frozen=True, slots=True)
+class GraphStack:
+    """Relationship derivation, the graph projection and its queries."""
+
+    relations: RelationshipService
+    projector: GraphProjector
+    service: GraphService
+
+
+def graph_stack(uow: UnitOfWorkFactory, stores: Callable[[UUID], BlobStore]) -> GraphStack:
+    relations = RelationshipService(uow, stores)
+    return GraphStack(relations, GraphProjector(uow, relations), GraphService(uow))

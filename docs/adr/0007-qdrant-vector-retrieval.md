@@ -61,10 +61,12 @@ Because the index is derived, switching engines means implementing the retrieval
 
 ## Validation criteria
 
-- [ ] Benchmark runs report recall@10, MRR and nDCG for keyword, dense and hybrid configurations (M4).
-- [ ] A cross-tenant test confirms a search in tenant B never returns tenant A points, even with a forged filter in the request.
-- [ ] Dropping the collection and rebuilding from PostgreSQL produces the same point set (hash comparison).
-- [ ] Re-running indexing for the same paper version creates no duplicate points.
+- [ ] Benchmark runs report recall@10, MRR and nDCG for keyword, dense and hybrid configurations (M4). *The harness exists and reports them with confidence intervals (`evaluate-retrieval`); it has run only on a synthetic fixture. Open until the curated benchmark exists.*
+- [x] A cross-tenant test confirms a search in tenant B never returns tenant A points, even with a forged filter in the request (`test_search_and_answers_stay_inside_the_tenant`, `test_every_call_is_confined_to_its_tenant_and_workspace`). The request has no tenant or workspace filter to forge: scope comes from the authenticated context.
+- [x] Rebuilding from PostgreSQL produces the same point set (`test_indexing_again_writes_nothing_and_a_rebuild_gives_the_same_index`, comparing point identifiers).
+- [x] Re-running indexing for the same paper version creates no duplicate points (same test).
+
+Implementation notes (M4): the payload carries `page_start`/`page_end` and `section_kind` in place of `page_number` and `section`, adds `chunker_version`, and holds no text; chunk text is read from PostgreSQL under row-level security. See [Retrieval and Baseline Question Answering](../architecture/retrieval.md) §4.
 
 ## Reconsider when
 

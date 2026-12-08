@@ -12,8 +12,10 @@ from app.domain.common.errors import (
     InvalidInputError,
     InvariantViolationError,
     NotFoundError,
+    PayloadTooLargeError,
     PermissionDeniedError,
     UnauthenticatedError,
+    UnavailableError,
 )
 
 _STATUS: dict[type[DomainError], tuple[int, str]] = {
@@ -23,12 +25,25 @@ _STATUS: dict[type[DomainError], tuple[int, str]] = {
     ConflictError: (409, "Conflict"),
     InvalidInputError: (422, "Invalid input"),
     InvariantViolationError: (422, "Rule violated"),
+    PayloadTooLargeError: (413, "Payload too large"),
+    UnavailableError: (503, "Dependency unavailable"),
 }
 
 # Documented on every protected route.
 ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     status: {"model": Problem, "description": title}
     for status, title in sorted(set(_STATUS.values()))
+    if status not in (413, 503)
+}
+# Documented on routes that need the search index or a model provider.
+SEARCH_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    503: {"model": Problem, "description": "Dependency unavailable"},
+}
+# Documented on routes that accept a file.
+UPLOAD_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    413: {"model": Problem, "description": "Payload too large"},
 }
 
 

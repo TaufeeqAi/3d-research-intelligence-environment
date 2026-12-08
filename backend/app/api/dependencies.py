@@ -7,8 +7,15 @@ from fastapi import Depends, Request
 from fastapi.security import APIKeyHeader
 
 from app.application.claims.service import ClaimService
+from app.application.extraction.service import ExtractionReadService
+from app.application.graph.service import GraphService
 from app.application.identity.service import IdentityService
+from app.application.ingestion.service import IngestionService
+from app.application.library.documents import DocumentService
 from app.application.library.service import LibraryService
+from app.application.research.service import ResearchService
+from app.application.retrieval.indexing import IndexingService
+from app.application.retrieval.service import RetrievalService
 from app.application.system.readiness import ReadinessService
 from app.core.config import Settings
 from app.domain.common.errors import UnauthenticatedError
@@ -48,6 +55,34 @@ def get_claim_service(request: Request) -> ClaimService:
     return cast(ClaimService, request.app.state.claims)
 
 
+def get_ingestion_service(request: Request) -> IngestionService:
+    return cast(IngestionService, request.app.state.ingestion)
+
+
+def get_document_service(request: Request) -> DocumentService:
+    return cast(DocumentService, request.app.state.documents)
+
+
+def get_extraction_service(request: Request) -> ExtractionReadService:
+    return cast(ExtractionReadService, request.app.state.extraction)
+
+
+def get_indexing_service(request: Request) -> IndexingService:
+    return cast(IndexingService, request.app.state.indexing)
+
+
+def get_retrieval_service(request: Request) -> RetrievalService:
+    return cast(RetrievalService, request.app.state.retrieval)
+
+
+def get_research_service(request: Request) -> ResearchService:
+    return cast(ResearchService, request.app.state.research)
+
+
+def get_graph_service(request: Request) -> GraphService:
+    return cast(GraphService, request.app.state.graph)
+
+
 IdentityDep = Annotated[IdentityService, Depends(get_identity_service)]
 
 
@@ -68,4 +103,11 @@ SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 ReadinessDep = Annotated[ReadinessService, Depends(get_readiness_service)]
 LibraryDep = Annotated[LibraryService, Depends(get_library_service)]
 ClaimsDep = Annotated[ClaimService, Depends(get_claim_service)]
+IngestionDep = Annotated[IngestionService, Depends(get_ingestion_service)]
+DocumentsDep = Annotated[DocumentService, Depends(get_document_service)]
+ExtractionDep = Annotated[ExtractionReadService, Depends(get_extraction_service)]
+IndexingDep = Annotated[IndexingService, Depends(get_indexing_service)]
+RetrievalDep = Annotated[RetrievalService, Depends(get_retrieval_service)]
+ResearchDep = Annotated[ResearchService, Depends(get_research_service)]
+GraphDep = Annotated[GraphService, Depends(get_graph_service)]
 PrincipalDep = Annotated[Principal, Depends(get_principal)]

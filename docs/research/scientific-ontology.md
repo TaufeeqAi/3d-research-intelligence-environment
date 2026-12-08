@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document | Scientific Ontology |
-| Version | 0.2 |
-| Date | 2026-12-08 |
+| Version | 0.3 |
+| Date | 2026-12-09 |
 | Owner | Scientific data architecture |
 | Status | Proposed. The open questions of §9 were decided on 2026-12-08 and the schema implements this version ([Canonical Data Platform](../architecture/data-platform.md)). |
 | Related | [Evidence and Citation Policy](evidence-and-citation-policy.md), [Domain Specification](domain-specification.md), [Architecture Charter](../architecture/architecture-charter.md) |
@@ -256,7 +256,7 @@ Datasets, metrics and tasks are entities (§3.7) with the matching `entity_type`
 | `description` | Short definition, optionally with evidence |
 | `status` | `active`, `merged`, `deprecated` |
 
-`EntityAlias` (alias text, alias kind such as `abbreviation`, `spelling_variant`, `former_name`, evidence), `EntityIdentifier` (scheme such as `orcid`, `ror`, `doi`, `github`, `huggingface`, `wikidata`, and value), `EntityMention` (entity, evidence span, surface text, resolution confidence) and `EntityMergeEvent` (source entity, target entity, actor, reason, reversible flag). A merge never deletes the source entity. It marks it `merged` and redirects references, so the merge can be undone.
+`EntityAlias` (alias text, alias kind such as `abbreviation`, `spelling_variant`, `former_name`, evidence), `EntityIdentifier` (scheme such as `orcid`, `ror`, `doi`, `github`, `huggingface`, `wikidata`, and value), `EntityMention` (entity, evidence span, surface text, resolution confidence) and `EntityMergeEvent` (source entity, target entity, actor, reason, reversible flag, and for an undo the event it reverts). A merge never deletes the source entity and never rewrites the records that name it. It marks the source `merged` with `merged_into_id`, and every reader follows that chain, so undoing the merge restores every reference. An undo is a second event that names the first.
 
 **`Relationship`**: a typed relation between scientific objects.
 
@@ -268,10 +268,11 @@ Datasets, metrics and tasks are entities (§3.7) with the matching `entity_type`
 | `basis` | `evidence`, `inference`, `human` |
 | `inference_rule`, `inference_inputs` | Required when basis is `inference` |
 | `review_status` | As for claims |
+| `paper_version_id`, `derivation` | For a relationship read from a paper: the version, and the rule that read it (e.g. `relations-1/reports`). A person's relationship has neither |
 
 `RelationshipEvidence` links relationships to evidence spans with a role and verification status, like `ClaimEvidence`.
 
-**`Citation`** (table `paper_citations`): citing paper version, raw reference text, parsed reference fields, resolved cited paper (nullable), reference entry span, and the list of in-text citation spans (where the paper cites it).
+**`Citation`** (table `paper_citations`): citing paper version, position and label in the reference list, raw reference text, parsed reference fields, resolved cited paper (nullable) with how it was resolved (DOI, arXiv identifier or title; required when the paper is set), reference entry span, the reader that produced it, and the in-text citation spans (`paper_citation_mentions`: the sentences that cite it). A citation is the canonical source of a `CITES` edge; its reference entry is its evidence.
 
 ### 3.8 Research analysis (project scope)
 
@@ -348,6 +349,16 @@ Datasets, metrics and tasks are entities (§3.7) with the matching `entity_type`
 
 New predicates require an update to this table and to the graph projection.
 
+The graph projection (ADR-008) also has **structural edges**, which are not relationships and state nothing scientific: they restate a foreign key or a mention row, name that record as their source, and carry no basis or review status.
+
+| Structural edge | Source → Target | Restates |
+|---|---|---|
+| `HAS_VERSION` | paper → paper_version | the version's `paper_id` |
+| `HAS_EXPERIMENT` | paper_version → experiment | the experiment's version |
+| `HAS_RESULT` | experiment → result | the result's experiment |
+| `RESULT_FOR` | result → method or model | the result's subject entity |
+| `MENTIONS` | paper_version → entity | the entity's mentions in that version |
+
 ---
 
 ## 5. Status vocabularies and lifecycles
@@ -388,11 +399,17 @@ Interfaces must make `author_interpreted`, `system_inferred` and `human_asserted
 ```text
 UPLOADED → VALIDATING → PARSING → EXTRACTING → VERIFYING → PERSISTING → INDEXING → COMPLETED
 Any active state → FAILED | NEEDS_REVIEW | RETRY_PENDING | CANCELLED
-RETRY_PENDING → (the failed state)
+RETRY_PENDING → (the failed state) | FAILED | CANCELLED
 NEEDS_REVIEW → PERSISTING (after review) | CANCELLED
+FAILED → RETRY_PENDING (a person asks for a retry)
 ```
 
 Each job records the stage it failed in, the failure class (`invalid_input`, `parser_error`, `extraction_schema_violation`, `provider_error`, `budget_exceeded`, `timeout`, `internal_error`) and the attempt count. Retrying restarts from the failed stage, not from the beginning.
+
+- `provider_error`, `timeout` and `internal_error` are retried automatically with backoff until the attempts run out; the other classes go straight to FAILED, because the same input would fail the same way.
+- A person may retry a FAILED job (FAILED → RETRY_PENDING); it resumes at its failed stage.
+- A job waits in NEEDS_REVIEW when fewer than half of the extracted items could be found in the document. Approval moves it to PERSISTING; the items still pass the evidence policy one by one.
+- COMPLETED, FAILED and CANCELLED are final and record when they were reached. At most one unfinished job exists per paper version. The database enforces these transitions (migration `0003`).
 
 ### 5.4 Hypothesis status
 
@@ -473,8 +490,8 @@ Because `fvd_feature_extractor` is `not_reported`, a comparison of this result w
 | Experiments | `experiments`, `experiment_evidence`, `dataset_versions`, `evaluation_protocols`, `results`, `result_evidence`, `result_uncertainties` |
 | Entities and relationships | `entities`, `entity_aliases`, `entity_identifiers`, `entity_mentions`, `entity_merge_events`, `relationships`, `relationship_evidence` |
 | Analysis | `conflict_assessments`, `conflict_assessment_evidence`, `hypotheses`, `hypothesis_evidence`, `coverage_records`, `experiment_proposals`, `experiment_baselines`, `falsification_criteria`, `human_reviews` |
-| Execution and governance | `ingestion_jobs`, `extraction_runs`, `retrieval_runs`, `research_runs`, `evaluation_runs`, `model_registry`, `prompt_registry`, `schema_registry`, `audit_events`, `outbox_events`, `projection_versions` |
-| Derived (rebuildable) | `kg_nodes`, `kg_edges`, vector collections, GraphRAG artifacts. Each `kg_edges` row references the canonical `relationship_id` (or `citation_id` for `CITES`) and copies its `basis` and `review_status`; evidence is reached through the relationship, which may have several evidence links (ADR-008). |
+| Execution and governance | `ingestion_jobs`, `extraction_runs`, `retrieval_runs`, `research_runs`, `research_run_citations`, `evaluation_runs`, `model_registry`, `prompt_registry`, `schema_registry`, `audit_events`, `outbox_events`, `projection_versions` |
+| Derived (rebuildable) | `document_chunks`, `kg_nodes`, `kg_edges`, vector collections, GraphRAG artifacts. Each `kg_edges` row names exactly one canonical source: the `relationship_id` (copying its `basis` and `review_status`), the `citation_id` of a `CITES` edge, or for a structural edge the `record_type` and `record_id` it restates. Evidence is reached through the canonical record (ADR-008). |
 
 Additions relative to the master plan's table list: `parse_runs`, `project_papers`, `research_questions`, `condition_sets`/`conditions` (a shared structure replacing separate claim and experiment condition shapes), `result_evidence`, `entity_mentions`, `coverage_records` and `projection_versions`. Each is needed to satisfy an invariant above.
 
@@ -482,7 +499,11 @@ Changes made when the schema was implemented:
 
 - `datasets` and `evaluation_metrics` are not separate tables. A dataset or metric is an entity (`entities.entity_type`), so it shares aliases, identifiers, mentions and merging with every other entity. `dataset_versions` and `evaluation_protocols` reference the entity, and the database checks its type.
 - `paper_identifiers` holds the typed identifier list of a paper and makes registration idempotent.
+- `document_chunks` holds the retrieval units cut from a parse run (M4). The vector index stores their vectors and identifiers only; text shown in a search result is read from this table under row-level security. Chunks are derived: they are deleted and rebuilt from the stored parse output.
+- `research_run_citations` holds the evidence bundle of an answer (M4): one row per statement and cited span, with the outcome of every verification layer. Rows are immutable, as are finished `research_runs` and `retrieval_runs`.
 - `paper_citation_mentions` holds the in-text citation spans of a citation.
+- `relationships` gained `paper_version_id` and `derivation` (M5): which version a derived relationship was read from and by which rule. A unique index makes deriving one extraction run twice impossible.
+- `paper_citations` gained `label`, `resolution` and `derivation` (M5), and a citation's position in its reference list is unique.
 - `research_question_evidence` and `experiment_evidence` hold the evidence links that §3.4 and §3.6 require, in the same shape as `claim_evidence`.
 - The model, prompt and schema registries are global tables without `tenant_id`: they describe the deployed system, not tenant data.
 

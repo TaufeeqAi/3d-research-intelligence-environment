@@ -45,12 +45,48 @@ pnpm api:cli create-tenant --name "Example Lab" --slug example-lab \
                               # the header  X-Dev-Subject: alice
 ```
 
-Then, in two terminals:
+Then, in three terminals:
 
 ```bash
 pnpm api:dev                  # API on http://127.0.0.1:8000  (docs: /api/docs)
+pnpm api:worker               # ingestion worker: parses, extracts, verifies and indexes uploads
 pnpm dev                      # web app on http://localhost:5173
 ```
+
+To ingest a paper, upload it (the response contains the ingestion job; follow it with
+`GET /api/v1/workspaces/{w}/ingestion-jobs/{id}`):
+
+```bash
+curl -H "X-Dev-Subject: alice" -F "file=@paper.pdf"      http://127.0.0.1:8000/api/v1/workspaces/<workspace id>/uploads
+```
+
+Uploaded files and pipeline artifacts are kept under `backend/.data/objects` by default
+(`RESEARCH_STORAGE_BACKEND=filesystem`). To use the S3-compatible store from compose instead,
+set `RESEARCH_STORAGE_BACKEND=s3` and the `RESEARCH_S3_*` values from `.env.example`; the bucket
+is created on first use.
+
+Extraction uses deterministic rules unless `RESEARCH_EXTRACTOR=anthropic` and
+`ANTHROPIC_API_KEY` are set. Without a key nothing is sent to any provider.
+
+When the job is `COMPLETED` the paper is in the search index. To ask about it, put it
+in a project and ask (`<w>`, `<p>` and `<paper>` are the workspace, project and paper ids):
+
+```bash
+API=http://127.0.0.1:8000/api/v1/workspaces/<w>
+curl -H "X-Dev-Subject: alice" -H "Content-Type: application/json" \
+     -d '{"name": "World models"}' $API/projects
+curl -H "X-Dev-Subject: alice" -X PUT $API/projects/<p>/papers/<paper>
+curl -H "X-Dev-Subject: alice" -H "Content-Type: application/json" \
+     -d '{"question": "What are the limitations of the method?"}' \
+     $API/projects/<p>/research-runs
+```
+
+`POST $API/projects/<p>/search` returns the ranked passages without an answer, and
+`GET $API/search-index` says whether the index is complete. By default the embedding
+and the answer need no model (see
+[Retrieval and Baseline Question Answering](../architecture/retrieval.md) §4.2 and §6
+for what that means for quality); `RESEARCH_EMBEDDER=http` and
+`RESEARCH_SYNTHESIZER=anthropic` change that.
 
 Open <http://localhost:5173>. The **System status** panel should show the API as reachable and the database as available.
 
@@ -68,6 +104,11 @@ The first desktop build compiles the Rust dependencies and takes several minutes
 |---|---|
 | Start / stop local services | `pnpm services:up` / `pnpm services:down` |
 | Run the API | `pnpm api:dev` |
+| Run the ingestion worker (until stopped / until the queue is empty) | `pnpm api:worker` / `pnpm api:worker -- --drain` |
+| Bring the search index in line with the stored papers of a workspace | `pnpm api:cli reindex --tenant-id … --workspace-id …` (add `--rebuild` to write every point again) |
+| Compare keyword, dense, hybrid and graph-assisted retrieval on gold questions | `pnpm api:cli evaluate-retrieval --tenant-id … --workspace-id … --project-id … --questions <folder>` |
+| Build a workspace's knowledge graph again from its canonical records | `pnpm api:cli rebuild-graph --tenant-id … --workspace-id …` (add `--derive` for papers ingested before the graph existed) |
+| Check the knowledge graph against its records | `pnpm api:cli check-graph --tenant-id … --workspace-id …` |
 | Run the web app | `pnpm dev` |
 | Run the desktop shell | `pnpm desktop:dev` |
 | Backend lint, types, boundaries | `pnpm api:check` |
@@ -116,6 +157,10 @@ Internal TypeScript packages are consumed as source (`exports` point at `src/ind
 |---|---|
 | Database connections stall for several seconds | Use `127.0.0.1`, not `localhost`, in database URLs. Services publish on IPv4 loopback only, and some systems resolve `localhost` to IPv6 first. `.env.example` already does this. |
 | `pnpm services:up` fails with "port is already allocated" | Another service uses 5432, 6379, 6333, 9000 or 4318. Stop it, or change the host port in `infrastructure/compose.yaml` and the matching URL in `.env`. |
+| `/api/v1/health/ready` reports `search_index` as failing, or search answers `503` | Qdrant is not running or not reachable at `RESEARCH_QDRANT_URL`. Start it with `pnpm services:up`. Tests do not need it: they keep the index in memory. |
+| A paper is ingested but search finds nothing in it | The paper is not selected into the project being searched, or the worker was not running when it was ingested. Check `GET /workspaces/{w}/search-index`; `pnpm api:cli reindex` fills what is missing. |
+| A paper is ingested but has no relationships or citations in the graph | It was ingested before the graph existed, or the worker was stopped before it delivered the event. `GET /workspaces/{w}/graph` shows the current build; `pnpm api:cli rebuild-graph --derive` derives what is missing and rebuilds. |
+| The first search after creating a collection is slow | Qdrant builds the collection and its payload indexes on first use; on a slow disk this can take a minute. Raise `RESEARCH_QDRANT_TIMEOUT_SECONDS` if it times out. |
 | Integration tests are skipped | `RESEARCH_TEST_DATABASE_URL` / `RESEARCH_TEST_APP_DATABASE_URL` are not set. Copy `.env.example` to `.env`. |
 | The `research_app` role or `research_test` database is missing | The init script runs only when the volume is first created. Reset with `docker compose -f infrastructure/compose.yaml down -v` (this deletes local data), then `pnpm services:up`. |
 | The first command after installing dependencies is slow on Windows | Antivirus scanning of newly installed files. Later runs are fast. |

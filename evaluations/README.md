@@ -27,6 +27,20 @@ evaluations/
   reports/                      (planned) versioned evaluation reports
 ```
 
+## Running the retrieval comparison
+
+Configurations A (keyword), B (dense), C (hybrid) and D (hybrid with graph leads) of the benchmark specification §8 are run by an operator command against a project whose papers are ingested, indexed and in the knowledge graph:
+
+```bash
+cd backend
+uv run python -m app.cli evaluate-retrieval --tenant-id … --workspace-id … --project-id … \
+    --questions ../evaluations/golden_questions/dev --split dev --output report.json
+```
+
+Gold paper versions are matched to stored versions by the SHA-256 in `content_hash`. The run is stored in `evaluation_runs`. How spans are aligned and scored is described in [`docs/architecture/retrieval.md`](../docs/architecture/retrieval.md) §10.
+
+The only questions that exist today are two synthetic fixtures for the test suite: `backend/tests/data/retrieval_benchmark` (eleven questions over two papers) and `backend/tests/data/graph_benchmark` (five relational questions over six papers, three of them about citations). They check the evaluation code and the graph retrieval mechanism and are not a benchmark; no question file has been added to this folder yet. What they measured is in [`docs/architecture/retrieval.md`](../docs/architecture/retrieval.md) §10.1 and [`docs/architecture/knowledge-graph.md`](../docs/architecture/knowledge-graph.md) §13.
+
 ## Rules
 
 - **No PDFs in this folder.** The corpus manifest records identifiers and content hashes; documents live in private object storage.

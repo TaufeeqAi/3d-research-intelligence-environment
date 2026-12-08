@@ -6,13 +6,18 @@ from sqlalchemy import Connection, insert, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as upsert
 
 from app.domain.common.ids import new_id
+from app.domain.documents.models import DocumentFigure, DocumentSection, DocumentTable
 from app.domain.library.identifiers import PaperIdentifier
 from app.domain.library.models import DocumentAsset, EvidenceSpan, Paper, PaperVersion, ParseRun
-from app.domain.vocabulary import PaperIdentifierScheme
+from app.domain.vocabulary import PaperIdentifierScheme, ParseStatus
 from app.infrastructure.postgres.mapping import to_model, to_values
 from app.infrastructure.postgres.tables.evidence import source_spans
 from app.infrastructure.postgres.tables.publications import (
     document_assets,
+    document_figures,
+    document_sections,
+    document_tables,
+    paper_authors,
     paper_identifiers,
     paper_versions,
     papers,
@@ -162,6 +167,17 @@ class PostgresLibraryRepository:
         ).one_or_none()
         return to_model(ParseRun, row) if row else None
 
+    def list_parse_runs(self, workspace_id: UUID, paper_version_id: UUID) -> list[ParseRun]:
+        rows = self._connection.execute(
+            select(parse_runs)
+            .where(
+                parse_runs.c.workspace_id == workspace_id,
+                parse_runs.c.paper_version_id == paper_version_id,
+            )
+            .order_by(parse_runs.c.id.desc())
+        )
+        return [to_model(ParseRun, row) for row in rows]
+
     # ----------------------------------------------------------------------- spans
     def add_span(self, span: EvidenceSpan) -> None:
         self._connection.execute(insert(source_spans).values(to_values(span, source_spans)))
@@ -193,3 +209,109 @@ class PostgresLibraryRepository:
             .offset(offset)
         )
         return [to_model(EvidenceSpan, row) for row in rows]
+
+    def add_spans(self, spans: Sequence[EvidenceSpan]) -> None:
+        if spans:
+            self._connection.execute(
+                insert(source_spans), [to_values(span, source_spans) for span in spans]
+            )
+
+    # ------------------------------------------------------------ parse structure
+    def find_parse_run(
+        self, asset_id: UUID, parser_name: str, parser_version: str, config_hash: str | None
+    ) -> ParseRun | None:
+        statement = select(parse_runs).where(
+            parse_runs.c.asset_id == asset_id,
+            parse_runs.c.parser_name == parser_name,
+            parse_runs.c.parser_version == parser_version,
+            parse_runs.c.status == ParseStatus.SUCCEEDED.value,
+            parse_runs.c.output_storage_key.is_not(None),
+        )
+        if config_hash is None:
+            statement = statement.where(parse_runs.c.parser_config_hash.is_(None))
+        else:
+            statement = statement.where(parse_runs.c.parser_config_hash == config_hash)
+        row = self._connection.execute(statement.order_by(parse_runs.c.id).limit(1)).first()
+        return to_model(ParseRun, row) if row else None
+
+    def add_structure(
+        self,
+        sections: Sequence[DocumentSection],
+        tables: Sequence[DocumentTable],
+        figures: Sequence[DocumentFigure],
+    ) -> None:
+        # Sections are in document order, so a parent is always inserted before its children.
+        for table, rows in (
+            (document_sections, sections),
+            (document_tables, tables),
+            (document_figures, figures),
+        ):
+            if rows:
+                self._connection.execute(insert(table), [to_values(row, table) for row in rows])
+
+    def list_sections(self, parse_run_id: UUID) -> list[DocumentSection]:
+        rows = self._connection.execute(
+            select(document_sections)
+            .where(document_sections.c.parse_run_id == parse_run_id)
+            .order_by(document_sections.c.ordinal)
+        )
+        return [to_model(DocumentSection, row) for row in rows]
+
+    def list_tables(self, parse_run_id: UUID) -> list[DocumentTable]:
+        rows = self._connection.execute(
+            select(document_tables)
+            .where(document_tables.c.parse_run_id == parse_run_id)
+            .order_by(document_tables.c.id)
+        )
+        return [to_model(DocumentTable, row) for row in rows]
+
+    def list_figures(self, parse_run_id: UUID) -> list[DocumentFigure]:
+        rows = self._connection.execute(
+            select(document_figures)
+            .where(document_figures.c.parse_run_id == parse_run_id)
+            .order_by(document_figures.c.id)
+        )
+        return [to_model(DocumentFigure, row) for row in rows]
+
+    def get_table(self, workspace_id: UUID, table_id: UUID) -> DocumentTable | None:
+        row = self._connection.execute(
+            select(document_tables).where(
+                document_tables.c.workspace_id == workspace_id, document_tables.c.id == table_id
+            )
+        ).one_or_none()
+        return to_model(DocumentTable, row) if row else None
+
+    # ---------------------------------------------------------------- bibliography
+    def update_paper_title(self, paper: Paper, title: str) -> bool:
+        changed = self._connection.execute(
+            update(papers)
+            # Compare-and-set on the title read: a person's edit in the meantime wins.
+            .where(papers.c.id == paper.id, papers.c.title == paper.title)
+            .values(title=title)
+        )
+        return changed.rowcount == 1
+
+    def add_authors(
+        self, paper_id: UUID, tenant_id: UUID, workspace_id: UUID, names: Sequence[str]
+    ) -> int:
+        existing = self._connection.execute(
+            select(paper_authors.c.id).where(paper_authors.c.paper_id == paper_id).limit(1)
+        ).first()
+        cleaned = [name.strip()[:300] for name in names if name.strip()]
+        if existing is not None or not cleaned:
+            return 0
+        self._connection.execute(
+            insert(paper_authors),
+            [
+                {
+                    "id": new_id(),
+                    "tenant_id": tenant_id,
+                    "workspace_id": workspace_id,
+                    "paper_id": paper_id,
+                    "ordinal": ordinal,
+                    "name_text": name,
+                }
+                for ordinal, name in enumerate(cleaned, start=1)
+            ],
+        )
+        return len(cleaned)

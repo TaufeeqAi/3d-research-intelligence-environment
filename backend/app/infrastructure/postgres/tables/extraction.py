@@ -1,6 +1,6 @@
 """Extracted research content: questions, claims, conditions (ontology §3.4, §3.5)."""
 
-from sqlalchemy import CheckConstraint, Column, Integer, Numeric, Text, text
+from sqlalchemy import CheckConstraint, Column, Index, Integer, Numeric, Text, text
 
 from app.domain.vocabulary import (
     ClaimType,
@@ -19,6 +19,7 @@ from app.infrastructure.postgres.schema import (
     enum_column,
     jsonb,
     ref,
+    sha256_column,
     timestamp,
     uq,
     user_ref,
@@ -51,15 +52,31 @@ extraction_runs = define(
     Column("prompt_version", Text, nullable=False),
     Column("schema_name", Text, nullable=False),
     Column("schema_version", Text, nullable=False),
+    # Hash of everything that decides the output (provider, model, prompt, schema, settings).
+    # A succeeded run with the same hash over the same parse run is reused, not repeated.
+    sha256_column("config_hash"),
     enum_column("status", RunStatus, default=RunStatus.RUNNING),
     jsonb("token_usage"),
     Column("cost_estimate_usd", Numeric(12, 6)),
     jsonb("error"),
+    # Verification summary: how many items were proposed, located and accepted.
+    jsonb("report"),
+    # The extractor's raw output, kept so verification can be repeated and audited.
+    Column("output_storage_key", Text),
     timestamp("started_at"),
     timestamp("finished_at"),
     CheckConstraint(
         "(status = 'running') = (finished_at IS NULL)", name="finished_at_matches_status"
     ),
+    Index(
+        "uq_extraction_runs_succeeded_config",
+        "tenant_id",
+        "parse_run_id",
+        "config_hash",
+        unique=True,
+        postgresql_where=text("status = 'succeeded'"),
+    ),
+    mutable=True,
 )
 
 condition_sets = define(

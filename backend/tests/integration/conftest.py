@@ -102,13 +102,26 @@ def app_engine(test_database: TestDatabaseSettings, owner_engine: Engine) -> Ite
 
 
 @pytest.fixture(scope="session")
-def client(test_database: TestDatabaseSettings, owner_engine: Engine) -> Iterator[TestClient]:
+def object_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Object storage of the test run: uploaded files and pipeline artifacts."""
+    return tmp_path_factory.mktemp("objects")
+
+
+@pytest.fixture(scope="session")
+def client(
+    test_database: TestDatabaseSettings, owner_engine: Engine, object_root: Path
+) -> Iterator[TestClient]:
     assert test_database.app_database_url is not None
     settings = Settings(
         _env_file=None,
         environment="test",
         log_level="WARNING",
         database_url=test_database.app_database_url,
+        storage_backend="filesystem",
+        storage_path=str(object_root),
+        upload_max_bytes=2 * 1024 * 1024,
+        # The search index lives inside the test process; nothing else needs to be running.
+        vector_backend="memory",
     )
     with TestClient(create_app(settings)) as test_client:
         yield test_client
@@ -143,6 +156,15 @@ class Api:
 
     def put(self, path: str, expected: int = 204) -> None:
         self._checked(self.request("PUT", path), expected)
+
+    def upload(self, path: str, data: bytes, expected: int = 201, **form: str) -> Any:
+        response = self._client.post(
+            f"/api/v1{path}",
+            files={"file": ("paper.pdf", data, "application/pdf")},
+            data=form,
+            headers=self._headers,
+        )
+        return self._checked(response, expected)
 
     @staticmethod
     def _checked(response: Response, expected: int) -> Any:

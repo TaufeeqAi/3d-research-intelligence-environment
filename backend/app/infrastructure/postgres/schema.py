@@ -114,9 +114,11 @@ def enum_column(
 
 
 def jsonb(name: str, *, default: str | None = None, nullable: bool = True) -> Column[object]:
+    # Python None is SQL NULL, never the JSON value null: checks such as "resolution IS NULL"
+    # must see a missing value as missing.
     return Column(
         name,
-        JSONB,
+        JSONB(none_as_null=True),
         nullable=nullable if default is None else False,
         server_default=text(f"'{default}'::jsonb") if default is not None else None,
     )

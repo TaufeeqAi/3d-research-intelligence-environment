@@ -1,0 +1,83 @@
+{
+  "question_id": "GQ-9001",
+  "benchmark_version": "0.0.1",
+  "split": "dev",
+  "question": "What FVD does WorldSim reach on Kinetics-600?",
+  "category": "paper_lookup",
+  "difficulty_tags": [
+    "single_paper"
+  ],
+  "expected_papers": {
+    "required": [
+      {
+        "corpus_paper_id": "FIX-WORLDSIM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:1fa95f77eb7a1ccb90c743c89df8b009eb8cfd6f10d9b7a9bd38e27f26e255a3"
+      }
+    ],
+    "acceptable": []
+  },
+  "gold_spans": [
+    {
+      "span_id": "S1",
+      "paper_version": {
+        "corpus_paper_id": "FIX-WORLDSIM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:1fa95f77eb7a1ccb90c743c89df8b009eb8cfd6f10d9b7a9bd38e27f26e255a3"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "experiments",
+      "exact_text": "WorldSim achieves an FVD of 94.1 on Kinetics-600, outperforming the baseline by a wide margin."
+    },
+    {
+      "span_id": "S2",
+      "paper_version": {
+        "corpus_paper_id": "FIX-WORLDSIM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:1fa95f77eb7a1ccb90c743c89df8b009eb8cfd6f10d9b7a9bd38e27f26e255a3"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "abstract",
+      "exact_text": "WorldSim reaches an FVD of 94.1 on Kinetics-600."
+    }
+  ],
+  "reference_claims": [
+    {
+      "claim_id": "RC-01",
+      "text": "WorldSim reports an FVD of 94.1 on Kinetics-600.",
+      "importance": "essential",
+      "span_ids": [
+        "S1"
+      ]
+    },
+    {
+      "claim_id": "RC-02",
+      "text": "The abstract states the same value.",
+      "importance": "supplementary",
+      "span_ids": [
+        "S2"
+      ]
+    }
+  ],
+  "counterevidence": [],
+  "negative_answer": {
+    "is_negative": false
+  },
+  "rubric": [
+    {
+      "criterion_id": "C1",
+      "description": "States what the cited passage reports, with its scope.",
+      "max_points": 2
+    }
+  ],
+  "provenance": {
+    "annotators": [
+      "fixture"
+    ],
+    "guideline_version": "1.0",
+    "created_at": "2026-12-08",
+    "adjudication_notes": "Synthetic fixture over two generated test papers. Single annotator, not adjudicated: it checks the evaluation code, not retrieval quality."
+  }
+}

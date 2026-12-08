@@ -59,12 +59,23 @@ Monitor projection lag and traversal latency. A rebuild command regenerates the 
 
 Introduced in M5. Moving to a graph engine later means implementing the graph port and rebuilding from canonical records (ADR-009).
 
+## Implementation notes (M5)
+
+Built as decided, with these refinements ([Scientific Knowledge Graph](../architecture/knowledge-graph.md)):
+
+- Columns: `kg_nodes` holds `node_type`, `canonical_id`, `label`, `paper_id` and `properties`; both tables reference a `projection_versions` row instead of holding a version number. Node and edge ids are derived from what they stand for, so writing again is a no-op.
+- Besides the ontology predicates, the projection has **structural edges** (`HAS_VERSION`, `HAS_EXPERIMENT`, `HAS_RESULT`, `RESULT_FOR`, `MENTIONS`) read off foreign keys and entity mentions. They name the record they restate (`record_type`, `record_id`) and carry no basis or review status. A check requires every edge to name exactly one canonical source: a relationship, a citation (for `CITES`) or a record.
+- Claims are not nodes yet; papers, versions, experiments, results and entities are.
+- Edges carry up to ten evidence span ids in their qualifiers, for traversal and graph retrieval. The canonical record's evidence links remain the authority.
+- Traversal is breadth-first with one indexed query per level rather than recursive CTEs, so every level can apply the node and edge limits and the project scope.
+- Updates are incremental per paper on outbox events; `rebuild-graph` builds a new projection version and drops the old one in one transaction, and `check-graph` compares fingerprints and lists provenance problems.
+
 ## Validation criteria
 
-- [ ] Every edge resolves to a canonical relationship with evidence or an inference basis (integrity check run in CI on fixtures and nightly in staging).
-- [ ] Drop-and-rebuild of a workspace projection reproduces the same nodes and edges.
-- [ ] Cross-tenant traversal tests pass.
-- [ ] Graph retrieval improves at least one measured relational task in the benchmark (configuration D vs C) before graph retrieval is enabled by default.
+- [x] Every edge resolves to a canonical relationship with evidence or an inference basis, or to the citation or record it restates. Enforced by check constraints, and verified by `check-graph` (`test_every_edge_has_provenance_and_a_rebuild_gives_the_same_graph`); `test_derived_relationships_name_their_basis_and_evidence` checks that each evidence-based relationship has evidence and each inference names its rule and inputs. *The nightly run in staging is open until a staging environment exists.*
+- [x] Drop-and-rebuild of a workspace projection reproduces the same nodes and edges: equal fingerprints before and after `rebuild-graph`, and after merges, reversals and reviews applied incrementally (same test, `test_a_merge_moves_the_edges_and_undoing_it_restores_them`, `test_deriving_again_changes_nothing`).
+- [x] Cross-tenant traversal tests pass (`test_another_tenant_cannot_reach_the_graph`, `test_a_project_limits_what_the_graph_shows`).
+- [ ] Graph retrieval improves at least one measured relational task in the benchmark (configuration D vs C) before graph retrieval is enabled by default. *Met on the relational fixture: on three citation questions Recall@10 is 0.00 for C and 1.00 for D (`test_graph_retrieval_improves_on_hybrid_on_the_relational_fixture`). The fixture is synthetic and D costs rank on some lookup questions, so graph retrieval stays off by default until the curated benchmark measures it.*
 
 ## Reconsider when
 

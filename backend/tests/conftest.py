@@ -21,7 +21,14 @@ class StubProbe:
 @pytest.fixture
 def settings() -> Settings:
     # _env_file=None: unit tests must not depend on a developer's local .env file.
-    return Settings(_env_file=None, environment="test", log_format="json", log_level="WARNING")
+    # The search index stays inside the process: unit tests reach no service either.
+    return Settings(
+        _env_file=None,
+        environment="test",
+        log_format="json",
+        log_level="WARNING",
+        vector_backend="memory",
+    )
 
 
 @pytest.fixture

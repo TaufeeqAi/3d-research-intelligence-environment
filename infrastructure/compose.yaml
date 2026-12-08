@@ -6,8 +6,9 @@
 # All ports bind to 127.0.0.1 only. Credentials are development defaults and can be overridden
 # with environment variables (see .env.example). Never reuse them outside local development.
 #
-# The API itself normally runs on the host with `uv run` for fast reloads. To run it in a
-# container instead:  docker compose -f infrastructure/compose.yaml --profile app up -d --build
+# The API and the ingestion worker normally run on the host with `uv run` (pnpm api:dev and
+# pnpm api:worker). To run both in containers instead:
+#   docker compose -f infrastructure/compose.yaml --profile app up -d --build
 
 name: research-intelligence
 
@@ -86,6 +87,14 @@ services:
       RESEARCH_LOG_FORMAT: json
       RESEARCH_DATABASE_URL: postgresql+psycopg://research_app:${POSTGRES_APP_PASSWORD:-research_app_dev}@postgres:5432/research
       RESEARCH_MIGRATION_DATABASE_URL: postgresql+psycopg://research_owner:${POSTGRES_OWNER_PASSWORD:-research_owner_dev}@postgres:5432/research
+      RESEARCH_STORAGE_BACKEND: s3
+      RESEARCH_S3_ENDPOINT_URL: http://object-storage:9000
+      RESEARCH_S3_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-research_dev}
+      RESEARCH_S3_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-research_dev_secret}
+      RESEARCH_QDRANT_URL: http://qdrant:6333
+      # Questions are answered inside the API process.
+      RESEARCH_SYNTHESIZER: ${RESEARCH_SYNTHESIZER:-builtin}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OTEL_SERVICE_NAME: research-api
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     ports:
@@ -101,6 +110,34 @@ services:
       retries: 10
     depends_on:
       postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+
+  # Runs ingestion jobs and relays outbox events, which is what writes the search index.
+  # Several can run side by side.
+  ingestion-worker:
+    profiles: ["app"]
+    build:
+      context: ../backend
+    command: ["python", "-m", "app.worker"]
+    environment:
+      RESEARCH_ENVIRONMENT: local
+      RESEARCH_LOG_FORMAT: json
+      RESEARCH_DATABASE_URL: postgresql+psycopg://research_app:${POSTGRES_APP_PASSWORD:-research_app_dev}@postgres:5432/research
+      RESEARCH_STORAGE_BACKEND: s3
+      RESEARCH_S3_ENDPOINT_URL: http://object-storage:9000
+      RESEARCH_S3_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-research_dev}
+      RESEARCH_S3_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-research_dev_secret}
+      RESEARCH_QDRANT_URL: http://qdrant:6333
+      RESEARCH_EXTRACTOR: ${RESEARCH_EXTRACTOR:-builtin}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OTEL_SERVICE_NAME: research-ingestion-worker
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
         condition: service_healthy
 
 volumes:

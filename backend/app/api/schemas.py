@@ -11,22 +11,41 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.domain.research.models import AnswerStatus, SupportBasis
+from app.domain.research.planning import Intent
+from app.domain.retrieval.models import RetrievalMode
 from app.domain.vocabulary import (
     AccessBasis,
     ActorKind,
     AssetKind,
+    ChunkType,
     ClaimType,
+    ConditionValueSource,
+    EntityStatus,
+    EntityType,
     EpistemicStatus,
     EvidenceRole,
+    FailureClass,
+    GraphRecordType,
+    IngestionState,
+    MetricDirection,
     Origin,
     PaperIdentifierScheme,
     ParseStatus,
+    Predicate,
+    ProjectionStatus,
     PublicationType,
+    QuestionKind,
     RecordStatus,
+    RefType,
+    RelationshipBasis,
     RetractionStatus,
     ReviewStatus,
     Role,
+    RunStatus,
+    SectionKind,
     SpanKind,
+    ValueOrigin,
     VerificationStatus,
     VerifierKind,
     VersionKind,
@@ -205,6 +224,7 @@ class ParseRun(Response):
     output_hash: str | None
     status: ParseStatus
     page_coordinate_system: str
+    page_count: int | None = None
     created_at: datetime
 
 
@@ -338,3 +358,579 @@ class Claim(ClaimSummary):
 
 class ClaimList(BaseModel):
     items: list[ClaimSummary]
+
+
+# ----------------------------------------------------------------------- ingestion
+class IngestionJob(Response):
+    id: UUID
+    workspace_id: UUID
+    paper_version_id: UUID
+    asset_id: UUID
+    state: IngestionState
+    failed_stage: IngestionState | None
+    failure_class: FailureClass | None
+    attempt_count: int
+    error: dict[str, Any] | None
+    # Identifiers and summaries produced by the stages that have finished.
+    stage_outputs: dict[str, Any]
+    available_at: datetime
+    finished_at: datetime | None
+    created_at: datetime
+
+
+class IngestionJobList(BaseModel):
+    items: list[IngestionJob]
+
+
+class Upload(BaseModel):
+    paper_id: UUID
+    version: PaperVersion
+    # The job that ingests the file; for a file uploaded before, its latest job.
+    job: IngestionJob | None
+    # False when the same bytes were already in the workspace.
+    created: bool
+
+
+# ------------------------------------------------------------------------ documents
+class DocumentSection(Response):
+    id: UUID
+    parent_section_id: UUID | None
+    ordinal: int
+    heading_text: str | None
+    level: int
+    section_kind: SectionKind
+    page_start: int | None
+    page_end: int | None
+
+
+class DocumentTable(Response):
+    id: UUID
+    section_id: UUID | None
+    label: str | None
+    caption_text: str | None
+    page: int | None
+    bounding_box: dict[str, Any] | None
+    cells: list[dict[str, Any]]
+
+
+class DocumentFigure(Response):
+    id: UUID
+    section_id: UUID | None
+    label: str | None
+    caption_text: str | None
+    page: int | None
+    bounding_box: dict[str, Any] | None
+
+
+class ParseRunList(BaseModel):
+    items: list[ParseRun]
+
+
+class DocumentStructure(BaseModel):
+    parse_run: ParseRun
+    sections: list[DocumentSection]
+    tables: list[DocumentTable]
+    figures: list[DocumentFigure]
+
+
+class LocatorRule(Response):
+    rule: str
+    passed: bool
+    reason: str | None
+
+
+class SpanResolution(BaseModel):
+    span: EvidenceSpan
+    # True when every checked rule passed.
+    resolved: bool
+    rules: list[LocatorRule]
+
+
+# ----------------------------------------------------------------------- extraction
+class ExtractionRun(Response):
+    id: UUID
+    workspace_id: UUID
+    parse_run_id: UUID
+    provider: str
+    model_name: str
+    model_version: str | None
+    prompt_name: str
+    prompt_version: str
+    schema_name: str
+    schema_version: str
+    config_hash: str
+    status: RunStatus
+    token_usage: dict[str, Any] | None
+    cost_estimate_usd: float | None
+    error: dict[str, Any] | None
+    # What was proposed, located, verified and stored, and what could not be resolved.
+    report: dict[str, Any] | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    created_at: datetime
+
+
+class ExtractionRunList(BaseModel):
+    items: list[ExtractionRun]
+
+
+class EvidenceLink(Response):
+    id: UUID
+    evidence_span_id: UUID
+    evidence_role: EvidenceRole
+    verification_status: VerificationStatus
+    verification_details: dict[str, Any]
+    verifier_kind: VerifierKind | None
+    verifier_id: str | None
+    checked_at: datetime | None
+
+
+class ResearchQuestion(Response):
+    id: UUID
+    paper_version_id: UUID
+    question_text: str
+    question_kind: QuestionKind
+    extraction_run_id: UUID | None
+    origin: Origin
+    review_status: ReviewStatus
+    evidence: list[EvidenceLink]
+
+
+class ResearchQuestionList(BaseModel):
+    items: list[ResearchQuestion]
+
+
+class EntityRef(Response):
+    id: UUID
+    entity_type: EntityType
+    canonical_name: str
+
+
+class Condition(Response):
+    key: str
+    value_text: str | None
+    unit: str | None
+    value_source: ConditionValueSource
+    evidence_span_id: UUID | None
+    inference_basis: str | None
+
+
+class Experiment(Response):
+    id: UUID
+    label: str
+    review_status: ReviewStatus
+    conditions: list[Condition]
+
+
+class Result(Response):
+    id: UUID
+    paper_version_id: UUID
+    experiment: Experiment
+    subject: EntityRef | None
+    metric: EntityRef | None
+    value_text: str
+    value_numeric: float | None
+    unit: str | None
+    direction: MetricDirection
+    value_origin: ValueOrigin
+    # Set by the numeric check (V2); None until it has run.
+    value_matches_evidence: bool | None
+    extraction_run_id: UUID | None
+    origin: Origin
+    review_status: ReviewStatus
+    evidence: list[EvidenceLink]
+
+
+class ResultList(BaseModel):
+    items: list[Result]
+
+
+class Entity(Response):
+    id: UUID
+    entity_type: EntityType
+    canonical_name: str
+    description: str | None
+    mention_count: int
+
+
+class EntityList(BaseModel):
+    items: list[Entity]
+
+
+# ----------------------------------------------------------------- retrieval and answers
+Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class SearchRequest(Request):
+    query: Question
+    # Forces one retrieval mode; without it the query plan chooses.
+    mode: RetrievalMode | None = None
+    top_k: int | None = Field(default=None, ge=1, le=50)
+    # Narrows the search to some of the project's papers. It can never widen it.
+    paper_ids: list[UUID] | None = Field(default=None, max_length=200)
+    # Adds the passages the knowledge graph connects to the papers and entities the query
+    # names (configuration D). Off by default until the benchmark shows it helps.
+    use_graph: bool = False
+
+
+class PlannedQuery(BaseModel):
+    text: str
+    paper_ids: list[UUID] | None
+
+
+class QueryPlan(BaseModel):
+    planner: str
+    intent: Intent
+    mode: RetrievalMode
+    mentioned_papers: list[UUID]
+    queries: list[PlannedQuery]
+
+
+class Coverage(BaseModel):
+    """What was searched (Evidence Policy §7, rule C6)."""
+
+    corpus_snapshot_id: str
+    papers_in_scope: int
+    papers_indexed: int
+    paper_versions_indexed: int
+
+
+class SearchHit(BaseModel):
+    rank: int
+    # What the index measured for this passage. Not a probability that it is relevant.
+    retrieval_score: float
+    rerank_score: float | None
+    chunk_id: UUID
+    chunk_type: ChunkType
+    paper_id: UUID
+    paper_title: str
+    paper_version_id: UUID
+    version_label: str
+    parse_run_id: UUID
+    section: str | None
+    section_kind: SectionKind | None
+    page_start: int
+    page_end: int
+    char_start: int | None
+    char_end: int | None
+    table_id: UUID | None
+    text: str
+
+
+class GraphAnchor(BaseModel):
+    type: str
+    id: UUID
+    name: str
+
+
+class GraphLeads(BaseModel):
+    """The papers and entities a query named, and what the graph connected to them."""
+
+    linker: str | None = None
+    anchors: list[GraphAnchor] = []
+    papers: list[UUID] = []
+    spans: int = 0
+    chunks: int = 0
+    skipped: str | None = None
+
+
+class SearchResponse(BaseModel):
+    retrieval_run_id: UUID
+    mode: RetrievalMode
+    plan: QueryPlan
+    coverage: Coverage
+    candidates_considered: int
+    duplicates_removed: int
+    reranker: str | None
+    hits: list[SearchHit]
+    # What graph retrieval found, when it was asked for.
+    graph: GraphLeads | None = None
+
+
+class AskRequest(Request):
+    question: Question
+    mode: RetrievalMode | None = None
+    top_k: int | None = Field(default=None, ge=1, le=50)
+    paper_ids: list[UUID] | None = Field(default=None, max_length=200)
+
+
+class AnswerStatement(BaseModel):
+    ordinal: int
+    text: str
+    basis: SupportBasis
+    # Numbers of the citations that support this statement.
+    citations: list[int]
+
+
+class AnswerCitation(BaseModel):
+    number: int
+    span_id: UUID
+    passage: str
+    paper_id: UUID
+    paper_title: str
+    paper_version_id: UUID
+    version_label: str
+    retraction_status: RetractionStatus
+    asset_id: UUID
+    parse_run_id: UUID
+    span_kind: SpanKind
+    section: str | None
+    page_start: int
+    page_end: int
+    exact_text: str
+    # The cited text as a reader sees it; for table rows, with their column headers.
+    display_text: str
+    verification_status: VerificationStatus
+    # Outcome of each check: quotation (V1), numbers (V2), support (V3), locator rules.
+    layers: dict[str, Any]
+
+
+class UnsupportedStatement(BaseModel):
+    """Drafted but not shown as supported, with the reason (rule C4)."""
+
+    text: str
+    reasons: list[str]
+    # The quotations that were found, as cited.
+    quotes: list[str]
+    # Citations that did not hold: the passage named and why.
+    problems: list[dict[str, Any]]
+    # Outcome of the number comparison (V2) and of the support check (V3), where they ran.
+    numeric: dict[str, Any] | None
+    support: dict[str, Any] | None
+
+
+class AnswerCoverage(Coverage):
+    retrieval_mode: RetrievalMode
+    queries: list[str]
+    passages_considered: int
+    limitations: list[str]
+
+
+class AnswerUsage(BaseModel):
+    input_tokens: int
+    output_tokens: int
+    cost_estimate_usd: str | None
+
+
+class Answer(BaseModel):
+    status: AnswerStatus
+    # The supported statements with their citation numbers, as one text.
+    text: str
+    statements: list[AnswerStatement]
+    citations: list[AnswerCitation]
+    unsupported: list[UnsupportedStatement]
+    note: str | None
+    coverage: AnswerCoverage
+    usage: AnswerUsage
+
+
+class RunFailure(BaseModel):
+    failure_class: FailureClass
+    message: str
+
+
+class ResearchRun(BaseModel):
+    id: UUID
+    project_id: UUID
+    status: RunStatus
+    question: str
+    created_at: datetime
+    finished_at: datetime | None
+    answer: Answer | None
+    error: RunFailure | None
+    # Models, prompts, index and settings the run used.
+    versions: dict[str, Any]
+
+
+class ResearchRunList(BaseModel):
+    items: list[ResearchRun]
+
+
+class SearchIndexStatus(BaseModel):
+    collection: str
+    projection_version: int | None
+    projection_status: ProjectionStatus | None
+    built_at: datetime | None
+    chunks: int
+    points: int
+    missing_points: int
+    orphan_points: int
+    in_sync: bool
+
+
+# ------------------------------------------------------------------- knowledge graph
+class GraphNode(BaseModel):
+    id: UUID
+    node_type: RefType
+    canonical_id: UUID
+    label: str
+    # The paper the node belongs to; null for an entity.
+    paper_id: UUID | None
+    properties: dict[str, Any]
+    # Hops from where the traversal started, when the node came from one.
+    depth: int | None = None
+
+
+class GraphEdge(BaseModel):
+    id: UUID
+    # A predicate of the ontology (§4), or a structural one: HAS_VERSION, HAS_EXPERIMENT,
+    # HAS_RESULT, RESULT_FOR, MENTIONS.
+    predicate: str
+    source_node_id: UUID
+    target_node_id: UUID
+    # Null for a structural edge, which restates a record and states nothing scientific.
+    basis: RelationshipBasis | None
+    review_status: ReviewStatus | None
+    relationship_id: UUID | None
+    citation_id: UUID | None
+    record_type: GraphRecordType | None
+    record_id: UUID | None
+    paper_id: UUID | None
+    qualifiers: dict[str, Any]
+    evidence_span_ids: list[UUID]
+
+
+class Subgraph(BaseModel):
+    projection_version: int
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+    # True when a limit cut the traversal short.
+    truncated: bool
+
+
+class GraphPath(BaseModel):
+    length: int
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+
+
+class GraphPathList(BaseModel):
+    projection_version: int
+    paths: list[GraphPath]
+    truncated: bool
+
+
+class GraphNodeList(BaseModel):
+    projection_version: int
+    items: list[GraphNode]
+
+
+class GraphStatus(BaseModel):
+    projection_version: int | None
+    projection_status: ProjectionStatus | None
+    built_at: datetime | None
+    # Projector, rule and reader versions, and the fingerprint of the last full build.
+    details: dict[str, Any]
+    node_counts: dict[str, int]
+    edge_counts: dict[str, int]
+
+
+class EntityPaper(BaseModel):
+    paper: GraphNode
+    predicates: list[str]
+    evidence_span_ids: list[UUID]
+    edges: list[GraphEdge]
+
+
+class EntityPaperList(BaseModel):
+    projection_version: int
+    items: list[EntityPaper]
+
+
+class Relationship(BaseModel):
+    id: UUID
+    subject_type: RefType
+    subject_id: UUID
+    predicate: Predicate
+    object_type: RefType
+    object_id: UUID
+    qualifiers: dict[str, Any]
+    basis: RelationshipBasis
+    inference_rule: str | None
+    inference_inputs: dict[str, Any] | None
+    review_status: ReviewStatus
+    reviewer_id: UUID | None
+    origin: Origin
+    extraction_run_id: UUID | None
+    paper_version_id: UUID | None
+    derivation: str | None
+    created_at: datetime
+    row_version: int
+    evidence: list[EvidenceLink]
+
+
+class RelationshipList(BaseModel):
+    items: list[Relationship]
+
+
+class RelationshipReview(Request):
+    to_status: ReviewStatus
+    reason: str | None = Field(default=None, max_length=2000)
+
+
+class Citation(BaseModel):
+    id: UUID
+    citing_paper_version_id: UUID
+    ordinal: int | None
+    label: str | None
+    raw_reference_text: str
+    parsed_reference: dict[str, Any] | None
+    resolved_paper_id: UUID | None
+    # How the cited paper was found: by DOI, arXiv identifier or title.
+    resolution: dict[str, Any] | None
+    reference_entry_span_id: UUID | None
+    # Sentences of the citing paper that cite this entry.
+    mention_span_ids: list[UUID]
+
+
+class CitationList(BaseModel):
+    items: list[Citation]
+
+
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class EntityMergeRequest(Request):
+    target_entity_id: UUID
+    reason: Reason
+
+
+class MergeRevertRequest(Request):
+    reason: Reason
+
+
+class EntityMergeEvent(Response):
+    id: UUID
+    source_entity_id: UUID
+    target_entity_id: UUID
+    reason: str
+    reversible: bool
+    # Set on the event that undoes an earlier merge.
+    reverts_event_id: UUID | None
+    created_at: datetime
+    created_by: UUID | None
+
+
+class EntitySummary(Response):
+    id: UUID
+    entity_type: EntityType
+    canonical_name: str
+    status: EntityStatus
+    merged_into_id: UUID | None
+
+
+class MergeCandidate(BaseModel):
+    entity: EntitySummary
+    other: EntitySummary
+    # same_name, shared_alias:<key> or acronym
+    reason: str
+
+
+class MergeCandidateList(BaseModel):
+    items: list[MergeCandidate]
+
+
+class EntityHistory(BaseModel):
+    entity: EntitySummary
+    aliases: list[str]
+    merges: list[EntityMergeEvent]

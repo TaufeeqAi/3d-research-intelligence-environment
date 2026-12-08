@@ -5,22 +5,40 @@
     uv run python -m app.cli add-user --tenant-id ... --organization-id ... \
         --subject bob --name "Bob Example" --role reviewer
 
-Both commands use the schema-owner connection (RESEARCH_MIGRATION_DATABASE_URL), because the
-application role is not allowed to create tenants.
+    uv run python -m app.cli reindex --tenant-id ... --workspace-id ... [--rebuild]
+    uv run python -m app.cli evaluate-retrieval --tenant-id ... --workspace-id ... \
+        --project-id ... --questions ../evaluations/golden_questions/dev --split dev
+    uv run python -m app.cli rebuild-graph --tenant-id ... --workspace-id ... [--derive]
+    uv run python -m app.cli check-graph --tenant-id ... --workspace-id ...
+
+The first two use the schema-owner connection (RESEARCH_MIGRATION_DATABASE_URL), because the
+application role is not allowed to create tenants. The others work inside one tenant, through
+the application connection and the configured search index, like the API and the worker.
+The graph commands need no search index.
 """
 
 import argparse
 import json
 import sys
 from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import create_engine
 
-from app.core.config import get_settings
-from app.domain.common.errors import DomainError
+from app.application.evaluation.retrieval import RetrievalEvaluation
+from app.composition import blob_store_factory, graph_stack, retrieval_stack
+from app.core.config import Settings, get_settings
+from app.domain.common.errors import DomainError, InvalidInputError
 from app.domain.vocabulary import Role
+from app.infrastructure.evaluation.questions import load_questions
+from app.infrastructure.postgres.database import Database
 from app.infrastructure.postgres.provisioning import DEV_ISSUER, add_user, provision_tenant
+from app.infrastructure.postgres.unit_of_work import PostgresUnitOfWorkFactory
+
+_GRAPH_COMMANDS = {"rebuild-graph", "check-graph"}
+_TENANT_COMMANDS = {"reindex", "evaluate-retrieval", *_GRAPH_COMMANDS}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -44,12 +62,129 @@ def _parser() -> argparse.ArgumentParser:
     user.add_argument("--email")
     user.add_argument("--role", required=True, choices=[role.value for role in Role])
     user.add_argument("--issuer", default=DEV_ISSUER)
+
+    reindex = commands.add_parser(
+        "reindex", help="bring the search index in line with the stored parses of a workspace"
+    )
+    reindex.add_argument("--tenant-id", required=True, type=UUID)
+    reindex.add_argument("--workspace-id", required=True, type=UUID)
+    reindex.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="write every point again, under a new projection version",
+    )
+
+    evaluate = commands.add_parser(
+        "evaluate-retrieval",
+        help="compare keyword, dense and hybrid retrieval on gold questions",
+    )
+    evaluate.add_argument("--tenant-id", required=True, type=UUID)
+    evaluate.add_argument("--workspace-id", required=True, type=UUID)
+    evaluate.add_argument("--project-id", required=True, type=UUID)
+    evaluate.add_argument("--questions", required=True, type=Path, help="folder of question files")
+    evaluate.add_argument("--split", choices=["dev", "test"], help="only questions of this split")
+    evaluate.add_argument("--benchmark", help="name recorded with the run (default: folder name)")
+    evaluate.add_argument("--output", type=Path, help="write the full report to this file")
+
+    rebuild = commands.add_parser(
+        "rebuild-graph",
+        help="build the knowledge graph of a workspace again, as a new projection version",
+    )
+    rebuild.add_argument("--tenant-id", required=True, type=UUID)
+    rebuild.add_argument("--workspace-id", required=True, type=UUID)
+    rebuild.add_argument(
+        "--derive",
+        action="store_true",
+        help="first derive relationships and citations for versions that never had them",
+    )
+    check = commands.add_parser(
+        "check-graph",
+        help="compare the knowledge graph with its canonical records and check edge provenance",
+    )
+    check.add_argument("--tenant-id", required=True, type=UUID)
+    check.add_argument("--workspace-id", required=True, type=UUID)
     return parser
+
+
+def _graph_command(arguments: argparse.Namespace, settings: Settings) -> dict[str, Any]:
+    database = Database(settings.database_url, pool_size=2)
+    try:
+        graph = graph_stack(
+            PostgresUnitOfWorkFactory(database.engine), blob_store_factory(settings)
+        )
+        if arguments.command == "rebuild-graph":
+            return graph.projector.rebuild(
+                arguments.tenant_id, arguments.workspace_id, derive=arguments.derive
+            )
+        return graph.projector.check(arguments.tenant_id, arguments.workspace_id)
+    finally:
+        database.dispose()
+
+
+def _tenant_command(arguments: argparse.Namespace, settings: Settings) -> dict[str, Any]:
+    if arguments.command in _GRAPH_COMMANDS:
+        return _graph_command(arguments, settings)
+    if settings.vector_backend == "memory":
+        raise InvalidInputError(
+            "the in-memory search index exists only inside one process; "
+            "set RESEARCH_VECTOR_BACKEND=qdrant to use this command"
+        )
+    database = Database(settings.database_url, pool_size=2)
+    try:
+        units_of_work = PostgresUnitOfWorkFactory(database.engine)
+        stores = blob_store_factory(settings)
+        stack = retrieval_stack(settings, units_of_work, stores)
+        if arguments.command == "reindex":
+            return stack.indexing.reconcile(
+                arguments.tenant_id, arguments.workspace_id, rebuild=arguments.rebuild
+            )
+        run = RetrievalEvaluation(units_of_work, stores, stack.retrieval).run(
+            arguments.tenant_id,
+            arguments.workspace_id,
+            arguments.project_id,
+            load_questions(arguments.questions),
+            benchmark=arguments.benchmark or arguments.questions.resolve().name,
+            split=arguments.split,
+        )
+        outputs = dict(run.outputs or {})
+        if arguments.output is not None:
+            report = {
+                "evaluation_run_id": str(run.id),
+                "suite": run.suite,
+                "configuration": run.configuration,
+                "inputs": run.inputs,
+                "versions": run.versions,
+                "outputs": outputs,
+            }
+            arguments.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        return {
+            "evaluation_run_id": str(run.id),
+            "questions_scored": outputs["questions_scored"],
+            "gold_spans": outputs["gold_spans"],
+            "alignment": outputs["alignment"],
+            "metrics": {
+                name: configuration["metrics"]
+                for name, configuration in outputs["configurations"].items()
+            },
+            "comparisons": outputs["comparisons"],
+        }
+    finally:
+        database.dispose()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
-    engine = create_engine(get_settings().effective_migration_database_url)
+    settings = get_settings()
+    if arguments.command in _TENANT_COMMANDS:
+        try:
+            result = _tenant_command(arguments, settings)
+        except DomainError as error:
+            sys.stderr.write(f"error: {error.detail}\n")
+            return 1
+        sys.stdout.write(json.dumps(result, indent=2) + "\n")
+        return 0
+
+    engine = create_engine(settings.effective_migration_database_url)
     try:
         if arguments.command == "create-tenant":
             created = provision_tenant(

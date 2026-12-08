@@ -6,14 +6,74 @@ tested without a database and the storage technology can change without touching
 
 from collections.abc import Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
 
 from app.domain.claims.models import Claim, ClaimEvidence, ClaimReview
+from app.domain.documents.models import DocumentFigure, DocumentSection, DocumentTable
+from app.domain.documents.parsed import ParsedDocument
+from app.domain.extraction.contracts import (
+    ExtractionOutcome,
+    ExtractorIdentity,
+    SupportQuestion,
+    SupportVerdict,
+    VerifierIdentity,
+)
+from app.domain.extraction.models import (
+    Condition,
+    ConditionSet,
+    Entity,
+    EntityAlias,
+    EntityMentionRecord,
+    EvidenceLink,
+    Experiment,
+    ExtractionRun,
+    ResearchQuestion,
+    Result,
+)
+from app.domain.graph.models import (
+    Citation,
+    CitationMention,
+    EntityMergeEvent,
+    GraphEdge,
+    GraphFilter,
+    GraphNode,
+    HumanReview,
+    MentionRef,
+    PaperAuthor,
+    Relationship,
+)
 from app.domain.identity.models import Principal, Project, ProjectPaper, Workspace
+from app.domain.ingestion.models import IngestionJob
 from app.domain.library.identifiers import PaperIdentifier
 from app.domain.library.models import DocumentAsset, EvidenceSpan, Paper, PaperVersion, ParseRun
-from app.domain.vocabulary import ReviewStatus
+from app.domain.research.models import (
+    CitationRecord,
+    Draft,
+    Passage,
+    SynthesizerIdentity,
+)
+from app.domain.research.planning import PaperRef, QueryPlan
+from app.domain.retrieval.models import (
+    DocumentChunk,
+    EmbedderIdentity,
+    IndexHit,
+    IndexPoint,
+    IndexQuery,
+    IndexScope,
+    RetrievalMode,
+)
+from app.domain.retrieval.records import EvaluationRun, ProjectionVersion, RunRecord
+from app.domain.vocabulary import (
+    EntityStatus,
+    EntityType,
+    IngestionState,
+    RefType,
+    ReviewStatus,
+    SpanKind,
+)
 
 
 class PrincipalDirectory(Protocol):
@@ -58,6 +118,7 @@ class LibraryRepository(Protocol):
     def get_asset(self, workspace_id: UUID, asset_id: UUID) -> DocumentAsset | None: ...
     def add_parse_run(self, parse_run: ParseRun) -> None: ...
     def get_parse_run(self, workspace_id: UUID, parse_run_id: UUID) -> ParseRun | None: ...
+    def list_parse_runs(self, workspace_id: UUID, paper_version_id: UUID) -> list[ParseRun]: ...
     def add_span(self, span: EvidenceSpan) -> None: ...
     def get_span(self, workspace_id: UUID, span_id: UUID) -> EvidenceSpan | None: ...
     def get_spans(
@@ -66,6 +127,32 @@ class LibraryRepository(Protocol):
     def list_spans(
         self, workspace_id: UUID, paper_version_id: UUID, limit: int, offset: int
     ) -> list[EvidenceSpan]: ...
+    def find_parse_run(
+        self, asset_id: UUID, parser_name: str, parser_version: str, config_hash: str | None
+    ) -> ParseRun | None:
+        """A successful earlier parse of the same asset with the same parser and settings."""
+        ...
+
+    def add_structure(
+        self,
+        sections: Sequence[DocumentSection],
+        tables: Sequence[DocumentTable],
+        figures: Sequence[DocumentFigure],
+    ) -> None: ...
+    def list_sections(self, parse_run_id: UUID) -> list[DocumentSection]: ...
+    def list_tables(self, parse_run_id: UUID) -> list[DocumentTable]: ...
+    def list_figures(self, parse_run_id: UUID) -> list[DocumentFigure]: ...
+    def get_table(self, workspace_id: UUID, table_id: UUID) -> DocumentTable | None: ...
+    def add_spans(self, spans: Sequence[EvidenceSpan]) -> None: ...
+    def update_paper_title(self, paper: Paper, title: str) -> bool:
+        """Replace the title unless the paper changed since it was read."""
+        ...
+
+    def add_authors(
+        self, paper_id: UUID, tenant_id: UUID, workspace_id: UUID, names: Sequence[str]
+    ) -> int:
+        """Record author names in order, if the paper has none yet. Returns how many."""
+        ...
 
 
 class ClaimRepository(Protocol):
@@ -102,13 +189,156 @@ class ClaimRepository(Protocol):
         ...
 
 
+class IngestionRepository(Protocol):
+    def add_job(self, job: IngestionJob) -> None: ...
+    def get_job(self, workspace_id: UUID, job_id: UUID) -> IngestionJob | None: ...
+    def get_job_any_workspace(self, job_id: UUID) -> IngestionJob | None:
+        """For the worker, which learns the job id before it knows the workspace."""
+        ...
+
+    def list_jobs(
+        self,
+        workspace_id: UUID,
+        *,
+        state: IngestionState | None,
+        paper_version_id: UUID | None,
+        limit: int,
+        offset: int,
+    ) -> list[IngestionJob]: ...
+    def unfinished_job_for_version(self, paper_version_id: UUID) -> IngestionJob | None: ...
+    def save_job(self, job: IngestionJob) -> IngestionJob | None:
+        """Store the job's new state unless it changed since it was read. Returns the stored
+        job (with its new row version), or None when somebody else changed it first."""
+        ...
+
+    def outbox_event_processed(self, event_id: UUID) -> bool | None:
+        """Whether an outbox event has been delivered; None if there is no such event."""
+        ...
+
+
+class ExtractionRepository(Protocol):
+    def add_run(self, run: ExtractionRun) -> None: ...
+    def get_run(self, workspace_id: UUID, run_id: UUID) -> ExtractionRun | None: ...
+    def find_succeeded_run(self, parse_run_id: UUID, config_hash: str) -> ExtractionRun | None: ...
+    def finish_run(self, run: ExtractionRun) -> None:
+        """Store the final state of a running run. A finished run is immutable afterwards."""
+        ...
+
+    def list_runs(self, workspace_id: UUID, paper_version_id: UUID) -> list[ExtractionRun]: ...
+    def register_prompt(
+        self, name: str, version: str, template: str, content_hash: str
+    ) -> None: ...
+
+    def register_schema(
+        self, name: str, version: str, json_schema: Mapping[str, Any], content_hash: str
+    ) -> None: ...
+    def register_model(
+        self, provider: str, model_name: str, model_version: str, purpose: str
+    ) -> None: ...
+    def add_condition_set(
+        self, condition_set: ConditionSet, conditions: Sequence[Condition]
+    ) -> None: ...
+    def add_research_question(self, question: ResearchQuestion) -> None: ...
+    def add_experiment(self, experiment: Experiment) -> None: ...
+    def add_result(self, result: Result) -> None: ...
+    def add_links(self, table: str, links: Sequence[EvidenceLink]) -> None:
+        """Evidence links of research questions, experiments or results."""
+        ...
+
+    def set_review_status(self, table: str, item_id: UUID, status: ReviewStatus) -> None: ...
+    def list_research_questions(
+        self, workspace_id: UUID, paper_version_id: UUID
+    ) -> list[ResearchQuestion]: ...
+    def list_results(self, workspace_id: UUID, paper_version_id: UUID) -> list[Result]: ...
+    def list_experiments(self, workspace_id: UUID, paper_version_id: UUID) -> list[Experiment]: ...
+    def list_conditions(self, condition_set_ids: Collection[UUID]) -> list[Condition]: ...
+    def list_links(self, table: str, owner_ids: Collection[UUID]) -> list[EvidenceLink]: ...
+    def find_entities(self, workspace_id: UUID, entity_type: EntityType, key: str) -> list[Entity]:
+        """Active entities whose name or an alias has this comparison key."""
+        ...
+
+    def add_entity(self, entity: Entity) -> None: ...
+    def add_alias(self, alias: EntityAlias) -> None: ...
+    def add_mention(self, mention: EntityMentionRecord) -> None: ...
+    def get_entities(self, entity_ids: Collection[UUID]) -> dict[UUID, Entity]: ...
+    def list_entities(
+        self,
+        workspace_id: UUID,
+        *,
+        entity_type: EntityType | None,
+        query: str | None,
+        limit: int,
+        offset: int,
+    ) -> list[Entity]: ...
+    def mention_counts(self, entity_ids: Collection[UUID]) -> dict[UUID, int]: ...
+    def link_claim_entity(self, claim: Claim, entity_id: UUID, role: str) -> None: ...
+
+
+class RetrievalRepository(Protocol):
+    """Chunks, projection versions and the records of retrieval, research and evaluation runs."""
+
+    def add_chunks(self, chunks: Sequence[DocumentChunk]) -> None:
+        """Store chunks; ones that already exist are left alone."""
+        ...
+
+    def list_chunks(self, parse_run_id: UUID, chunker_version: str) -> list[DocumentChunk]: ...
+    def get_chunks(
+        self, workspace_id: UUID, chunk_ids: Collection[UUID]
+    ) -> dict[UUID, DocumentChunk]: ...
+    def chunk_ids_of_version(self, paper_version_id: UUID) -> set[UUID]: ...
+    def delete_chunks(self, chunk_ids: Collection[UUID]) -> None: ...
+    def indexed_parse_runs(
+        self, workspace_id: UUID, paper_ids: Collection[UUID] | None, chunker_version: str
+    ) -> list[tuple[UUID, UUID, UUID]]:
+        """(paper, paper version, parse run) of everything that has chunks, in a stable order."""
+        ...
+
+    def latest_parse_runs(self, workspace_id: UUID) -> list[ParseRun]: ...
+    def paper_of_version(self, paper_version_id: UUID) -> UUID | None: ...
+    def version_labels(self, version_ids: Collection[UUID]) -> dict[UUID, tuple[UUID, str]]: ...
+    def find_span(
+        self,
+        parse_run_id: UUID,
+        span_kind: SpanKind,
+        char_start: int | None,
+        char_end: int | None,
+        table_id: UUID | None,
+        content_hash: str,
+    ) -> EvidenceSpan | None: ...
+    def chunks_for_spans(
+        self, span_ids: Collection[UUID], chunker_version: str
+    ) -> dict[UUID, UUID]:
+        """The chunk that contains each span: the same parse run, an overlapping character
+        range for text, the same table for a table cell. Spans in no chunk are absent."""
+        ...
+
+    def current_projection(self, workspace_id: UUID, name: str) -> ProjectionVersion | None: ...
+    def add_projection(self, projection: ProjectionVersion) -> None:
+        """Store a new version; the version that was current becomes stale."""
+        ...
+
+    def add_run(self, kind: str, run: RunRecord) -> None: ...
+    def finish_run(self, kind: str, run: RunRecord) -> None:
+        """Store the final state of a running run. A finished run is immutable afterwards."""
+        ...
+
+    def get_run(self, kind: str, project_id: UUID, run_id: UUID) -> RunRecord | None: ...
+    def list_runs(
+        self, kind: str, project_id: UUID, limit: int, offset: int
+    ) -> list[RunRecord]: ...
+    def add_citations(self, run: RunRecord, citations: Sequence[CitationRecord]) -> None: ...
+    def list_citations(self, run_id: UUID) -> list[CitationRecord]: ...
+    def add_evaluation_run(self, run: EvaluationRun) -> None: ...
+    def get_evaluation_run(self, run_id: UUID) -> EvaluationRun | None: ...
+
+
 class ActivityLog(Protocol):
     """Audit trail and transactional outbox, written in the same transaction as the change."""
 
     def record(
         self,
         *,
-        actor: Principal,
+        actor: Principal | None,
         action: str,
         object_type: str,
         object_id: UUID,
@@ -116,16 +346,168 @@ class ActivityLog(Protocol):
         project_id: UUID | None = None,
         before: Mapping[str, Any] | None = None,
         after: Mapping[str, Any] | None = None,
+    ) -> UUID: ...
+
+
+class GraphRepository(Protocol):
+    """Canonical relationships and citations, entity merges, and the graph projection.
+
+    The projection half is the graph-query port of ADR-009: callers see nodes, edges and
+    neighbourhoods, never SQL, so another engine can implement it.
+    """
+
+    # ---------------------------------------------------------- relationships
+    def derived_runs(self, paper_version_id: UUID) -> set[UUID]:
+        """Extraction runs of the version whose relationships were already derived."""
+        ...
+
+    def add_relationships(self, relationships: Sequence[Relationship]) -> None: ...
+    def get_relationship(
+        self, workspace_id: UUID, relationship_id: UUID
+    ) -> Relationship | None: ...
+    def list_relationships(
+        self,
+        workspace_id: UUID,
+        *,
+        paper_version_ids: Collection[UUID] | None = None,
+        ids: Collection[UUID] | None = None,
+        unscoped: bool = False,
+    ) -> list[Relationship]:
+        """By version, by id, or (``unscoped``) those not read from any paper version."""
+        ...
+
+    def update_relationship_status(
+        self, relationship: Relationship, status: ReviewStatus, reviewer_id: UUID | None
+    ) -> Relationship | None:
+        """Optimistic: None when the relationship changed since it was read."""
+        ...
+
+    def add_human_review(self, review: HumanReview) -> None: ...
+
+    # -------------------------------------------------------------- citations
+    def add_citations(
+        self, citations: Sequence[Citation], mentions: Sequence[CitationMention]
     ) -> None: ...
+    def citations_of(self, paper_version_ids: Collection[UUID]) -> list[Citation]: ...
+    def citation_mentions(self, citation_ids: Collection[UUID]) -> dict[UUID, list[UUID]]: ...
+    def unresolved_citations(self, workspace_id: UUID) -> list[Citation]: ...
+    def resolve_citation(
+        self, citation: Citation, paper_id: UUID, resolution: Mapping[str, Any]
+    ) -> bool: ...
+    def citing_papers(self, citation_ids: Collection[UUID]) -> set[UUID]: ...
+
+    # --------------------------------------------------------------- entities
+    def mentions_of(self, paper_version_ids: Collection[UUID]) -> list[MentionRef]: ...
+    def aliases_of(self, entity_ids: Collection[UUID]) -> dict[UUID, list[str]]: ...
+    def authors_of(self, paper_id: UUID) -> list[PaperAuthor]: ...
+    def link_author(self, author_id: UUID, entity_id: UUID) -> None: ...
+    def merged_entities(self, workspace_id: UUID) -> dict[UUID, UUID]:
+        """Every merged entity of the workspace and the entity it was merged into."""
+        ...
+
+    def set_entity_status(
+        self, entity: Entity, status: EntityStatus, merged_into_id: UUID | None
+    ) -> Entity | None:
+        """Optimistic: None when the entity changed since it was read."""
+        ...
+
+    def add_merge_event(self, event: EntityMergeEvent) -> None: ...
+    def get_merge_event(self, workspace_id: UUID, event_id: UUID) -> EntityMergeEvent | None: ...
+    def merge_events(self, workspace_id: UUID, entity_id: UUID) -> list[EntityMergeEvent]: ...
+    def papers_touching(self, workspace_id: UUID, entity_ids: Collection[UUID]) -> set[UUID]:
+        """Papers whose mentions, results or relationships involve one of the entities."""
+        ...
+
+    def entity_names(
+        self, workspace_id: UUID, entity_types: Collection[EntityType] | None = None
+    ) -> list[tuple[Entity, list[str]]]:
+        """Active entities with their aliases."""
+        ...
+
+    # ------------------------------------------------------------- projection
+    def lock(self, workspace_id: UUID) -> None:
+        """Serialize writers of one workspace's projection until the transaction ends."""
+        ...
+
+    def projection(self, workspace_id: UUID) -> ProjectionVersion | None:
+        """The current build of the graph projection."""
+        ...
+
+    def start_projection(self, projection: ProjectionVersion) -> None: ...
+    def promote(self, projection: ProjectionVersion) -> None:
+        """Make a finished build current; the previous one becomes stale."""
+        ...
+
+    def drop_projection_rows(self, projection_version_id: UUID) -> None: ...
+    def write_paper(
+        self,
+        projection_version_id: UUID,
+        paper_id: UUID | None,
+        nodes: Sequence[GraphNode],
+        edges: Sequence[GraphEdge],
+    ) -> None:
+        """Replace the edges built from one paper (None: from no paper) with these."""
+        ...
+
+    def prune_nodes(self, projection_version_id: UUID) -> int:
+        """Remove nodes no edge touches, except paper and version nodes."""
+        ...
+
+    def update_edge_status(
+        self, projection_version_id: UUID, relationship_id: UUID, status: ReviewStatus
+    ) -> int: ...
+    def get_nodes(
+        self, projection_version_id: UUID, ids: Collection[UUID]
+    ) -> dict[UUID, GraphNode]: ...
+    def find_nodes(
+        self, projection_version_id: UUID, node_type: RefType, canonical_ids: Collection[UUID]
+    ) -> dict[UUID, GraphNode]:
+        """Nodes by the canonical record they stand for, keyed by canonical id."""
+        ...
+
+    def search_nodes(
+        self,
+        projection_version_id: UUID,
+        *,
+        text: str | None,
+        node_type: RefType | None,
+        entity_type: EntityType | None,
+        paper_ids: Collection[UUID] | None,
+        limit: int,
+    ) -> list[GraphNode]: ...
+    def edges_at(
+        self,
+        projection_version_id: UUID,
+        node_ids: Collection[UUID],
+        graph_filter: GraphFilter,
+        limit: int,
+    ) -> list[GraphEdge]:
+        """Edges with one end in ``node_ids`` that the filter allows, at most ``limit``."""
+        ...
+
+    def all_nodes(self, projection_version_id: UUID) -> list[GraphNode]: ...
+    def all_edges(self, projection_version_id: UUID) -> list[GraphEdge]: ...
+    def counts(self, projection_version_id: UUID) -> dict[str, dict[str, int]]: ...
+    def provenance_problems(self, projection_version_id: UUID) -> list[dict[str, Any]]:
+        """Edges whose canonical source is missing or lacks the basis it claims (I4, I7)."""
+        ...
 
 
 class UnitOfWork(Protocol):
     @property
     def identity(self) -> IdentityRepository: ...
     @property
+    def graph(self) -> GraphRepository: ...
+    @property
     def library(self) -> LibraryRepository: ...
     @property
     def claims(self) -> ClaimRepository: ...
+    @property
+    def ingestion(self) -> IngestionRepository: ...
+    @property
+    def extraction(self) -> ExtractionRepository: ...
+    @property
+    def retrieval(self) -> RetrievalRepository: ...
     @property
     def activity(self) -> ActivityLog: ...
 
@@ -133,4 +515,131 @@ class UnitOfWork(Protocol):
 class UnitOfWorkFactory(Protocol):
     def begin(self, tenant_id: UUID) -> AbstractContextManager[UnitOfWork]:
         """One transaction scoped to one tenant. Commits on success, rolls back on error."""
+        ...
+
+
+# ------------------------------------------------------------------------ outside world
+class BlobStore(Protocol):
+    """Object storage for document bytes and pipeline artifacts. Keys are derived by the
+    backend and always begin with the owning tenant (SEC-TI-2)."""
+
+    def put(self, key: str, data: bytes, media_type: str) -> None: ...
+    def get(self, key: str) -> bytes: ...
+    def exists(self, key: str) -> bool: ...
+
+
+class DocumentParser(Protocol):
+    @property
+    def name(self) -> str: ...
+    @property
+    def version(self) -> str: ...
+    @property
+    def config_hash(self) -> str: ...
+    def parse(self, data: bytes) -> ParsedDocument:
+        """Parse untrusted bytes. Raises IngestionFailure with a failure class."""
+        ...
+
+
+class Extractor(Protocol):
+    @property
+    def identity(self) -> ExtractorIdentity: ...
+    def extract(self, document: ParsedDocument, *, token_budget: int) -> ExtractionOutcome:
+        """Propose items from the document. Raises IngestionFailure with a failure class."""
+        ...
+
+
+class SupportVerifier(Protocol):
+    """Verification layer V3: an independent check that evidence supports a proposition."""
+
+    @property
+    def identity(self) -> VerifierIdentity: ...
+    def check(self, questions: Sequence[SupportQuestion]) -> list[SupportVerdict]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ClaimedJob:
+    job_id: UUID
+    tenant_id: UUID
+    workspace_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class OutboxMessage:
+    id: UUID
+    tenant_id: UUID
+    workspace_id: UUID | None
+    event_type: str
+    aggregate_type: str
+    aggregate_id: UUID
+    payload: Mapping[str, Any]
+    attempts: int
+    created_at: datetime
+
+
+class WorkQueue(Protocol):
+    """Hands work to workers across tenants. Returns identifiers only; the work itself is then
+    done in a tenant-scoped unit of work."""
+
+    def claim_job(self, worker_id: str, lease_seconds: int) -> ClaimedJob | None: ...
+    def claim_events(
+        self, worker_id: str, limit: int, lease_seconds: int
+    ) -> list[OutboxMessage]: ...
+    def complete_event(self, event_id: UUID, worker_id: str, error: str | None) -> None: ...
+
+
+# --------------------------------------------------------------------------- retrieval
+class Embedder(Protocol):
+    """Turns text into dense vectors. Its identity names the model and its version."""
+
+    @property
+    def identity(self) -> EmbedderIdentity: ...
+    def embed_documents(self, texts: Sequence[str]) -> list[tuple[float, ...]]: ...
+    def embed_query(self, text: str) -> tuple[float, ...]: ...
+
+
+class ChunkIndex(Protocol):
+    """The derived vector and keyword index (ADR-007). Every call names the tenant and
+    workspace it works for, and the adapter filters on both, whatever else is asked."""
+
+    @property
+    def collection(self) -> str: ...
+    def ensure(self) -> None:
+        """Create the collection if it does not exist; refuse one with other dimensions."""
+        ...
+
+    def upsert(self, scope: IndexScope, points: Sequence[IndexPoint]) -> None: ...
+    def search(self, scope: IndexScope, query: IndexQuery) -> list[IndexHit]: ...
+    def chunk_ids(self, scope: IndexScope, paper_version_id: UUID | None = None) -> set[UUID]: ...
+    def delete(self, scope: IndexScope, chunk_ids: Collection[UUID]) -> None: ...
+    def reachable(self) -> bool:
+        """Whether the index answers. Must not raise."""
+        ...
+
+
+class Reranker(Protocol):
+    @property
+    def name(self) -> str: ...
+    def scores(self, query: str, texts: Sequence[str]) -> list[float]:
+        """One relevance score per text. Named for what it measures; never a probability."""
+        ...
+
+
+class QueryPlanner(Protocol):
+    @property
+    def name(self) -> str: ...
+    def plan(
+        self, question: str, papers: Sequence[PaperRef], default_mode: RetrievalMode
+    ) -> QueryPlan: ...
+
+
+class Synthesizer(Protocol):
+    """Drafts an answer from passages. The draft is a proposal: code checks every quotation and
+    number afterwards, and a different component checks support (Evidence Policy §7, C4)."""
+
+    @property
+    def identity(self) -> SynthesizerIdentity: ...
+    def synthesize(
+        self, question: str, passages: Sequence[Passage], *, max_statements: int
+    ) -> Draft:
+        """Raises IngestionFailure with a failure class when a provider fails."""
         ...

@@ -1,0 +1,63 @@
+{
+  "question_id": "GQ-9002",
+  "benchmark_version": "0.0.1",
+  "split": "dev",
+  "question": "How does WorldSim predict the next latent state?",
+  "category": "method_extraction",
+  "difficulty_tags": [
+    "single_paper"
+  ],
+  "expected_papers": {
+    "required": [
+      {
+        "corpus_paper_id": "FIX-WORLDSIM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:1fa95f77eb7a1ccb90c743c89df8b009eb8cfd6f10d9b7a9bd38e27f26e255a3"
+      }
+    ],
+    "acceptable": []
+  },
+  "gold_spans": [
+    {
+      "span_id": "S1",
+      "paper_version": {
+        "corpus_paper_id": "FIX-WORLDSIM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:1fa95f77eb7a1ccb90c743c89df8b009eb8cfd6f10d9b7a9bd38e27f26e255a3"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "method",
+      "exact_text": "WorldSim encodes each frame with a convolutional tokenizer and predicts the next latent state with a transformer conditioned on the previous action."
+    }
+  ],
+  "reference_claims": [
+    {
+      "claim_id": "RC-01",
+      "text": "A transformer conditioned on the previous action predicts it.",
+      "importance": "essential",
+      "span_ids": [
+        "S1"
+      ]
+    }
+  ],
+  "counterevidence": [],
+  "negative_answer": {
+    "is_negative": false
+  },
+  "rubric": [
+    {
+      "criterion_id": "C1",
+      "description": "States what the cited passage reports, with its scope.",
+      "max_points": 2
+    }
+  ],
+  "provenance": {
+    "annotators": [
+      "fixture"
+    ],
+    "guideline_version": "1.0",
+    "created_at": "2026-12-08",
+    "adjudication_notes": "Synthetic fixture over two generated test papers. Single annotator, not adjudicated: it checks the evaluation code, not retrieval quality."
+  }
+}

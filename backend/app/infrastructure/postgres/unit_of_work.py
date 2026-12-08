@@ -25,8 +25,12 @@ from app.domain.common.ids import new_id
 from app.domain.identity.models import Principal
 from app.domain.vocabulary import ActorKind, RecordStatus, Role
 from app.infrastructure.postgres.repositories.claims import PostgresClaimRepository
+from app.infrastructure.postgres.repositories.extraction import PostgresExtractionRepository
+from app.infrastructure.postgres.repositories.graph import PostgresGraphRepository
 from app.infrastructure.postgres.repositories.identity import PostgresIdentityRepository
+from app.infrastructure.postgres.repositories.ingestion import PostgresIngestionRepository
 from app.infrastructure.postgres.repositories.library import PostgresLibraryRepository
+from app.infrastructure.postgres.repositories.retrieval import PostgresRetrievalRepository
 from app.infrastructure.postgres.tables.governance import audit_events, outbox_events
 from app.infrastructure.postgres.tables.identity import memberships, users
 
@@ -40,6 +44,12 @@ _UNIQUE_MESSAGES = {
     "uq_claim_evidence_link": "this span is already linked to the claim in that role",
     "uq_claim_versions_claim_id_version_number": (
         "the claim was changed by someone else; read it again and retry"
+    ),
+    "uq_ingestion_jobs_unfinished_version": (
+        "this paper version is already being ingested; wait for that job or cancel it"
+    ),
+    "uq_extraction_runs_succeeded_config": (
+        "an identical extraction of this parse has already succeeded"
     ),
 }
 _INVALID_VALUE_STATES = frozenset({"23502", "22001", "22003", "22007", "22008", "22P02", "22021"})
@@ -79,13 +89,14 @@ def translate(error: DBAPIError) -> DomainError | None:
 class PostgresActivityLog:
     """Writes the audit trail and the outbox in the transaction that makes the change."""
 
-    def __init__(self, connection: Connection) -> None:
+    def __init__(self, connection: Connection, tenant_id: UUID) -> None:
         self._connection = connection
+        self._tenant_id = tenant_id
 
     def record(
         self,
         *,
-        actor: Principal,
+        actor: Principal | None,
         action: str,
         object_type: str,
         object_id: UUID,
@@ -93,29 +104,34 @@ class PostgresActivityLog:
         project_id: UUID | None = None,
         before: Mapping[str, Any] | None = None,
         after: Mapping[str, Any] | None = None,
-    ) -> None:
+    ) -> UUID:
+        """Record the change and queue its event; returns the event's id. No actor: the system."""
+        if actor is not None and actor.tenant_id != self._tenant_id:
+            raise PermissionDeniedError("this change is outside the caller's tenant")
+        actor_id = actor.user_id if actor is not None else None
         request_id = structlog.contextvars.get_contextvars().get("request_id")
         self._connection.execute(
             insert(audit_events).values(
                 id=new_id(),
-                tenant_id=actor.tenant_id,
+                tenant_id=self._tenant_id,
                 workspace_id=workspace_id,
                 project_id=project_id,
-                actor_kind=ActorKind.USER.value,
-                actor_id=actor.user_id,
+                actor_kind=(ActorKind.USER if actor is not None else ActorKind.SYSTEM).value,
+                actor_id=actor_id,
                 action=action,
                 object_type=object_type,
                 object_id=object_id,
                 request_id=request_id,
                 before_summary=dict(before) if before is not None else None,
                 after_summary=dict(after) if after is not None else None,
-                created_by=actor.user_id,
+                created_by=actor_id,
             )
         )
+        event_id = new_id()
         self._connection.execute(
             insert(outbox_events).values(
-                id=new_id(),
-                tenant_id=actor.tenant_id,
+                id=event_id,
+                tenant_id=self._tenant_id,
                 workspace_id=workspace_id,
                 event_type=action,
                 aggregate_type=object_type,
@@ -123,20 +139,25 @@ class PostgresActivityLog:
                 payload={
                     "object_id": str(object_id),
                     "project_id": str(project_id) if project_id else None,
-                    "actor_id": str(actor.user_id),
+                    "actor_id": str(actor_id) if actor_id else None,
                     "data": dict(after) if after is not None else {},
                 },
-                created_by=actor.user_id,
+                created_by=actor_id,
             )
         )
+        return event_id
 
 
 class PostgresUnitOfWork:
-    def __init__(self, connection: Connection) -> None:
+    def __init__(self, connection: Connection, tenant_id: UUID) -> None:
         self._identity = PostgresIdentityRepository(connection)
         self._library = PostgresLibraryRepository(connection)
         self._claims = PostgresClaimRepository(connection)
-        self._activity = PostgresActivityLog(connection)
+        self._ingestion = PostgresIngestionRepository(connection)
+        self._extraction = PostgresExtractionRepository(connection)
+        self._retrieval = PostgresRetrievalRepository(connection)
+        self._graph = PostgresGraphRepository(connection)
+        self._activity = PostgresActivityLog(connection, tenant_id)
 
     @property
     def identity(self) -> PostgresIdentityRepository:
@@ -149,6 +170,22 @@ class PostgresUnitOfWork:
     @property
     def claims(self) -> PostgresClaimRepository:
         return self._claims
+
+    @property
+    def ingestion(self) -> PostgresIngestionRepository:
+        return self._ingestion
+
+    @property
+    def extraction(self) -> PostgresExtractionRepository:
+        return self._extraction
+
+    @property
+    def retrieval(self) -> PostgresRetrievalRepository:
+        return self._retrieval
+
+    @property
+    def graph(self) -> PostgresGraphRepository:
+        return self._graph
 
     @property
     def activity(self) -> PostgresActivityLog:
@@ -164,7 +201,7 @@ class PostgresUnitOfWorkFactory:
         try:
             with self._engine.begin() as connection:
                 connection.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
-                yield PostgresUnitOfWork(connection)
+                yield PostgresUnitOfWork(connection, tenant_id)
         except DBAPIError as error:
             # Deferred invariant checks run at commit, so this also covers the commit itself.
             translated = translate(error)
