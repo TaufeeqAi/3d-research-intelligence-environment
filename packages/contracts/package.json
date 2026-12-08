@@ -1,0 +1,10 @@
+{
+  "name": "@research/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Versioned API contracts. openapi.json is generated from the backend; do not edit by hand.",
+  "type": "module",
+  "exports": {
+    "./openapi.json": "./openapi.json"
+  }
+}

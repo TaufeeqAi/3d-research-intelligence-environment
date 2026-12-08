@@ -1,0 +1,26 @@
+# OpenTelemetry Collector for local development.
+# Receives OTLP from the API and workers and prints a summary of each span batch to its log:
+#   docker compose -f infrastructure/compose.yaml logs -f otel-collector
+# Metrics, logs and trace storage backends (ADR-015, ADR-016) are added in milestone M11.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+
+exporters:
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug]

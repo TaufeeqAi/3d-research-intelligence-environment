@@ -1,0 +1,38 @@
+{
+  "name": "research-intelligence",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.6.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @research/web dev",
+    "api:dev": "cd backend && uv run uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000",
+    "api:migrate": "cd backend && uv run alembic upgrade head",
+    "api:check": "cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run lint-imports",
+    "api:test": "cd backend && uv run pytest",
+    "api:cli": "cd backend && uv run python -m app.cli",
+    "build": "pnpm --filter @research/web build",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "test": "pnpm -r test",
+    "contracts:generate": "node scripts/generate-contracts.mjs",
+    "desktop:dev": "pnpm --filter @research/desktop dev",
+    "desktop:build": "pnpm --filter @research/desktop build",
+    "services:up": "docker compose -f infrastructure/compose.yaml up -d --wait",
+    "services:down": "docker compose -f infrastructure/compose.yaml down"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "~8.74.0"
+  }
+}

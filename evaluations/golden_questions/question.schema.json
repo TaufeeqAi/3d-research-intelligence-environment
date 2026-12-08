@@ -1,0 +1,344 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://research-intelligence.local/schemas/evaluations/golden-question.schema.json",
+  "title": "Gold research question",
+  "description": "One annotated benchmark question. See docs/research/annotation-guideline.md section 7 and docs/research/benchmark-specification.md section 2.3.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "question_id",
+    "benchmark_version",
+    "split",
+    "question",
+    "category",
+    "difficulty_tags",
+    "expected_papers",
+    "gold_spans",
+    "reference_claims",
+    "counterevidence",
+    "negative_answer",
+    "rubric",
+    "provenance"
+  ],
+  "properties": {
+    "question_id": {
+      "type": "string",
+      "pattern": "^GQ-[0-9]{4}$",
+      "description": "Stable identifier, e.g. GQ-0001."
+    },
+    "benchmark_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "split": {
+      "enum": ["dev", "test", "retired"]
+    },
+    "question": {
+      "type": "string",
+      "minLength": 10
+    },
+    "category": {
+      "enum": [
+        "paper_lookup",
+        "method_extraction",
+        "dataset_protocol_analysis",
+        "experimental_comparison",
+        "citation_lineage",
+        "multi_hop",
+        "contradiction",
+        "synthesis",
+        "gap_analysis",
+        "hypothesis"
+      ]
+    },
+    "difficulty_tags": {
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "single_paper",
+          "multi_paper",
+          "table_required",
+          "appendix_required",
+          "condition_sensitive",
+          "copied_value_trap",
+          "version_sensitive",
+          "counterevidence_required",
+          "negative_answer",
+          "multi_hop",
+          "terminology_variant"
+        ]
+      }
+    },
+    "expected_papers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "acceptable"],
+      "properties": {
+        "required": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/paper_version_ref" }
+        },
+        "acceptable": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/paper_version_ref" }
+        }
+      }
+    },
+    "gold_spans": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/gold_span" }
+    },
+    "reference_claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim_id", "text", "importance", "span_ids"],
+        "properties": {
+          "claim_id": { "type": "string", "pattern": "^RC-[0-9]{2,}$" },
+          "text": { "type": "string", "minLength": 5 },
+          "importance": { "enum": ["essential", "supplementary"] },
+          "span_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" },
+            "description": "IDs of entries in gold_spans that establish this reference claim."
+          }
+        }
+      }
+    },
+    "counterevidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["span_id", "effect", "note"],
+        "properties": {
+          "span_id": { "type": "string" },
+          "effect": { "enum": ["contradicts", "qualifies", "limits_scope"] },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "condition_notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["condition_key", "requirement"],
+        "properties": {
+          "condition_key": {
+            "type": "string",
+            "description": "Key from docs/research/domain-specification.md section 5, or custom:<name>."
+          },
+          "requirement": {
+            "type": "string",
+            "description": "What a correct answer must say about this condition."
+          }
+        }
+      }
+    },
+    "expected_relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["subject", "predicate", "object", "span_ids"],
+        "properties": {
+          "subject": { "type": "string" },
+          "predicate": {
+            "enum": [
+              "CITES",
+              "AUTHORED_BY",
+              "AFFILIATED_WITH",
+              "PROPOSES",
+              "EXTENDS",
+              "VARIANT_OF",
+              "USES_DATASET",
+              "EVALUATES_ON_TASK",
+              "MEASURED_WITH",
+              "COMPARES_AGAINST",
+              "REPORTS",
+              "INTRODUCES_DATASET",
+              "INTRODUCES_METRIC"
+            ]
+          },
+          "object": { "type": "string" },
+          "span_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "negative_answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["is_negative"],
+      "properties": {
+        "is_negative": { "type": "boolean" },
+        "kind": { "enum": ["not_found_in_corpus", "not_comparable", "insufficient_evidence"] },
+        "explanation": { "type": "string" }
+      },
+      "if": { "properties": { "is_negative": { "const": true } } },
+      "then": { "required": ["is_negative", "kind", "explanation"] }
+    },
+    "ambiguity_notes": {
+      "type": "string"
+    },
+    "acceptable_alternatives": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "rubric": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["criterion_id", "description", "max_points"],
+        "properties": {
+          "criterion_id": { "type": "string" },
+          "description": { "type": "string" },
+          "max_points": { "type": "integer", "minimum": 1, "maximum": 2 },
+          "reference_claim_id": { "type": "string" }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["annotators", "guideline_version", "created_at"],
+      "properties": {
+        "annotators": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Pseudonymous annotator IDs."
+        },
+        "adjudicator": { "type": "string" },
+        "guideline_version": { "type": "string" },
+        "created_at": { "type": "string", "format": "date" },
+        "adjudication_notes": { "type": "string" },
+        "changelog": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["date", "author", "change"],
+            "properties": {
+              "date": { "type": "string", "format": "date" },
+              "author": { "type": "string" },
+              "change": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "difficulty_tags": { "contains": { "const": "counterevidence_required" } }
+        }
+      },
+      "then": {
+        "properties": { "counterevidence": { "minItems": 1 } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "negative_answer": { "properties": { "is_negative": { "const": false } } } }
+      },
+      "then": {
+        "properties": {
+          "gold_spans": { "minItems": 1 },
+          "reference_claims": { "minItems": 1 }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "paper_version_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["corpus_paper_id", "version_label", "content_hash"],
+      "properties": {
+        "corpus_paper_id": {
+          "type": "string",
+          "description": "ID of the paper in the corpus manifest."
+        },
+        "version_label": {
+          "type": "string",
+          "description": "e.g. 'arXiv v2'."
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "gold_span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["span_id", "paper_version", "page", "span_kind", "exact_text"],
+      "properties": {
+        "span_id": { "type": "string" },
+        "paper_version": { "$ref": "#/$defs/paper_version_ref" },
+        "page": { "type": "integer", "minimum": 1 },
+        "page_end": { "type": "integer", "minimum": 1 },
+        "span_kind": {
+          "enum": [
+            "text",
+            "table_cell",
+            "table_region",
+            "figure",
+            "figure_caption",
+            "equation",
+            "reference_entry"
+          ]
+        },
+        "section_kind": {
+          "enum": [
+            "abstract",
+            "introduction",
+            "related_work",
+            "method",
+            "experiments",
+            "results",
+            "discussion",
+            "limitations",
+            "conclusion",
+            "appendix",
+            "references",
+            "acknowledgements",
+            "other"
+          ]
+        },
+        "exact_text": { "type": "string", "minLength": 1 },
+        "table_label": { "type": "string" },
+        "row_header": { "type": "string" },
+        "column_header": { "type": "string" },
+        "bounding_boxes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/bounding_box" }
+        }
+      }
+    },
+    "bounding_box": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["page", "x0", "y0", "x1", "y1"],
+      "properties": {
+        "page": { "type": "integer", "minimum": 1 },
+        "x0": { "type": "number" },
+        "y0": { "type": "number" },
+        "x1": { "type": "number" },
+        "y1": { "type": "number" }
+      }
+    }
+  }
+}

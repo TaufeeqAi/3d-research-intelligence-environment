@@ -1,0 +1,114 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ri-bg);
+  color: var(--ri-text);
+  font-family: var(--ri-font);
+  line-height: 1.5;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--ri-surface);
+  border: 1px solid var(--ri-border);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--ri-accent);
+  outline-offset: 2px;
+}
+
+button[aria-pressed="true"] {
+  border-color: var(--ri-accent);
+  box-shadow: inset 0 0 0 1px var(--ri-accent);
+}
+
+.app {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.app__header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.app__header p {
+  margin: 4px 0 24px;
+  color: var(--ri-text-muted);
+}
+
+.app__main {
+  display: grid;
+  gap: 16px;
+}
+
+.status-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 24px;
+  margin: 0;
+}
+
+.status-list > div {
+  display: contents;
+}
+
+.status-list dt {
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.status-list dd {
+  margin: 0;
+}
+
+.explorer {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 720px) {
+  .explorer {
+    grid-template-columns: 1fr;
+  }
+}
+
+.node-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.node-list__item {
+  width: 100%;
+  text-align: left;
+}
+
+.kind {
+  display: inline-block;
+  min-width: 64px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: var(--ri-text-muted);
+}
+
+.scene-frame {
+  min-height: 360px;
+  border: 1px solid var(--ri-border);
+  border-radius: var(--ri-radius);
+  overflow: hidden;
+}

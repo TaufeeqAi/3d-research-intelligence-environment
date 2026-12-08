@@ -1,0 +1,109 @@
+[project]
+name = "research-backend"
+version = "0.1.0"
+description = "API and worker processes for the research intelligence environment"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.165.2",
+    "opentelemetry-api>=1.46.1",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.1",
+    "opentelemetry-instrumentation-fastapi>=0.67b1",
+    "opentelemetry-instrumentation-sqlalchemy>=0.67b1",
+    "opentelemetry-sdk>=1.46.1",
+    "psycopg[binary]>=3.3.9",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "structlog>=26.1.0",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "import-linter>=2.17",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.uv]
+package = false
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "N", "S", "SIM", "RUF", "PT", "C4", "PTH", "T20"]
+
+[tool.ruff.lint.per-file-ignores]
+# RUF001: normalization tests need typographic characters on purpose.
+"tests/**" = ["S101", "S105", "S106", "RUF001"]
+# These tests commit a transaction inside pytest.raises because deferred constraints fire at
+# commit, and they build SQL from constants to attack the schema directly.
+"tests/integration/test_schema_rules.py" = ["SIM117", "PT012", "S608"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.14"
+strict = true
+packages = ["app", "tests"]
+plugins = ["pydantic.mypy"]
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+    "integration: needs a running PostgreSQL (RESEARCH_TEST_DATABASE_URL); skipped when unset",
+]
+
+# ---------------------------------------------------------------- import-linter
+# Enforces the boundary rules in docs/architecture/architecture-charter.md §5.
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers: api and infrastructure depend on application, which depends on domain"
+type = "layers"
+layers = [
+    "app.api | app.infrastructure",
+    "app.application",
+    "app.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain is free of frameworks and infrastructure"
+type = "forbidden"
+source_modules = ["app.domain"]
+forbidden_modules = [
+    "app.core",
+    "fastapi",
+    "starlette",
+    "sqlalchemy",
+    "alembic",
+    "psycopg",
+    "uvicorn",
+    "structlog",
+    "opentelemetry",
+    "pydantic_settings",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application services are free of web and database frameworks"
+type = "forbidden"
+source_modules = ["app.application"]
+forbidden_modules = [
+    "fastapi",
+    "starlette",
+    "sqlalchemy",
+    "alembic",
+    "psycopg",
+    "uvicorn",
+]

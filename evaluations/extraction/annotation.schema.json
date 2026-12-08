@@ -1,0 +1,590 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://research-intelligence.local/schemas/evaluations/extraction-annotation.schema.json",
+  "title": "Extraction gold annotation for one paper version",
+  "description": "One fully annotated paper version in the extraction gold set. Field names follow docs/research/scientific-ontology.md. See docs/research/annotation-guideline.md sections 3 to 6.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "annotation_id",
+    "benchmark_version",
+    "split",
+    "paper",
+    "paper_version",
+    "evidence_spans",
+    "research_questions",
+    "claims",
+    "condition_sets",
+    "experiments",
+    "results",
+    "entities",
+    "citations",
+    "provenance"
+  ],
+  "properties": {
+    "annotation_id": {
+      "type": "string",
+      "pattern": "^EX-[0-9]{4}$"
+    },
+    "benchmark_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "split": {
+      "enum": ["dev", "test", "retired"]
+    },
+    "paper": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["corpus_paper_id", "title", "identifiers", "publication_type"],
+      "properties": {
+        "corpus_paper_id": { "type": "string" },
+        "title": { "type": "string" },
+        "identifiers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["scheme", "value"],
+            "properties": {
+              "scheme": {
+                "enum": [
+                  "doi",
+                  "arxiv_id",
+                  "openalex_id",
+                  "semantic_scholar_id",
+                  "dblp_key",
+                  "other"
+                ]
+              },
+              "value": { "type": "string" }
+            }
+          }
+        },
+        "publication_type": {
+          "enum": [
+            "journal_article",
+            "conference_paper",
+            "preprint",
+            "workshop_paper",
+            "technical_report",
+            "thesis",
+            "dataset_paper",
+            "other"
+          ]
+        },
+        "venue": { "type": "string" },
+        "year": { "type": "integer", "minimum": 1900, "maximum": 2100 }
+      }
+    },
+    "paper_version": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version_label", "version_kind", "source", "content_hash"],
+      "properties": {
+        "version_label": { "type": "string" },
+        "version_kind": {
+          "enum": [
+            "preprint",
+            "accepted_manuscript",
+            "version_of_record",
+            "correction",
+            "retraction_notice",
+            "unknown"
+          ]
+        },
+        "source": {
+          "enum": ["arxiv", "publisher", "user_upload", "institutional_repository", "other"]
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "released_at": { "type": "string", "format": "date" }
+      }
+    },
+    "evidence_spans": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/evidence_span" }
+    },
+    "research_questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["research_question_id", "text", "question_kind", "evidence"],
+        "properties": {
+          "research_question_id": { "type": "string" },
+          "text": { "type": "string" },
+          "question_kind": { "enum": ["primary", "secondary"] },
+          "evidence": { "$ref": "#/$defs/evidence_links" }
+        }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "claim_id",
+          "claim_type",
+          "proposition",
+          "epistemic_status",
+          "evidence",
+          "double_annotated"
+        ],
+        "properties": {
+          "claim_id": { "type": "string" },
+          "claim_type": {
+            "enum": [
+              "contribution",
+              "empirical_finding",
+              "comparative_finding",
+              "method_property",
+              "negative_result",
+              "limitation",
+              "assumption",
+              "background",
+              "future_work"
+            ]
+          },
+          "proposition": { "type": "string", "minLength": 5 },
+          "subject_ref": {
+            "type": "string",
+            "description": "entity_id, experiment_id or result_id."
+          },
+          "predicate": { "type": "string" },
+          "object_ref": { "type": "string" },
+          "condition_set_id": { "type": "string" },
+          "epistemic_status": {
+            "enum": ["measured", "author_reported", "author_interpreted"],
+            "description": "system_inferred and human_asserted are not used in gold paper annotation."
+          },
+          "qualifiers": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Hedges kept verbatim from the source."
+          },
+          "entity_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "evidence": { "$ref": "#/$defs/evidence_links" },
+          "double_annotated": { "type": "boolean" }
+        }
+      }
+    },
+    "condition_sets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["condition_set_id", "conditions"],
+        "properties": {
+          "condition_set_id": { "type": "string" },
+          "conditions": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/condition" }
+          }
+        }
+      }
+    },
+    "experiments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["experiment_id", "label", "task_entity_id", "condition_set_id", "evidence"],
+        "properties": {
+          "experiment_id": { "type": "string" },
+          "label": { "type": "string" },
+          "description": { "type": "string" },
+          "task_entity_id": { "type": "string" },
+          "evaluation_protocol": { "type": "string" },
+          "condition_set_id": { "type": "string" },
+          "evidence": { "$ref": "#/$defs/evidence_links" }
+        }
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/result" }
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["entity_id", "entity_type", "canonical_name", "is_new", "mention_span_ids"],
+        "properties": {
+          "entity_id": { "type": "string" },
+          "entity_type": {
+            "enum": [
+              "method",
+              "model",
+              "dataset",
+              "metric",
+              "task",
+              "benchmark",
+              "software",
+              "hardware",
+              "researcher",
+              "institution",
+              "venue"
+            ]
+          },
+          "canonical_name": { "type": "string" },
+          "is_new": {
+            "type": "boolean",
+            "description": "True when the canonical name is proposed by the annotator because the entity is not in the entity list."
+          },
+          "dataset_version_label": {
+            "type": "string",
+            "description": "For dataset entities, the specific version or preprocessing variant when the paper distinguishes one."
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["alias_text", "alias_kind", "span_id"],
+              "properties": {
+                "alias_text": { "type": "string" },
+                "alias_kind": {
+                  "enum": ["abbreviation", "spelling_variant", "former_name", "other"]
+                },
+                "span_id": { "type": "string" },
+                "ambiguous": { "type": "boolean" },
+                "ambiguous_with": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                }
+              }
+            }
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["scheme", "value"],
+              "properties": {
+                "scheme": {
+                  "enum": ["orcid", "ror", "doi", "github", "huggingface", "wikidata", "other"]
+                },
+                "value": { "type": "string" }
+              }
+            }
+          },
+          "mention_span_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "citations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["citation_id", "reference_entry_span_id", "raw_reference_text"],
+        "properties": {
+          "citation_id": { "type": "string" },
+          "reference_entry_span_id": { "type": "string" },
+          "raw_reference_text": { "type": "string" },
+          "parsed_reference": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "authors": { "type": "array", "items": { "type": "string" } },
+              "title": { "type": "string" },
+              "year": { "type": "integer" },
+              "venue": { "type": "string" },
+              "identifiers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["scheme", "value"],
+                  "properties": {
+                    "scheme": { "enum": ["doi", "arxiv_id", "other"] },
+                    "value": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "resolved_corpus_paper_id": {
+            "type": "string",
+            "description": "Set when the cited paper is in the corpus snapshot."
+          },
+          "in_text_span_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "ambiguity_notes": {
+      "type": "string"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["annotators", "guideline_version", "created_at"],
+      "properties": {
+        "annotators": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Pseudonymous annotator IDs."
+        },
+        "second_annotators": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "adjudicator": { "type": "string" },
+        "guideline_version": { "type": "string" },
+        "created_at": { "type": "string", "format": "date" },
+        "agreement": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "categorical_kappa": { "type": "number", "minimum": -1, "maximum": 1 },
+            "span_overlap_f1": { "type": "number", "minimum": 0, "maximum": 1 },
+            "value_text_exact_match": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "changelog": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["date", "author", "change"],
+            "properties": {
+              "date": { "type": "string", "format": "date" },
+              "author": { "type": "string" },
+              "change": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "evidence_span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["span_id", "page", "span_kind", "exact_text"],
+      "properties": {
+        "span_id": { "type": "string" },
+        "page": { "type": "integer", "minimum": 1 },
+        "page_end": { "type": "integer", "minimum": 1 },
+        "span_kind": {
+          "enum": [
+            "text",
+            "table_cell",
+            "table_region",
+            "figure",
+            "figure_caption",
+            "equation",
+            "reference_entry"
+          ]
+        },
+        "section_kind": {
+          "enum": [
+            "abstract",
+            "introduction",
+            "related_work",
+            "method",
+            "experiments",
+            "results",
+            "discussion",
+            "limitations",
+            "conclusion",
+            "appendix",
+            "references",
+            "acknowledgements",
+            "other"
+          ]
+        },
+        "section_heading": { "type": "string" },
+        "exact_text": { "type": "string", "minLength": 1 },
+        "table_label": { "type": "string" },
+        "row_header": { "type": "string" },
+        "column_header": { "type": "string" },
+        "cell_refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["row", "column"],
+            "properties": {
+              "row": { "type": "integer", "minimum": 0 },
+              "column": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "bounding_boxes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["page", "x0", "y0", "x1", "y1"],
+            "properties": {
+              "page": { "type": "integer", "minimum": 1 },
+              "x0": { "type": "number" },
+              "y0": { "type": "number" },
+              "x1": { "type": "number" },
+              "y1": { "type": "number" }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "span_kind": { "const": "table_cell" } } },
+          "then": { "required": ["span_id", "page", "span_kind", "exact_text", "table_label"] }
+        }
+      ]
+    },
+    "evidence_links": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["span_id", "evidence_role"],
+        "properties": {
+          "span_id": { "type": "string" },
+          "evidence_role": { "enum": ["support", "refute", "context"] }
+        }
+      },
+      "contains": {
+        "type": "object",
+        "properties": { "evidence_role": { "const": "support" } }
+      }
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value_source"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Controlled key from docs/research/domain-specification.md section 5, or custom:<name>."
+        },
+        "value_text": { "type": "string" },
+        "value_normalized": {
+          "type": ["string", "number", "boolean"]
+        },
+        "unit": { "type": "string" },
+        "value_source": {
+          "enum": ["stated", "stated_elsewhere", "inferred", "not_reported"]
+        },
+        "evidence_span_id": { "type": "string" },
+        "inference_basis": { "type": "string" },
+        "note": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "value_source": { "enum": ["stated", "stated_elsewhere"] } } },
+          "then": { "required": ["key", "value_source", "value_text", "evidence_span_id"] }
+        },
+        {
+          "if": { "properties": { "value_source": { "const": "inferred" } } },
+          "then": { "required": ["key", "value_source", "value_text", "inference_basis"] }
+        },
+        {
+          "if": { "properties": { "value_source": { "const": "not_reported" } } },
+          "then": {
+            "not": { "required": ["value_text"] }
+          }
+        }
+      ]
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result_id",
+        "experiment_id",
+        "subject_entity_id",
+        "metric_entity_id",
+        "value_text",
+        "direction",
+        "value_origin",
+        "uncertainty",
+        "evidence",
+        "double_annotated"
+      ],
+      "properties": {
+        "result_id": { "type": "string" },
+        "experiment_id": { "type": "string" },
+        "subject_entity_id": { "type": "string" },
+        "metric_entity_id": { "type": "string" },
+        "protocol": {
+          "type": "string",
+          "description": "Named evaluation protocol, if any."
+        },
+        "value_text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Exactly as printed, without formatting markers."
+        },
+        "value_numeric": { "type": ["number", "null"] },
+        "direction": {
+          "enum": ["higher_is_better", "lower_is_better", "not_applicable"]
+        },
+        "value_origin": {
+          "enum": ["own_measurement", "copied_from_cited_work", "reproduced_by_authors", "unclear"]
+        },
+        "cited_source_citation_id": {
+          "type": "string",
+          "description": "Required when value_origin is copied_from_cited_work."
+        },
+        "condition_overrides_id": { "type": "string" },
+        "uncertainty": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "enum": ["std_dev", "std_error", "confidence_interval", "min_max", "not_reported"]
+            },
+            "values_text": { "type": "string" },
+            "num_seeds_or_samples": { "type": "integer", "minimum": 1 },
+            "evidence_span_id": { "type": "string" }
+          },
+          "if": { "properties": { "kind": { "not": { "const": "not_reported" } } } },
+          "then": { "required": ["kind", "values_text", "evidence_span_id"] }
+        },
+        "evidence": { "$ref": "#/$defs/evidence_links" },
+        "double_annotated": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "value_origin": { "const": "copied_from_cited_work" } } },
+          "then": {
+            "required": [
+              "result_id",
+              "experiment_id",
+              "subject_entity_id",
+              "metric_entity_id",
+              "value_text",
+              "direction",
+              "value_origin",
+              "uncertainty",
+              "evidence",
+              "double_annotated",
+              "cited_source_citation_id"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

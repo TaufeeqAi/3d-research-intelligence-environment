@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal permissions for the main window. The web app calls no native APIs yet; every new permission needs a documented use case (architecture charter §7, rule 8).",
+  "windows": ["main"],
+  "permissions": ["core:app:default", "core:event:default"]
+}

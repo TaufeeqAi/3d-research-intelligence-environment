@@ -1,0 +1,24 @@
+{
+  "name": "@research/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed HTTP client generated from @research/contracts.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "openapi-typescript ../contracts/openapi.json --output src/generated/schema.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
+  },
+  "devDependencies": {
+    "@research/contracts": "workspace:*",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

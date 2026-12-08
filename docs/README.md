@@ -1,0 +1,32 @@
+# Documentation
+
+The documents in the first table are the **M0 charter** and are in **Proposed** status until signed off (see [Architecture Charter §10](architecture/architecture-charter.md#10-charter-sign-off-m0-exit-gate)).
+
+| Document | Purpose |
+|---|---|
+| [Product Requirements](product/product-requirements.md) | Users, journeys, functional and non-functional requirements, success measures, MVP boundary, non-goals |
+| [Architecture Charter](architecture/architecture-charter.md) | Thesis, principles, sources of truth, boundary rules, ownership, governance, milestones M0–M12, definition of done |
+| [Scientific Ontology](research/scientific-ontology.md) | Canonical objects, fields, status vocabularies, lifecycles and invariants |
+| [Evidence and Citation Policy](research/evidence-and-citation-policy.md) | What counts as evidence, locator resolution, verification layers, normalization, citation rules, display rules |
+| [Domain Specification](research/domain-specification.md) | Predictive video world models: scope, glossary, condition vocabulary, comparability rules, reporting pitfalls |
+| [Corpus Selection](research/corpus-selection.md) | Selection criteria, composition targets, candidate long-list, intake procedure |
+| [Benchmark Specification](research/benchmark-specification.md) | Gold questions, extraction gold set, splits, run provenance, release gate |
+| [Annotation Guideline](research/annotation-guideline.md) | How annotators label evidence, claims, results, conditions and questions |
+| [Metric Definitions](research/metric-definitions.md) | Exact formulas and matching rules for every quality metric |
+| [Security and Data Governance](security/security-and-data-governance.md) | Data classes, identity, tenant isolation, untrusted content, provider governance, testing plan |
+| [ADR register](adr/README.md) | Architecture decision records ADR-001 to ADR-020 |
+
+## Implementation guides
+
+| Document | Purpose |
+|---|---|
+| [Canonical Data Platform](architecture/data-platform.md) | How the ontology is stored and protected: where each invariant is enforced, tenant isolation, request handling, error codes, roles, changing the schema (M2) |
+| [Local Development Setup](development/local-setup.md) | Prerequisites, first run, everyday commands, how the pieces connect, troubleshooting |
+| [Backend README](../backend/README.md) | Backend layout, commands, configuration, sign-in, database roles |
+| [Desktop README](../apps/desktop/README.md) | Desktop shell commands, security model, icons |
+
+## Conventions
+
+- Each document starts with a header table: version, date, owner, status.
+- Open questions are listed at the end of each document with a proposed default. Approving a document approves its defaults unless a question is answered otherwise.
+- Changes to the ontology, the evidence policy or an accepted ADR go through a reviewed pull request.

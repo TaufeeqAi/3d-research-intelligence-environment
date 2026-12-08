@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+**/dist/
+**/coverage/
+**/generated/
+packages/contracts/openapi.json
+apps/desktop/src-tauri/
+backend/
+docs/
+*.md

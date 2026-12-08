@@ -1,0 +1,109 @@
+# Local development services.
+#
+#   pnpm services:up      # start PostgreSQL, Redis, Qdrant, object storage, OpenTelemetry collector
+#   pnpm services:down    # stop them (data volumes are kept)
+#
+# All ports bind to 127.0.0.1 only. Credentials are development defaults and can be overridden
+# with environment variables (see .env.example). Never reuse them outside local development.
+#
+# The API itself normally runs on the host with `uv run` for fast reloads. To run it in a
+# container instead:  docker compose -f infrastructure/compose.yaml --profile app up -d --build
+
+name: research-intelligence
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: research_owner
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:-research_owner_dev}
+      POSTGRES_DB: research
+      # Read by docker/postgres/init/10-roles-and-databases.sh
+      RESEARCH_APP_DB_PASSWORD: ${POSTGRES_APP_PASSWORD:-research_app_dev}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./docker/postgres/sql:/opt/research/sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U research_owner -d research"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8.6-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    ports:
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # S3-compatible object storage for development. Production uses any S3-compatible service;
+  # the application talks to it only through the object-storage adapter.
+  object-storage:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-research_dev}
+      RUSTFS_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-research_dev_secret}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - object-data:/data
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+
+  api:
+    profiles: ["app"]
+    build:
+      context: ../backend
+    environment:
+      RESEARCH_ENVIRONMENT: local
+      RESEARCH_LOG_FORMAT: json
+      RESEARCH_DATABASE_URL: postgresql+psycopg://research_app:${POSTGRES_APP_PASSWORD:-research_app_dev}@postgres:5432/research
+      RESEARCH_MIGRATION_DATABASE_URL: postgresql+psycopg://research_owner:${POSTGRES_OWNER_PASSWORD:-research_owner_dev}@postgres:5432/research
+      OTEL_SERVICE_NAME: research-api
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  qdrant-data:
+  object-data:

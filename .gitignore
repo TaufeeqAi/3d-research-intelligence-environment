@@ -1,0 +1,39 @@
+# Source planning documents kept locally, not versioned in this repository
+3D_Research_Intelligence_Environment_Master_Implementation_Plan_v1.0.md
+ResearchOS_Launch_Plan_v1.0.md
+ResearchOS_Unified_Enterprise_Master_Implementation_Plan_v2.0.md
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!apps/web/.env.desktop
+
+# Node
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.import_linter_cache/
+
+# Rust / Tauri
+target/
+apps/desktop/src-tauri/gen/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Crash dumps from shell tools
+*.stackdump

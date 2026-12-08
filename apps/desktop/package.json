@@ -1,0 +1,15 @@
+{
+  "name": "@research/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tauri desktop shell around the shared web application (remote-connected, ADR-019).",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

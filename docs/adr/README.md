@@ -1,0 +1,87 @@
+# Architecture Decision Records
+
+| Field | Value |
+|---|---|
+| Document | ADR register |
+| Version | 0.1 (draft for approval) |
+| Date | 2026-12-08 |
+| Owner | Principal architecture |
+
+An Architecture Decision Record (ADR) captures one consequential decision: the context, the choice made, the alternatives rejected and how we will know the decision is working. ADRs make decisions reviewable, keep the reasoning when people change, and stop settled questions from being reopened without new evidence.
+
+## When an ADR is required
+
+Write an ADR before implementing a change that affects any of the following:
+
+- system boundaries (modules, processes, services, the API surface);
+- canonical data (the scientific ontology, the PostgreSQL schema of canonical records, provenance rules);
+- security or tenancy (identity, authorization, isolation, handling of untrusted content);
+- workflow durability (jobs, checkpoints, retries, the outbox);
+- retrieval strategy (indexes, fusion, reranking, graph or GraphRAG use);
+- deployment topology (processes, environments, hosting model);
+- a major infrastructure dependency (a new database, queue, index, orchestrator or managed service).
+
+Governance rules from the [Architecture Charter](../architecture/architecture-charter.md) apply: no major infrastructure dependency and no scaling architecture change without an ADR citing workload or operational evidence.
+
+Local implementation choices inside an accepted boundary (a helper library, an internal module layout, a UI component) do not need an ADR.
+
+## Lifecycle
+
+| Status | Meaning |
+|---|---|
+| **Proposed** | Drafted and open for review. Work may prototype against it but must not depend on it in production. |
+| **Accepted** | Approved. Code must comply. |
+| **Superseded** | Replaced by a later ADR. The header links to the replacement. The text is kept unchanged. |
+| **Deprecated** | No longer applies, and nothing replaces it (for example, the component was removed). |
+| **Rejected** | Considered and declined. Kept so the reasoning is not lost. |
+
+Accepted ADRs are never edited in substance. A changed decision is a new ADR that supersedes the old one. Typos and broken links may be fixed in place.
+
+## Numbering and file naming
+
+- IDs are sequential and never reused: `ADR-001`, `ADR-002`, …
+- Files are named `NNNN-kebab-case-title.md`, for example `0007-qdrant-vector-retrieval.md`.
+- Start from [template.md](template.md). Every field in the template is required; write "None" rather than deleting a section.
+
+## Review and approval
+
+1. The author opens the ADR as `Proposed` in a pull request.
+2. The owner of the affected domain (see the ownership table in the charter) reviews it. ADRs that affect security or tenancy also need the security architecture owner. ADRs that change retrieval, extraction or models also need the AI evaluation owner.
+3. The principal architecture owner accepts or rejects it. On a solo or small team, one person may hold several roles, but each review checklist is still completed separately.
+4. On acceptance, update the status in the file and in the register below in the same change.
+
+## Register
+
+All ADRs below are `Proposed`, dated 2026-12-08, and await approval as part of the M0 charter sign-off.
+
+| ID | Title | Status | Reconsider when |
+|---|---|---|---|
+| [ADR-001](0001-modular-monolith-with-workers.md) | Modular monolith with independently scalable workers | Proposed | Measured contention between modules, or independent release cadence becomes a bottleneck |
+| [ADR-002](0002-shared-react-monorepo.md) | Shared React and TypeScript monorepo for web and desktop | Proposed | Web and desktop clients diverge in most screens |
+| [ADR-003](0003-threejs-react-three-fiber-renderer.md) | Three.js with a compatible React Three Fiber release for 3D | Proposed | Usability studies show 3D gives no measured benefit over 2D for core tasks (§25: 3D vs 2D emphasis is task-dependent) |
+| [ADR-004](0004-tauri-2-desktop-shell.md) | Tauri 2 as the desktop shell | Proposed | Required native capabilities cannot be expressed safely in Tauri's capability model |
+| [ADR-005](0005-clean-hexagonal-backend-boundaries.md) | Clean / hexagonal architecture at backend module boundaries | Proposed | Boundary rules block a measured performance requirement |
+| [ADR-006](0006-postgresql-canonical-database.md) | PostgreSQL as the canonical scientific database | Proposed | A canonical workload cannot meet its targets in PostgreSQL after tuning |
+| [ADR-007](0007-qdrant-vector-retrieval.md) | Qdrant for dense, sparse and hybrid retrieval | Proposed | Benchmarks or operations favour a different engine (§25) |
+| [ADR-008](0008-postgresql-graph-projection.md) | Graph projection stored in PostgreSQL initially | Proposed | Graph workloads justify another engine (§25), see ADR-009 |
+| [ADR-009](0009-workload-driven-neo4j-migration.md) | Neo4j (or another graph engine) only when the workload requires it | Proposed | The triggers listed in the ADR are met |
+| [ADR-010](0010-claim-evidence-provenance-model.md) | Claim–evidence provenance model | Proposed | An invariant cannot be enforced without unacceptable cost |
+| [ADR-011](0011-langgraph-workflow-orchestration.md) | LangGraph for stateful AI workflow orchestration | Proposed | Workflow or runtime demands change materially (§25) |
+| [ADR-012](0012-dedicated-persistent-checkpointer.md) | Dedicated persistent checkpointer for workflow state | Proposed | Checkpoint volume or latency breaches its budget |
+| [ADR-013](0013-graphrag-as-derived-subsystem.md) | GraphRAG as a derived indexing and retrieval subsystem | Proposed | Evaluation identifies a superior approach (§25: modular adapter) |
+| [ADR-014](0014-ragas-and-custom-scientific-metrics.md) | RAGAS plus custom scientific metrics for evaluation | Proposed | A metric is shown to be gamed or to disagree with expert judgement |
+| [ADR-015](0015-opentelemetry-instrumentation.md) | OpenTelemetry for vendor-neutral instrumentation | Proposed | — (instrumentation standard; revisit only if the standard is abandoned) |
+| [ADR-016](0016-prometheus-and-grafana-monitoring.md) | Prometheus, Grafana, Loki and Tempo for monitoring | Proposed | Operating the stack costs more than a managed backend at equal capability |
+| [ADR-017](0017-enforced-tenant-aware-boundaries.md) | Enforced tenant-aware boundaries in every data path | Proposed | Customer requirements demand dedicated infrastructure (§25: shared vs isolated storage) |
+| [ADR-018](0018-durable-jobs-and-transactional-outbox.md) | Durable jobs and a transactional outbox for asynchronous work | Proposed | Several independent consumers need replayable streams, or outbox throughput limits are measured |
+| [ADR-019](0019-remote-connected-desktop-first.md) | Remote-connected desktop first; local engine later | Proposed | Offline or local-only processing becomes a requirement (§25) |
+| [ADR-020](0020-sandboxed-parsing-and-untrusted-content.md) | Sandboxed parsing and an untrusted-content policy | Proposed | — (security baseline; revisit only to strengthen) |
+
+Section references (§) in the table refer to the master implementation plan's "Reversible decisions" table.
+
+## Related documents
+
+- [Architecture Charter](../architecture/architecture-charter.md)
+- [Scientific Ontology](../research/scientific-ontology.md)
+- [Evidence and Citation Policy](../research/evidence-and-citation-policy.md)
+- [Security and Data Governance](../security/security-and-data-governance.md)

@@ -1,0 +1,94 @@
+/* Design tokens and base components. Light and dark themes follow the OS setting. */
+
+:root {
+  --ri-bg: #f6f7f9;
+  --ri-surface: #ffffff;
+  --ri-text: #1d2330;
+  --ri-text-muted: #5b6475;
+  --ri-border: #dde1e8;
+  --ri-accent: #2f6bdf;
+  --ri-ok: #17803d;
+  --ri-warning: #a15c00;
+  --ri-error: #c0262d;
+  --ri-pending: #5b6475;
+  --ri-radius: 8px;
+  --ri-space: 16px;
+  --ri-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ri-bg: #12151b;
+    --ri-surface: #1b1f27;
+    --ri-text: #e6e9ef;
+    --ri-text-muted: #9aa3b2;
+    --ri-border: #2c323d;
+    --ri-accent: #6c9cff;
+    --ri-ok: #4cc27a;
+    --ri-warning: #f0ad4e;
+    --ri-error: #ff6b6b;
+    --ri-pending: #9aa3b2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.ri-panel {
+  background: var(--ri-surface);
+  border: 1px solid var(--ri-border);
+  border-radius: var(--ri-radius);
+  padding: var(--ri-space);
+}
+
+.ri-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ri-space);
+  margin-bottom: 12px;
+}
+
+.ri-panel__title {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.ri-panel__description {
+  margin: 4px 0 0;
+  color: var(--ri-text-muted);
+  font-size: 0.875rem;
+}
+
+.ri-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ri-badge__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ri-badge--ok {
+  color: var(--ri-ok);
+}
+.ri-badge--warning {
+  color: var(--ri-warning);
+}
+.ri-badge--error {
+  color: var(--ri-error);
+}
+.ri-badge--pending {
+  color: var(--ri-pending);
+}

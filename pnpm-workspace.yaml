@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+
+# openapi-typescript declares typescript ^5 but works with TypeScript 6 (verified by
+# `pnpm contracts:generate` and the type checks in CI). Remove once it declares TS 6 support.
+peerDependencyRules:
+  allowedVersions:
+    openapi-typescript>typescript: "6"

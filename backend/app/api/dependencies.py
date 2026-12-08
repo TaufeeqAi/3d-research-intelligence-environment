@@ -1,0 +1,71 @@
+"""FastAPI dependencies. Services are created in app.main (the composition root)."""
+
+from typing import Annotated, cast
+
+import structlog
+from fastapi import Depends, Request
+from fastapi.security import APIKeyHeader
+
+from app.application.claims.service import ClaimService
+from app.application.identity.service import IdentityService
+from app.application.library.service import LibraryService
+from app.application.system.readiness import ReadinessService
+from app.core.config import Settings
+from app.domain.common.errors import UnauthenticatedError
+from app.domain.identity.models import Principal
+
+DEV_SUBJECT_HEADER = "X-Dev-Subject"
+DEV_ISSUER = "dev"
+
+# Development sign-in: the header names a registered user. It exists so the platform can be
+# exercised before the OIDC integration is built, and the application refuses to start with it
+# outside local, test and CI environments (see Settings).
+_dev_subject = APIKeyHeader(
+    name=DEV_SUBJECT_HEADER,
+    scheme_name="DevelopmentIdentity",
+    description="Development only. The external subject of a registered user.",
+    auto_error=False,
+)
+
+
+def get_app_settings(request: Request) -> Settings:
+    return cast(Settings, request.app.state.settings)
+
+
+def get_readiness_service(request: Request) -> ReadinessService:
+    return cast(ReadinessService, request.app.state.readiness)
+
+
+def get_identity_service(request: Request) -> IdentityService:
+    return cast(IdentityService, request.app.state.identity)
+
+
+def get_library_service(request: Request) -> LibraryService:
+    return cast(LibraryService, request.app.state.library)
+
+
+def get_claim_service(request: Request) -> ClaimService:
+    return cast(ClaimService, request.app.state.claims)
+
+
+IdentityDep = Annotated[IdentityService, Depends(get_identity_service)]
+
+
+def get_principal(
+    identity: IdentityDep, subject: Annotated[str | None, Depends(_dev_subject)]
+) -> Principal:
+    """The authenticated caller. Tenant and user always come from here, never from the request."""
+    if not subject:
+        raise UnauthenticatedError("credentials are required")
+    principal = identity.authenticate(DEV_ISSUER, subject)
+    structlog.contextvars.bind_contextvars(
+        tenant_id=str(principal.tenant_id), user_id=str(principal.user_id)
+    )
+    return principal
+
+
+SettingsDep = Annotated[Settings, Depends(get_app_settings)]
+ReadinessDep = Annotated[ReadinessService, Depends(get_readiness_service)]
+LibraryDep = Annotated[LibraryService, Depends(get_library_service)]
+ClaimsDep = Annotated[ClaimService, Depends(get_claim_service)]
+PrincipalDep = Annotated[Principal, Depends(get_principal)]
