@@ -11,8 +11,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.domain.identity.policy import Permission
 from app.domain.research.models import AnswerStatus, SupportBasis
 from app.domain.research.planning import Intent
+from app.domain.research.routing import RetrievalPath
 from app.domain.retrieval.models import RetrievalMode
 from app.domain.vocabulary import (
     AccessBasis,
@@ -20,6 +22,7 @@ from app.domain.vocabulary import (
     AssetKind,
     ChunkType,
     ClaimType,
+    ComparabilityLevel,
     ConditionValueSource,
     EntityStatus,
     EntityType,
@@ -27,6 +30,7 @@ from app.domain.vocabulary import (
     EvidenceRole,
     FailureClass,
     GraphRecordType,
+    IndexBuildStatus,
     IngestionState,
     MetricDirection,
     Origin,
@@ -39,6 +43,7 @@ from app.domain.vocabulary import (
     RecordStatus,
     RefType,
     RelationshipBasis,
+    ReportKind,
     RetractionStatus,
     ReviewStatus,
     Role,
@@ -79,7 +84,11 @@ class Problem(BaseModel):
 # ------------------------------------------------------------------------ identity
 class RoleAssignment(BaseModel):
     organization_id: UUID
+    organization_name: str
     role: Role
+    # What the role allows in the organization's workspaces. The API checks every request
+    # itself; clients use this only to offer the actions that will be allowed.
+    permissions: list[Permission]
 
 
 class Me(BaseModel):
@@ -203,6 +212,22 @@ class PaperVersion(Response):
 
 class PaperVersionList(BaseModel):
     items: list[PaperVersion]
+
+
+class PaperVersionSummary(BaseModel):
+    """A version named the way people refer to it: its paper's title and its label."""
+
+    id: UUID
+    paper_id: UUID
+    paper_title: str
+    version_label: str
+    version_kind: VersionKind
+    retraction_status: RetractionStatus
+    created_at: datetime
+
+
+class PaperVersionSummaryList(BaseModel):
+    items: list[PaperVersionSummary]
 
 
 class ParseRunCreate(Request):
@@ -545,6 +570,48 @@ class ResultList(BaseModel):
     items: list[Result]
 
 
+class Comparability(BaseModel):
+    """How a result compares with the table's reference result (Domain Specification §6)."""
+
+    level: ComparabilityLevel
+    metric_family: str
+    same_metric: bool
+    # Key conditions stated on both sides with different values.
+    differing: list[str]
+    # Key conditions not stated, only inferred, or not yet reviewed on at least one side.
+    unconfirmed: list[str]
+    # Other conditions stated on both sides with different values.
+    non_key_differences: list[str]
+    # Key conditions whose values differ where a side is only inferred. They do not decide the
+    # level (only stated values do) but the two sides should not be read as agreeing.
+    inferred_differences: list[str]
+    # copied_baseline, conditions_unreviewed
+    flags: list[str]
+
+
+class ProjectResult(Result):
+    paper_id: UUID
+    paper_title: str
+    version_label: str
+    # Against the reference result; None for the reference itself or when none was chosen.
+    comparability: Comparability | None
+
+
+class MetricUsage(BaseModel):
+    metric: EntityRef
+    result_count: int
+
+
+class ProjectResultTable(BaseModel):
+    # Every metric used by the project's results, most used first.
+    metrics: list[MetricUsage]
+    # The metric the rows report; None when the project has no results.
+    metric: EntityRef | None
+    reference_result_id: UUID | None
+    # Best value first, by the metric's direction; values without a number last.
+    items: list[ProjectResult]
+
+
 class Entity(Response):
     id: UUID
     entity_type: EntityType
@@ -571,6 +638,9 @@ class SearchRequest(Request):
     # Adds the passages the knowledge graph connects to the papers and entities the query
     # names (configuration D). Off by default until the benchmark shows it helps.
     use_graph: bool = False
+    # Runs exactly these paths besides text. Without it the router chooses among the paths
+    # the deployment enables (RESEARCH_ROUTED_PATHS).
+    paths: list[RetrievalPath] | None = Field(default=None, max_length=5)
 
 
 class PlannedQuery(BaseModel):
@@ -634,6 +704,102 @@ class GraphLeads(BaseModel):
     skipped: str | None = None
 
 
+class Routing(BaseModel):
+    """Which retrieval paths ran for a question, and why (router-1)."""
+
+    router: str
+    paths: list[RetrievalPath]
+    # What the rules chose for this question, whether or not those paths were enabled.
+    proposed: list[RetrievalPath]
+    reasons: dict[str, str]
+    # Paths the caller asked for, and paths the router was allowed to add.
+    required: list[RetrievalPath]
+    enabled: list[RetrievalPath]
+
+
+class ResultCondition(BaseModel):
+    key: str
+    value_text: str | None
+    unit: str | None
+    value_source: ConditionValueSource
+
+
+class ComparedResult(BaseModel):
+    """A reported result with its conditions and its comparability with the best one."""
+
+    result_id: UUID
+    paper_id: UUID
+    paper_title: str
+    paper_version_id: UUID
+    version_label: str
+    subject: str | None
+    value_text: str
+    # Exact decimal text; null when the value is not a number.
+    value_numeric: str | None
+    unit: str | None
+    direction: MetricDirection
+    value_origin: ValueOrigin
+    review_status: ReviewStatus
+    # Whether the experiment holding the conditions was accepted (machine- or human-verified).
+    conditions_accepted: bool
+    conditions: list[ResultCondition]
+    evidence_span_ids: list[UUID]
+    # The row the others are compared with: the best value.
+    reference: bool
+    comparability: Comparability | None
+
+
+class ResultComparison(BaseModel):
+    """The results of one metric, best first. Computed by code, never by a model."""
+
+    metric_id: UUID
+    metric_name: str
+    direction: MetricDirection
+    reference_result_id: UUID | None
+    rows: list[ComparedResult]
+    # More rows were reported than are shown.
+    truncated: bool
+
+
+class StructuredResults(BaseModel):
+    """Reported results the question is about (the structured path)."""
+
+    version: str
+    comparisons: list[ResultComparison]
+    candidates: int | None = None
+    # Why nothing was chosen: no_metric_or_setting_named, named_metric_not_reported, ...
+    skipped: str | None = None
+    # Named datasets or tasks that no result records; the rows were not narrowed by them.
+    settings_not_recorded: list[str] = []
+
+
+class ConsultedCommunity(BaseModel):
+    id: UUID
+    title: str
+    level: int
+    # Global search: how well the community's report matched the question (BM25).
+    score: float | None = None
+    # Local search: the names in the question that the community holds.
+    anchors: list[str] = []
+
+
+class CommunityLeads(BaseModel):
+    """What GraphRAG local or global search consulted. Reports chose where to look; only
+    the evidence spans of the communities' findings were searched."""
+
+    path: RetrievalPath
+    index_id: UUID | None = None
+    index_version: int | None = None
+    # The graph changed after this index was built.
+    stale: bool = False
+    communities: list[ConsultedCommunity] = []
+    spans: int = 0
+    chunks: int = 0
+    skipped: str | None = None
+    # Global search: report_match, or broadest when no report shared a word with the query.
+    selection: str | None = None
+
+
 class SearchResponse(BaseModel):
     retrieval_run_id: UUID
     mode: RetrievalMode
@@ -643,8 +809,12 @@ class SearchResponse(BaseModel):
     duplicates_removed: int
     reranker: str | None
     hits: list[SearchHit]
-    # What graph retrieval found, when it was asked for.
+    routing: Routing | None = None
+    # What graph retrieval found, when it ran.
     graph: GraphLeads | None = None
+    structured: StructuredResults | None = None
+    graphrag_local: CommunityLeads | None = None
+    graphrag_global: CommunityLeads | None = None
 
 
 class AskRequest(Request):
@@ -652,6 +822,8 @@ class AskRequest(Request):
     mode: RetrievalMode | None = None
     top_k: int | None = Field(default=None, ge=1, le=50)
     paper_ids: list[UUID] | None = Field(default=None, max_length=200)
+    # Runs exactly these paths besides text; without it the router chooses.
+    paths: list[RetrievalPath] | None = Field(default=None, max_length=5)
 
 
 class AnswerStatement(BaseModel):
@@ -660,6 +832,9 @@ class AnswerStatement(BaseModel):
     basis: SupportBasis
     # Numbers of the citations that support this statement.
     citations: list[int]
+    # Reported results whose value the statement states and whose evidence it cites; see
+    # the answer's comparisons for their conditions and comparability.
+    results: list[UUID] = []
 
 
 class AnswerCitation(BaseModel):
@@ -699,10 +874,20 @@ class UnsupportedStatement(BaseModel):
     support: dict[str, Any] | None
 
 
+class AnswerCommunity(ConsultedCommunity):
+    path: RetrievalPath
+    index_version: int | None = None
+
+
 class AnswerCoverage(Coverage):
     retrieval_mode: RetrievalMode
     queries: list[str]
     passages_considered: int
+    # The retrieval paths that ran, and why each besides text was chosen.
+    paths: list[RetrievalPath] = [RetrievalPath.TEXT]
+    path_reasons: dict[str, str] = {}
+    # Communities whose evidence was searched. Their reports are a guide and are never cited.
+    communities: list[AnswerCommunity] = []
     limitations: list[str]
 
 
@@ -720,6 +905,8 @@ class Answer(BaseModel):
     citations: list[AnswerCitation]
     unsupported: list[UnsupportedStatement]
     note: str | None
+    # Reported results the question is about, with conditions and comparability.
+    comparisons: list[ResultComparison] = []
     coverage: AnswerCoverage
     usage: AnswerUsage
 
@@ -841,9 +1028,12 @@ class Relationship(BaseModel):
     id: UUID
     subject_type: RefType
     subject_id: UUID
+    # The name of the record at each end, when it can be found; the identifiers always are.
+    subject_label: str | None
     predicate: Predicate
     object_type: RefType
     object_id: UUID
+    object_label: str | None
     qualifiers: dict[str, Any]
     basis: RelationshipBasis
     inference_rule: str | None
@@ -934,3 +1124,110 @@ class EntityHistory(BaseModel):
     entity: EntitySummary
     aliases: list[str]
     merges: list[EntityMergeEvent]
+
+
+# -------------------------------------------------------------------------- GraphRAG
+class GraphRagBuild(BaseModel):
+    """One build of the community index, with what produced it and what it cost."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    version: int
+    status: IndexBuildStatus
+    projection_version_id: UUID | None
+    configuration: dict[str, Any]
+    # Adapter, community algorithm and reporter (model and prompt hash) of the build.
+    versions: dict[str, Any]
+    counts: dict[str, Any]
+    # Model tokens and estimated cost of the reports; empty for extractive reports.
+    usage: dict[str, Any]
+    error: dict[str, Any] | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    stale_since: datetime | None
+
+
+class CommunityLevel(BaseModel):
+    level: int
+    communities: int
+
+
+class GraphRagStatus(BaseModel):
+    current: GraphRagBuild | None
+    # The build that is waiting for the worker or running, if any.
+    active: GraphRagBuild | None
+    # The newest builds of any state, newest first.
+    builds: list[GraphRagBuild]
+    # The graph changed after the current build was made; it is served until replaced.
+    stale: bool
+    levels: list[CommunityLevel]
+
+
+class GraphRagBuildRequest(BaseModel):
+    build: GraphRagBuild
+    # False when a build was already waiting or running; that build is returned.
+    created: bool
+
+
+class CommunityFinding(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    text: str
+    relationship_ids: list[UUID]
+    citation_ids: list[UUID]
+    evidence_span_ids: list[UUID]
+    paper_ids: list[UUID]
+
+
+class CommunityRef(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    level: int
+    title: str
+
+
+class Community(BaseModel):
+    """A group of papers and entities with a report about it. The report is a generated
+    guide, not evidence: its findings point at the evidence spans to read."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    index_id: UUID
+    level: int
+    parent_id: UUID | None
+    ordinal: int
+    title: str
+    summary: str
+    report_kind: ReportKind
+    paper_count: int
+    entity_count: int
+    weight: float
+    findings: list[CommunityFinding]
+
+
+class CommunityList(BaseModel):
+    index_id: UUID | None
+    index_version: int | None
+    items: list[Community]
+
+
+class CommunityMember(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    node_type: str
+    canonical_id: UUID
+    label: str
+    entity_type: str | None
+    # The member's total link weight inside the community.
+    weight: float
+
+
+class CommunityDetail(Community):
+    index_version: int
+    members: list[CommunityMember]
+    parent: CommunityRef | None
+    children: list[CommunityRef]

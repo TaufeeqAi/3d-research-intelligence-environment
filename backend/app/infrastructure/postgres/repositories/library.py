@@ -3,6 +3,7 @@ from collections.abc import Collection, Sequence
 from uuid import UUID
 
 from sqlalchemy import Connection, insert, select, tuple_, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as upsert
 
 from app.domain.common.ids import new_id
@@ -146,6 +147,62 @@ class PostgresLibraryRepository:
             .order_by(paper_versions.c.id)
         )
         return [to_model(PaperVersion, row) for row in rows]
+
+    def latest_versions(
+        self, workspace_id: UUID, paper_ids: Collection[UUID]
+    ) -> dict[UUID, PaperVersion]:
+        if not paper_ids:
+            return {}
+        rows = self._connection.execute(
+            select(paper_versions)
+            .where(
+                paper_versions.c.workspace_id == workspace_id,
+                paper_versions.c.paper_id.in_(list(paper_ids)),
+            )
+            .ext(distinct_on(paper_versions.c.paper_id))
+            # Versions are listed in the order they were added (time-ordered identifiers).
+            .order_by(paper_versions.c.paper_id, paper_versions.c.id.desc())
+        )
+        return {row.paper_id: to_model(PaperVersion, row) for row in rows}
+
+    def paper_titles(self, workspace_id: UUID, paper_ids: Collection[UUID]) -> dict[UUID, str]:
+        if not paper_ids:
+            return {}
+        rows = self._connection.execute(
+            select(papers.c.id, papers.c.title).where(
+                papers.c.workspace_id == workspace_id, papers.c.id.in_(list(paper_ids))
+            )
+        )
+        return {row.id: row.title for row in rows}
+
+    def describe_versions(
+        self, workspace_id: UUID, version_ids: Collection[UUID]
+    ) -> list[tuple[PaperVersion, Paper]]:
+        if not version_ids:
+            return []
+        versions = [
+            to_model(PaperVersion, row)
+            for row in self._connection.execute(
+                select(paper_versions)
+                .where(
+                    paper_versions.c.workspace_id == workspace_id,
+                    paper_versions.c.id.in_(list(version_ids)),
+                )
+                .order_by(paper_versions.c.id)
+            )
+        ]
+        if not versions:
+            return []
+        owners = {
+            row.id: to_model(Paper, row)
+            for row in self._connection.execute(
+                select(papers).where(
+                    papers.c.workspace_id == workspace_id,
+                    papers.c.id.in_({version.paper_id for version in versions}),
+                )
+            )
+        }
+        return [(version, owners[version.paper_id]) for version in versions]
 
     def get_asset(self, workspace_id: UUID, asset_id: UUID) -> DocumentAsset | None:
         row = self._connection.execute(

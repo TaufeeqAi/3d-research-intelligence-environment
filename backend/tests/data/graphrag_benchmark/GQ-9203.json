@@ -1,0 +1,143 @@
+{
+  "question_id": "GQ-9203",
+  "benchmark_version": "0.0.1",
+  "split": "dev",
+  "question": "What do the papers report on BAIR Robot Pushing?",
+  "category": "synthesis",
+  "difficulty_tags": [
+    "multi_paper"
+  ],
+  "expected_papers": {
+    "required": [
+      {
+        "corpus_paper_id": "FIX-GRASPDREAM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:aca783866f03042f22606c3870cb36f8013cbfdf5c9a7d9736d982427831c161"
+      },
+      {
+        "corpus_paper_id": "FIX-PUSHWORLD",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:04a24c6b496c357ec9d9a505012e03b7312652bf02fb3b1a4a9a6a2f80e39d4a"
+      },
+      {
+        "corpus_paper_id": "FIX-ARMCAST",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:e639d7f857b077f323ceb773cf1944e5f8c2a7d1fa8a46eb7da28188895ff367"
+      }
+    ],
+    "acceptable": []
+  },
+  "gold_spans": [
+    {
+      "span_id": "S1",
+      "paper_version": {
+        "corpus_paper_id": "FIX-GRASPDREAM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:aca783866f03042f22606c3870cb36f8013cbfdf5c9a7d9736d982427831c161"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "experiments",
+      "exact_text": "GraspDream reaches an SSIM of 0.86 and a PSNR of 24.6 on BAIR Robot Pushing."
+    },
+    {
+      "span_id": "S2",
+      "paper_version": {
+        "corpus_paper_id": "FIX-PUSHWORLD",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:04a24c6b496c357ec9d9a505012e03b7312652bf02fb3b1a4a9a6a2f80e39d4a"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "experiments",
+      "exact_text": "PushWorld reaches an SSIM of 0.84 and an LPIPS of 0.071 on BAIR Robot Pushing."
+    },
+    {
+      "span_id": "S3",
+      "paper_version": {
+        "corpus_paper_id": "FIX-ARMCAST",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:e639d7f857b077f323ceb773cf1944e5f8c2a7d1fa8a46eb7da28188895ff367"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "experiments",
+      "exact_text": "Fine-tuned on BAIR Robot Pushing, ArmCast keeps an SSIM above 0.80 for 30 predicted frames."
+    },
+    {
+      "span_id": "S4",
+      "paper_version": {
+        "corpus_paper_id": "FIX-GRASPDREAM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:aca783866f03042f22606c3870cb36f8013cbfdf5c9a7d9736d982427831c161"
+      },
+      "page": 1,
+      "span_kind": "table_region",
+      "section_kind": "experiments",
+      "exact_text": "GraspDream 0.86 24.6",
+      "table_label": "Table 1",
+      "row_header": "GraspDream"
+    },
+    {
+      "span_id": "S5",
+      "paper_version": {
+        "corpus_paper_id": "FIX-PUSHWORLD",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:04a24c6b496c357ec9d9a505012e03b7312652bf02fb3b1a4a9a6a2f80e39d4a"
+      },
+      "page": 1,
+      "span_kind": "table_region",
+      "section_kind": "experiments",
+      "exact_text": "PushWorld 0.84 23.9",
+      "table_label": "Table 1",
+      "row_header": "PushWorld"
+    }
+  ],
+  "reference_claims": [
+    {
+      "claim_id": "RC-01",
+      "text": "GraspDream reaches an SSIM of 0.86 on BAIR Robot Pushing.",
+      "importance": "essential",
+      "span_ids": [
+        "S1",
+        "S4"
+      ]
+    },
+    {
+      "claim_id": "RC-02",
+      "text": "PushWorld reaches an SSIM of 0.84 on BAIR Robot Pushing.",
+      "importance": "essential",
+      "span_ids": [
+        "S2",
+        "S5"
+      ]
+    },
+    {
+      "claim_id": "RC-03",
+      "text": "ArmCast keeps an SSIM above 0.80 for 30 frames on BAIR Robot Pushing.",
+      "importance": "essential",
+      "span_ids": [
+        "S3"
+      ]
+    }
+  ],
+  "counterevidence": [],
+  "negative_answer": {
+    "is_negative": false
+  },
+  "rubric": [
+    {
+      "criterion_id": "C1",
+      "description": "Reports what each paper evaluated on BAIR Robot Pushing states, with its value.",
+      "max_points": 2
+    }
+  ],
+  "provenance": {
+    "annotators": [
+      "fixture"
+    ],
+    "guideline_version": "1.0",
+    "created_at": "2026-12-14",
+    "adjudication_notes": "Synthetic fixture over six generated test papers in two groups. Single annotator, not adjudicated: it checks that community-based retrieval reaches evidence for corpus-level and neighbourhood questions, and that routing leaves single-paper questions alone. It says nothing about retrieval quality on real papers."
+  }
+}

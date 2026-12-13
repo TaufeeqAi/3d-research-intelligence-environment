@@ -45,6 +45,8 @@ from app.domain.graph.models import (
     PaperAuthor,
     Relationship,
 )
+from app.domain.graphrag.models import Community, CommunityMember, GraphRagIndex, NodeKey
+from app.domain.graphrag.reports import CommunityInput, ReporterIdentity, ReportOutcome
 from app.domain.identity.models import Principal, Project, ProjectPaper, Workspace
 from app.domain.ingestion.models import IngestionJob
 from app.domain.library.identifiers import PaperIdentifier
@@ -84,6 +86,7 @@ class PrincipalDirectory(Protocol):
 
 class IdentityRepository(Protocol):
     def organization_exists(self, organization_id: UUID) -> bool: ...
+    def organization_names(self, organization_ids: Collection[UUID]) -> dict[UUID, str]: ...
     def add_workspace(self, workspace: Workspace) -> None: ...
     def get_workspace(self, workspace_id: UUID) -> Workspace | None: ...
     def list_workspaces(self, organization_ids: Collection[UUID]) -> list[Workspace]: ...
@@ -95,6 +98,9 @@ class IdentityRepository(Protocol):
         ...
 
     def list_project_papers(self, project_id: UUID) -> list[Paper]: ...
+    def remove_project_paper(self, project_id: UUID, paper_id: UUID) -> bool:
+        """Drop a paper from a project; False when it was not selected."""
+        ...
 
 
 class LibraryRepository(Protocol):
@@ -115,6 +121,19 @@ class LibraryRepository(Protocol):
         self, workspace_id: UUID, content_hash: str
     ) -> PaperVersion | None: ...
     def list_versions(self, workspace_id: UUID, paper_id: UUID) -> list[PaperVersion]: ...
+    def latest_versions(
+        self, workspace_id: UUID, paper_ids: Collection[UUID]
+    ) -> dict[UUID, PaperVersion]:
+        """The most recently added version of each paper."""
+        ...
+
+    def paper_titles(self, workspace_id: UUID, paper_ids: Collection[UUID]) -> dict[UUID, str]: ...
+    def describe_versions(
+        self, workspace_id: UUID, version_ids: Collection[UUID]
+    ) -> list[tuple[PaperVersion, Paper]]:
+        """The versions that exist among ``version_ids``, each with its paper."""
+        ...
+
     def get_asset(self, workspace_id: UUID, asset_id: UUID) -> DocumentAsset | None: ...
     def add_parse_run(self, parse_run: ParseRun) -> None: ...
     def get_parse_run(self, workspace_id: UUID, parse_run_id: UUID) -> ParseRun | None: ...
@@ -251,6 +270,12 @@ class ExtractionRepository(Protocol):
     ) -> list[ResearchQuestion]: ...
     def list_results(self, workspace_id: UUID, paper_version_id: UUID) -> list[Result]: ...
     def list_experiments(self, workspace_id: UUID, paper_version_id: UUID) -> list[Experiment]: ...
+    def results_of_versions(
+        self, workspace_id: UUID, paper_version_ids: Collection[UUID]
+    ) -> list[Result]: ...
+    def experiments_of_versions(
+        self, workspace_id: UUID, paper_version_ids: Collection[UUID]
+    ) -> list[Experiment]: ...
     def list_conditions(self, condition_set_ids: Collection[UUID]) -> list[Condition]: ...
     def list_links(self, table: str, owner_ids: Collection[UUID]) -> list[EvidenceLink]: ...
     def find_entities(self, workspace_id: UUID, entity_type: EntityType, key: str) -> list[Entity]:
@@ -376,6 +401,18 @@ class GraphRepository(Protocol):
         """By version, by id, or (``unscoped``) those not read from any paper version."""
         ...
 
+    def find_relationships(
+        self,
+        workspace_id: UUID,
+        *,
+        review_status: ReviewStatus | None,
+        predicate: str | None,
+        limit: int,
+        offset: int,
+    ) -> list[Relationship]:
+        """Newest first, optionally only those in one review state or with one predicate."""
+        ...
+
     def update_relationship_status(
         self, relationship: Relationship, status: ReviewStatus, reviewer_id: UUID | None
     ) -> Relationship | None:
@@ -493,11 +530,75 @@ class GraphRepository(Protocol):
         ...
 
 
+class GraphRagRepository(Protocol):
+    """Builds of the GraphRAG community index, with their communities and members (ADR-013)."""
+
+    def lock(self, workspace_id: UUID) -> None:
+        """Serialize writers of one workspace's index until the transaction ends."""
+        ...
+
+    def next_version(self, workspace_id: UUID) -> int: ...
+    def add_index(self, index: GraphRagIndex) -> None: ...
+    def update_index(self, index: GraphRagIndex) -> GraphRagIndex:
+        """Store a build's new state; returns it as stored."""
+        ...
+
+    def get_index(self, workspace_id: UUID, index_id: UUID) -> GraphRagIndex | None: ...
+    def current_index(self, workspace_id: UUID) -> GraphRagIndex | None: ...
+    def active_build(self, workspace_id: UUID) -> GraphRagIndex | None:
+        """The build that is requested or running, if any."""
+        ...
+
+    def list_indexes(self, workspace_id: UUID, limit: int) -> list[GraphRagIndex]:
+        """Newest first."""
+        ...
+
+    def mark_stale(self, workspace_id: UUID, since: datetime) -> int:
+        """Mark the current build stale unless it already is; returns the rows changed."""
+        ...
+
+    def builds_with_communities(self, workspace_id: UUID) -> list[UUID]:
+        """Builds that still hold communities, newest first."""
+        ...
+
+    def add_communities(
+        self, communities: Sequence[Community], members: Sequence[CommunityMember]
+    ) -> None: ...
+    def delete_communities(self, index_id: UUID) -> int: ...
+    def list_communities(
+        self,
+        index_id: UUID,
+        *,
+        level: int | None,
+        parent_id: UUID | None,
+        text: str | None,
+        limit: int,
+        offset: int,
+    ) -> list[Community]: ...
+    def get_community(self, workspace_id: UUID, community_id: UUID) -> Community | None: ...
+    def communities_by_id(
+        self, workspace_id: UUID, community_ids: Collection[UUID]
+    ) -> dict[UUID, Community]: ...
+    def all_communities(self, index_id: UUID) -> list[Community]: ...
+    def levels(self, index_id: UUID) -> dict[int, int]:
+        """How many communities each level holds."""
+        ...
+
+    def members_of(self, community_ids: Collection[UUID]) -> dict[UUID, list[CommunityMember]]: ...
+    def communities_holding(
+        self, index_id: UUID, keys: Collection[NodeKey]
+    ) -> dict[UUID, set[NodeKey]]:
+        """Communities of the build that hold any of the nodes, with the nodes they hold."""
+        ...
+
+
 class UnitOfWork(Protocol):
     @property
     def identity(self) -> IdentityRepository: ...
     @property
     def graph(self) -> GraphRepository: ...
+    @property
+    def graphrag(self) -> GraphRagRepository: ...
     @property
     def library(self) -> LibraryRepository: ...
     @property
@@ -554,6 +655,22 @@ class SupportVerifier(Protocol):
     @property
     def identity(self) -> VerifierIdentity: ...
     def check(self, questions: Sequence[SupportQuestion]) -> list[SupportVerdict]: ...
+
+
+class CommunityReporter(Protocol):
+    """Writes the report of one community. A report is a guide to the community, never
+    evidence: retrieval uses it to choose communities and cites only their evidence spans."""
+
+    @property
+    def identity(self) -> ReporterIdentity: ...
+    def report(
+        self, community: CommunityInput, evidence: Mapping[UUID, str], *, max_findings: int
+    ) -> ReportOutcome:
+        """``evidence`` holds the text of the community's evidence spans, by span id.
+
+        Raises IngestionFailure with a failure class when a provider fails.
+        """
+        ...
 
 
 @dataclass(frozen=True, slots=True)

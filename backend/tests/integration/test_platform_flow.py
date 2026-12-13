@@ -415,7 +415,10 @@ def test_me_describes_the_caller(alpha: Lab) -> None:
 
     assert me["tenant_id"] == str(alpha.tenant_id)
     assert me["display_name"] == "Alpha Reviewer"
-    assert me["roles"] == [{"organization_id": str(alpha.organization_id), "role": "reviewer"}]
+    [role] = me["roles"]
+    assert role["organization_id"] == str(alpha.organization_id)
+    assert role["role"] == "reviewer"
+    assert role["permissions"] == ["read", "review"]
 
 
 # ------------------------------------------------------------------ tenant isolation

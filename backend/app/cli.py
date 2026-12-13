@@ -7,14 +7,16 @@
 
     uv run python -m app.cli reindex --tenant-id ... --workspace-id ... [--rebuild]
     uv run python -m app.cli evaluate-retrieval --tenant-id ... --workspace-id ... \
-        --project-id ... --questions ../evaluations/golden_questions/dev --split dev
+        --project-id ... --questions ../evaluations/golden_questions/dev --split dev \
+        [--configurations A,B,C,D,E,R]
     uv run python -m app.cli rebuild-graph --tenant-id ... --workspace-id ... [--derive]
     uv run python -m app.cli check-graph --tenant-id ... --workspace-id ...
+    uv run python -m app.cli build-graphrag-index --tenant-id ... --workspace-id ... [--force]
 
 The first two use the schema-owner connection (RESEARCH_MIGRATION_DATABASE_URL), because the
 application role is not allowed to create tenants. The others work inside one tenant, through
 the application connection and the configured search index, like the API and the worker.
-The graph commands need no search index.
+The graph commands, and the GraphRAG index build, need no search index.
 """
 
 import argparse
@@ -27,18 +29,35 @@ from uuid import UUID
 
 from sqlalchemy import create_engine
 
-from app.application.evaluation.retrieval import RetrievalEvaluation
-from app.composition import blob_store_factory, graph_stack, retrieval_stack
+from app.application.evaluation.retrieval import (
+    CONFIGURATIONS,
+    GRAPHRAG_CONFIGURATIONS,
+    RetrievalConfiguration,
+    RetrievalEvaluation,
+)
+from app.composition import blob_store_factory, graph_stack, graphrag_stack, retrieval_stack
 from app.core.config import Settings, get_settings
 from app.domain.common.errors import DomainError, InvalidInputError
-from app.domain.vocabulary import Role
+from app.domain.vocabulary import IndexBuildStatus, Role
 from app.infrastructure.evaluation.questions import load_questions
 from app.infrastructure.postgres.database import Database
 from app.infrastructure.postgres.provisioning import DEV_ISSUER, add_user, provision_tenant
 from app.infrastructure.postgres.unit_of_work import PostgresUnitOfWorkFactory
 
-_GRAPH_COMMANDS = {"rebuild-graph", "check-graph"}
+_GRAPH_COMMANDS = {"rebuild-graph", "check-graph", "build-graphrag-index"}
 _TENANT_COMMANDS = {"reindex", "evaluate-retrieval", *_GRAPH_COMMANDS}
+_CONFIGURATIONS = {configuration.name: configuration for configuration in GRAPHRAG_CONFIGURATIONS}
+
+
+def _configurations(value: str) -> tuple[RetrievalConfiguration, ...]:
+    names = list(dict.fromkeys(name.strip().upper() for name in value.split(",") if name.strip()))
+    unknown = [name for name in names if name not in _CONFIGURATIONS]
+    if not names or unknown:
+        raise argparse.ArgumentTypeError(
+            f"expected a comma-separated list of {', '.join(_CONFIGURATIONS)}"
+            + (f"; unknown: {', '.join(unknown)}" if unknown else "")
+        )
+    return tuple(_CONFIGURATIONS[name] for name in names)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -76,7 +95,8 @@ def _parser() -> argparse.ArgumentParser:
 
     evaluate = commands.add_parser(
         "evaluate-retrieval",
-        help="compare keyword, dense and hybrid retrieval on gold questions",
+        help="compare retrieval configurations (keyword, dense, hybrid, graph, GraphRAG, "
+        "routed) on gold questions",
     )
     evaluate.add_argument("--tenant-id", required=True, type=UUID)
     evaluate.add_argument("--workspace-id", required=True, type=UUID)
@@ -85,6 +105,13 @@ def _parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--split", choices=["dev", "test"], help="only questions of this split")
     evaluate.add_argument("--benchmark", help="name recorded with the run (default: folder name)")
     evaluate.add_argument("--output", type=Path, help="write the full report to this file")
+    evaluate.add_argument(
+        "--configurations",
+        type=_configurations,
+        default=",".join(configuration.name for configuration in CONFIGURATIONS),
+        help="configurations to compare (default: A,B,C,D). E runs GraphRAG for every question "
+        "and R routes; both need a community index (build-graphrag-index)",
+    )
 
     rebuild = commands.add_parser(
         "rebuild-graph",
@@ -103,6 +130,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     check.add_argument("--tenant-id", required=True, type=UUID)
     check.add_argument("--workspace-id", required=True, type=UUID)
+    communities = commands.add_parser(
+        "build-graphrag-index",
+        help="build the GraphRAG community index of a workspace from its knowledge graph",
+    )
+    communities.add_argument("--tenant-id", required=True, type=UUID)
+    communities.add_argument("--workspace-id", required=True, type=UUID)
+    communities.add_argument(
+        "--force",
+        action="store_true",
+        help="build even when nothing changed since the current build",
+    )
     return parser
 
 
@@ -116,6 +154,17 @@ def _graph_command(arguments: argparse.Namespace, settings: Settings) -> dict[st
             return graph.projector.rebuild(
                 arguments.tenant_id, arguments.workspace_id, derive=arguments.derive
             )
+        if arguments.command == "build-graphrag-index":
+            index = graphrag_stack(settings, PostgresUnitOfWorkFactory(database.engine)).indexer
+            built = index.build(arguments.tenant_id, arguments.workspace_id, force=arguments.force)
+            return {
+                "index_id": str(built.id),
+                "version": built.version,
+                "status": built.status.value,
+                "counts": dict(built.counts),
+                "usage": dict(built.usage),
+                "error": dict(built.error) if built.error else None,
+            }
         return graph.projector.check(arguments.tenant_id, arguments.workspace_id)
     finally:
         database.dispose()
@@ -145,6 +194,7 @@ def _tenant_command(arguments: argparse.Namespace, settings: Settings) -> dict[s
             load_questions(arguments.questions),
             benchmark=arguments.benchmark or arguments.questions.resolve().name,
             split=arguments.split,
+            configurations=arguments.configurations,
         )
         outputs = dict(run.outputs or {})
         if arguments.output is not None:
@@ -182,7 +232,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             sys.stderr.write(f"error: {error.detail}\n")
             return 1
         sys.stdout.write(json.dumps(result, indent=2) + "\n")
-        return 0
+        # A build that failed is reported like any other, but the command fails with it.
+        return 1 if result.get("status") == IndexBuildStatus.FAILED.value else 0
 
     engine = create_engine(settings.effective_migration_database_url)
     try:

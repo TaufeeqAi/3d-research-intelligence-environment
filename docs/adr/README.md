@@ -77,7 +77,9 @@ All ADRs below are `Proposed`, dated 2026-12-08, and await approval as part of t
 | [ADR-019](0019-remote-connected-desktop-first.md) | Remote-connected desktop first; local engine later | Proposed | Offline or local-only processing becomes a requirement (§25) |
 | [ADR-020](0020-sandboxed-parsing-and-untrusted-content.md) | Sandboxed parsing and an untrusted-content policy | Proposed | — (security baseline; revisit only to strengthen) |
 | [ADR-021](0021-postgresql-stage-pipeline-for-ingestion.md) | A PostgreSQL-backed stage pipeline for ingestion | Proposed | Ingestion needs model-directed branching, or queue throughput becomes a measured bottleneck |
-| [ADR-022](0022-bounded-pipeline-for-baseline-answering.md) | A bounded in-process pipeline for baseline question answering | Proposed | An answer needs more than one retrieval round, a human decision, a tool, streaming, or more time than a request should take |
+| [ADR-022](0022-bounded-pipeline-for-baseline-answering.md) | A bounded in-process pipeline for baseline question answering | Proposed | An answer needs more than one retrieval round, a human decision, a tool, or more time than a request should take |
+| [ADR-023](0023-pdf-rendering-in-the-client.md) | Uploaded PDFs are drawn in the client with pdf.js | Proposed | A supported client cannot run pdf.js, or highlight placement errors exceed 1% of spans on the curated corpus |
+| [ADR-024](0024-rule-based-routing-between-retrieval-paths.md) | Rule-based routing between retrieval paths | Proposed | The curated benchmark shows rules misroute a material share of questions |
 
 Section references (§) in the table refer to the master implementation plan's "Reversible decisions" table.
 

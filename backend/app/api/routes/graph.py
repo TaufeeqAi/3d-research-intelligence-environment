@@ -8,8 +8,8 @@ from fastapi import APIRouter, Query, status
 from app.api import schemas
 from app.api.dependencies import GraphDep, PrincipalDep
 from app.api.errors import ERROR_RESPONSES
-from app.application.graph.service import CitationDirection, EntityPaper
-from app.domain.extraction.models import Entity, EvidenceLink
+from app.application.graph.service import CitationDirection, EntityPaper, RelationshipRecord
+from app.domain.extraction.models import Entity
 from app.domain.graph.models import (
     MAX_DEPTH,
     MAX_EDGES,
@@ -18,11 +18,10 @@ from app.domain.graph.models import (
     Citation,
     GraphEdge,
     GraphNode,
-    Relationship,
     Subgraph,
     TraversalLimits,
 )
-from app.domain.vocabulary import EntityType, RefType, ReviewStatus
+from app.domain.vocabulary import EntityType, Predicate, RefType, ReviewStatus
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["knowledge graph"])
 
@@ -73,14 +72,17 @@ def _subgraph(found: Subgraph, version: int) -> schemas.Subgraph:
     )
 
 
-def _relationship(item: Relationship, links: list[EvidenceLink]) -> schemas.Relationship:
+def _relationship(record: RelationshipRecord) -> schemas.Relationship:
+    item = record.relationship
     return schemas.Relationship(
         id=item.id,
         subject_type=item.subject_type,
         subject_id=item.subject_id,
+        subject_label=record.subject_label,
         predicate=item.predicate,
         object_type=item.object_type,
         object_id=item.object_id,
+        object_label=record.object_label,
         qualifiers=dict(item.qualifiers),
         basis=item.basis,
         inference_rule=item.inference_rule,
@@ -93,7 +95,7 @@ def _relationship(item: Relationship, links: list[EvidenceLink]) -> schemas.Rela
         derivation=item.derivation,
         created_at=item.created_at,
         row_version=item.row_version,
-        evidence=[schemas.EvidenceLink.model_validate(link) for link in links],
+        evidence=[schemas.EvidenceLink.model_validate(link) for link in record.evidence],
     )
 
 
@@ -287,6 +289,31 @@ def list_entity_papers(
 
 
 # -------------------------------------------------------------- canonical records
+@router.get("/relationships", operation_id="listRelationships", responses=ERROR_RESPONSES)
+def list_relationships(
+    workspace_id: UUID,
+    principal: PrincipalDep,
+    graph: GraphDep,
+    review_status: ReviewStatus | None = None,
+    predicate: Predicate | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> schemas.RelationshipList:
+    """The workspace's relationships, newest first.
+
+    ``review_status=proposed`` lists the relationships waiting for a person's review.
+    """
+    items = graph.list_relationships(
+        principal,
+        workspace_id,
+        review_status=review_status,
+        predicate=predicate,
+        limit=limit,
+        offset=offset,
+    )
+    return schemas.RelationshipList(items=[_relationship(item) for item in items])
+
+
 @router.get(
     "/relationships/{relationship_id}", operation_id="getRelationship", responses=ERROR_RESPONSES
 )
@@ -294,8 +321,7 @@ def get_relationship(
     workspace_id: UUID, relationship_id: UUID, principal: PrincipalDep, graph: GraphDep
 ) -> schemas.Relationship:
     """A relationship with its basis, its provenance and its evidence links."""
-    item, links = graph.relationship(principal, workspace_id, relationship_id)
-    return _relationship(item, links)
+    return _relationship(graph.relationship(principal, workspace_id, relationship_id))
 
 
 @router.post(
@@ -318,8 +344,7 @@ def review_relationship(
     graph.review_relationship(
         principal, workspace_id, relationship_id, to_status=body.to_status, reason=body.reason
     )
-    item, links = graph.relationship(principal, workspace_id, relationship_id)
-    return _relationship(item, links)
+    return _relationship(graph.relationship(principal, workspace_id, relationship_id))
 
 
 @router.get(
@@ -332,8 +357,7 @@ def list_version_relationships(
 ) -> schemas.RelationshipList:
     """Relationships derived from one paper version."""
     items = graph.version_relationships(principal, workspace_id, paper_version_id)
-    found = {item.id: graph.relationship(principal, workspace_id, item.id)[1] for item in items}
-    return schemas.RelationshipList(items=[_relationship(item, found[item.id]) for item in items])
+    return schemas.RelationshipList(items=[_relationship(item) for item in items])
 
 
 @router.get(

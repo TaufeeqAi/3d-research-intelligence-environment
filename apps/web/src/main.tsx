@@ -1,23 +1,19 @@
 import "@research/ui/styles.css";
 import "./styles.css";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { App } from "./App";
-
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
-});
+import { Root } from "./Root";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 
 createRoot(root).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
+    <Root
+      desktop={import.meta.env.MODE === "desktop"}
+      apiBaseUrl={import.meta.env.VITE_API_BASE_URL ?? ""}
+    />
   </StrictMode>,
 );

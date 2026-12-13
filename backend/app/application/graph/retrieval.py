@@ -13,25 +13,22 @@ its retrieval is unchanged.
 """
 
 from collections import defaultdict
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
 from app.application.ports import UnitOfWork
+from app.application.retrieval.linking import QuestionLinks
 from app.domain.graph.linking import (
     LINKER_VERSION,
     PREDICATE_WEIGHTS,
     Anchor,
     CitationDirection,
     citation_direction,
-    find_names,
 )
-from app.domain.graph.models import GraphEdge, GraphFilter, final_entity, node_id
-from app.domain.research.planning import PaperRef, short_name
+from app.domain.graph.models import GraphEdge, GraphFilter, node_id
 from app.domain.vocabulary import Predicate, RefType, StructuralPredicate
 
-MAX_ANCHORS = 6
 MAX_EDGES_PER_ANCHOR = 500
 _ENTITY_PREDICATES = frozenset(PREDICATE_WEIGHTS)
 
@@ -60,36 +57,20 @@ class GraphLeads:
 def find_leads(
     uow: UnitOfWork,
     workspace_id: UUID,
-    papers: Sequence[PaperRef],
+    links: QuestionLinks,
     allowed: frozenset[UUID],
     question: str,
 ) -> GraphLeads:
+    """Evidence spans the graph connects to the papers and entities the question names."""
     projection = uow.graph.projection(workspace_id)
     if projection is None or not allowed:
         return GraphLeads(notes={"skipped": "no_graph" if projection is None else "no_papers"})
-    paper_names = {
-        paper.paper_id: [name for name in (paper.title, short_name(paper.title), *paper.identifiers)
-                         if name]
-        for paper in papers
-        if paper.paper_id in allowed
-    }  # fmt: skip
-    anchors = find_names(question, paper_names, RefType.PAPER.value)
-    entity_names = {
-        entity.id: [entity.canonical_name, *aliases]
-        for entity, aliases in uow.graph.entity_names(workspace_id)
-    }
-    taken = {a.position for a in anchors}
-    anchors += [
-        anchor
-        for anchor in find_names(question, entity_names, RefType.ENTITY.value)
-        if anchor.position not in taken
-    ]
-    anchors = sorted(anchors, key=lambda a: a.position)[:MAX_ANCHORS]
+    anchors = list(links.anchors)
     if not anchors:
         return GraphLeads()
+    entity_ids = {entity.anchor: entity.entity_id for entity in links.entities}
 
     scope = GraphFilter(allowed)
-    merged = uow.graph.merged_entities(workspace_id)
     # paper -> anchors it connects to, total weight, and evidence spans with their weight
     connected: dict[UUID, set[int]] = defaultdict(set)
     weight: dict[UUID, int] = defaultdict(int)
@@ -112,8 +93,7 @@ def find_leads(
             for edge in edges:
                 collect(index, edge.paper_id, edge, 3)
         else:
-            entity = final_entity(anchor.canonical_id, merged)
-            node = node_id(projection.id, RefType.ENTITY, entity)
+            node = node_id(projection.id, RefType.ENTITY, entity_ids[anchor])
             for edge in uow.graph.edges_at(
                 projection.id,
                 [node],

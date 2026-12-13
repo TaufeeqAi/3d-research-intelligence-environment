@@ -1,13 +1,26 @@
-from typing import Annotated
+import contextvars
+import json
+import queue
+import threading
+from collections.abc import Iterator, Mapping
+from typing import Annotated, Any
 from uuid import UUID
 
+import structlog
 from fastapi import APIRouter, Query, status
+from fastapi.responses import StreamingResponse
 
 from app.api import schemas
 from app.api.dependencies import IndexingDep, PrincipalDep, ResearchDep, RetrievalDep
-from app.api.errors import ERROR_RESPONSES, SEARCH_ERROR_RESPONSES
+from app.api.errors import ERROR_RESPONSES, SEARCH_ERROR_RESPONSES, problem_of
 from app.application.retrieval.service import SearchOutcome
+from app.domain.common.errors import DomainError
 from app.domain.retrieval.records import RunRecord
+
+logger = structlog.get_logger(__name__)
+
+# A comment line sent while a stage runs long, so that proxies keep the stream open.
+HEARTBEAT_SECONDS = 15.0
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["research"])
 
@@ -25,9 +38,17 @@ def _search_out(outcome: SearchOutcome) -> schemas.SearchResponse:
         candidates_considered=retrieved.candidates_considered,
         duplicates_removed=retrieved.duplicates_removed,
         reranker=retrieved.reranker,
+        routing=schemas.Routing.model_validate(retrieved.routing.as_json())
+        if retrieved.routing
+        else None,
         graph=schemas.GraphLeads.model_validate(retrieved.notes["graph"])
         if "graph" in retrieved.notes
         else None,
+        structured=schemas.StructuredResults.model_validate(retrieved.structured.as_json())
+        if retrieved.structured
+        else None,
+        graphrag_local=_community_leads(retrieved.notes.get("graphrag_local")),
+        graphrag_global=_community_leads(retrieved.notes.get("graphrag_global")),
         hits=[
             schemas.SearchHit(
                 rank=hit.rank,
@@ -52,6 +73,10 @@ def _search_out(outcome: SearchOutcome) -> schemas.SearchResponse:
             for hit in retrieved.hits
         ],
     )
+
+
+def _community_leads(found: Mapping[str, Any] | None) -> schemas.CommunityLeads | None:
+    return schemas.CommunityLeads.model_validate(found) if found else None
 
 
 def _run_out(run: RunRecord) -> schemas.ResearchRun:
@@ -95,6 +120,7 @@ def search_project(
         top_k=body.top_k,
         paper_ids=body.paper_ids,
         use_graph=body.use_graph,
+        paths=body.paths,
     )
     return _search_out(outcome)
 
@@ -128,8 +154,93 @@ def ask_research_question(
         mode=body.mode,
         top_k=body.top_k,
         paper_ids=body.paper_ids,
+        paths=body.paths,
     )
     return _run_out(run)
+
+
+def _event(name: str, data: Mapping[str, Any]) -> str:
+    return f"event: {name}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
+
+
+@router.post(
+    "/projects/{project_id}/research-runs/stream",
+    operation_id="askResearchQuestionStreamed",
+    response_class=StreamingResponse,
+    responses={
+        **SEARCH_ERROR_RESPONSES,
+        200: {
+            "content": {"text/event-stream": {}},
+            "description": "Server-sent events: started, retrieved, drafted, checked, then "
+            "completed (the run, as returned by askResearchQuestion) or error (a problem).",
+        },
+    },
+)
+def ask_research_question_streamed(
+    workspace_id: UUID,
+    project_id: UUID,
+    body: schemas.AskRequest,
+    principal: PrincipalDep,
+    research: ResearchDep,
+) -> StreamingResponse:
+    """Answer a question as askResearchQuestion does, reporting each stage as it finishes.
+
+    Access to the project is checked before the stream starts, so a refused request gets an
+    ordinary error response. Once started, the run is kept in the project's history even if
+    the client goes away before it ends.
+    """
+    research.check_project(principal, workspace_id, project_id)
+    events: queue.Queue[str | None] = queue.Queue()
+
+    def work() -> None:
+        try:
+            run = research.ask(
+                principal,
+                workspace_id,
+                project_id,
+                question=body.question,
+                mode=body.mode,
+                top_k=body.top_k,
+                paper_ids=body.paper_ids,
+                paths=body.paths,
+                progress=lambda stage, data: events.put(_event(stage, data)),
+            )
+            events.put(_event("completed", _run_out(run).model_dump(mode="json")))
+        except DomainError as error:
+            events.put(_event("error", problem_of(error).model_dump()))
+        except Exception:
+            logger.exception("research_stream_failed", project_id=str(project_id))
+            problem = schemas.Problem(
+                title="Internal error",
+                status=500,
+                detail="the run stopped unexpectedly",
+                code="internal_error",
+            )
+            events.put(_event("error", problem.model_dump()))
+        finally:
+            events.put(None)
+
+    # The run outlives the request if the client disconnects; it carries the request's
+    # logging context with it.
+    context = contextvars.copy_context()
+    threading.Thread(target=context.run, args=(work,), daemon=True).start()
+
+    def stream() -> Iterator[str]:
+        while True:
+            try:
+                item = events.get(timeout=HEARTBEAT_SECONDS)
+            except queue.Empty:
+                yield ": still working\n\n"
+                continue
+            if item is None:
+                return
+            yield item
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get(

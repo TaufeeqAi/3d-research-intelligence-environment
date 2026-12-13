@@ -239,6 +239,36 @@ class PostgresExtractionRepository:
         )
         return [to_model(Experiment, row) for row in rows]
 
+    def results_of_versions(
+        self, workspace_id: UUID, paper_version_ids: Collection[UUID]
+    ) -> list[Result]:
+        if not paper_version_ids:
+            return []
+        rows = self._connection.execute(
+            select(results)
+            .where(
+                results.c.workspace_id == workspace_id,
+                results.c.paper_version_id.in_(list(paper_version_ids)),
+            )
+            .order_by(results.c.paper_version_id, results.c.id)
+        )
+        return [to_model(Result, row) for row in rows]
+
+    def experiments_of_versions(
+        self, workspace_id: UUID, paper_version_ids: Collection[UUID]
+    ) -> list[Experiment]:
+        if not paper_version_ids:
+            return []
+        rows = self._connection.execute(
+            select(experiments)
+            .where(
+                experiments.c.workspace_id == workspace_id,
+                experiments.c.paper_version_id.in_(list(paper_version_ids)),
+            )
+            .order_by(experiments.c.paper_version_id, experiments.c.id)
+        )
+        return [to_model(Experiment, row) for row in rows]
+
     def list_conditions(self, condition_set_ids: Collection[UUID]) -> list[Condition]:
         if not condition_set_ids:
             return []

@@ -14,7 +14,7 @@ The documents in the first table are the **M0 charter** and are in **Proposed** 
 | [Annotation Guideline](research/annotation-guideline.md) | How annotators label evidence, claims, results, conditions and questions |
 | [Metric Definitions](research/metric-definitions.md) | Exact formulas and matching rules for every quality metric |
 | [Security and Data Governance](security/security-and-data-governance.md) | Data classes, identity, tenant isolation, untrusted content, provider governance, testing plan |
-| [ADR register](adr/README.md) | Architecture decision records ADR-001 to ADR-020 |
+| [ADR register](adr/README.md) | Architecture decision records ADR-001 to ADR-024 |
 
 ## Implementation guides
 
@@ -22,8 +22,10 @@ The documents in the first table are the **M0 charter** and are in **Proposed** 
 |---|---|
 | [Canonical Data Platform](architecture/data-platform.md) | How the ontology is stored and protected: where each invariant is enforced, tenant isolation, request handling, error codes, roles, changing the schema (M2) |
 | [Ingestion and Extraction](architecture/ingestion.md) | How an uploaded PDF becomes verified canonical records: stages, parsing sandbox, extraction, verification layers, review decisions, retries, object storage, API (M3) |
-| [Retrieval and Baseline Question Answering](architecture/retrieval.md) | How papers are chunked and indexed, how a question is planned, searched and answered with checked citations, tenant isolation of the index, the retrieval comparison and what has and has not been measured (M4) |
+| [Retrieval and Baseline Question Answering](architecture/retrieval.md) | How papers are chunked and indexed, how a question is planned, routed, searched and answered with checked citations, reported results with their conditions in answers, tenant isolation of the index, the retrieval comparison and what has and has not been measured (M4, M6) |
 | [Scientific Knowledge Graph](architecture/knowledge-graph.md) | How relationships and citations are read from papers and kept as canonical records, how the graph is projected, rebuilt and checked, entity merges and review, bounded traversal, graph retrieval (configuration D) and what it was measured on (M5) |
+| [GraphRAG and Corpus Intelligence](architecture/graphrag.md) | The community index derived from the knowledge graph: adapter, hierarchical communities, grounded reports, versioned builds and staleness, local and global search, the comparison with hybrid and graph retrieval and what it was measured on (M6) |
+| [Web Research Workspace](architecture/web-workspace.md) | The research screens: journeys and what each screen covers, routes and state, the PDF reader and its highlights, streamed answers, the results comparison, accessibility and tests (M8) |
 | [Local Development Setup](development/local-setup.md) | Prerequisites, first run, everyday commands, how the pieces connect, troubleshooting |
 | [Backend README](../backend/README.md) | Backend layout, commands, configuration, sign-in, database roles |
 | [Desktop README](../apps/desktop/README.md) | Desktop shell commands, security model, icons |

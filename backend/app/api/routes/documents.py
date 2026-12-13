@@ -6,7 +6,8 @@ from fastapi import APIRouter, Query, Response
 from app.api import schemas
 from app.api.dependencies import DocumentsDep, ExtractionDep, PrincipalDep
 from app.api.errors import ERROR_RESPONSES
-from app.application.extraction.service import ResultRecord
+from app.application.extraction.service import ProjectResult, ResultRecord
+from app.domain.analysis.comparability import Comparability
 from app.domain.extraction.models import Entity, EvidenceLink
 from app.domain.vocabulary import EntityType
 
@@ -188,4 +189,56 @@ def _result(record: ResultRecord) -> schemas.Result:
         origin=result.origin,
         review_status=result.review_status,
         evidence=_links(record.evidence),
+    )
+
+
+def _comparability(found: Comparability | None) -> schemas.Comparability | None:
+    return schemas.Comparability.model_validate(found.as_json()) if found else None
+
+
+def _project_result(row: ProjectResult) -> schemas.ProjectResult:
+    return schemas.ProjectResult(
+        **_result(row.record).model_dump(),
+        paper_id=row.paper.id,
+        paper_title=row.paper.title,
+        version_label=row.version.version_label,
+        comparability=_comparability(row.comparability),
+    )
+
+
+@router.get(
+    "/projects/{project_id}/results",
+    operation_id="listProjectResults",
+    tags=["analysis"],
+)
+def list_project_results(
+    workspace_id: UUID,
+    project_id: UUID,
+    principal: PrincipalDep,
+    extraction: ExtractionDep,
+    metric_id: UUID | None = None,
+    reference_result_id: UUID | None = None,
+) -> schemas.ProjectResultTable:
+    """Results reported for one metric by the latest version of each paper in the project.
+
+    Rows are ordered best value first. With ``reference_result_id`` every other row says
+    whether it is comparable with that result, and which conditions decided it: the level is
+    computed by code from the recorded conditions, never by a model (Domain Specification §6).
+    Without ``metric_id`` the metric used by the most results is shown.
+    """
+    table = extraction.project_results(
+        principal,
+        workspace_id,
+        project_id,
+        metric_id=metric_id,
+        reference_result_id=reference_result_id,
+    )
+    return schemas.ProjectResultTable(
+        metrics=[
+            schemas.MetricUsage(metric=schemas.EntityRef.model_validate(entity), result_count=n)
+            for entity, n in table.metrics
+        ],
+        metric=schemas.EntityRef.model_validate(table.metric) if table.metric else None,
+        reference_result_id=table.reference.record.result.id if table.reference else None,
+        items=[_project_result(row) for row in table.rows],
     )

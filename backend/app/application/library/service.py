@@ -39,6 +39,9 @@ from app.domain.vocabulary import (
     VersionSource,
 )
 
+# Enough for one page of any list that shows a paper name next to its records.
+MAX_DESCRIBED_VERSIONS = 200
+
 DEFAULT_COORDINATE_SYSTEM = "pdf_points_origin_top_left"
 
 
@@ -279,6 +282,19 @@ class LibraryService:
             open_workspace(uow, principal, workspace_id, Permission.READ)
             self._paper(uow, workspace_id, paper_id)
             return uow.library.list_versions(workspace_id, paper_id)
+
+    def describe_versions(
+        self, principal: Principal, workspace_id: UUID, version_ids: Sequence[UUID]
+    ) -> list[tuple[PaperVersion, Paper]]:
+        """Versions with their papers, for showing names next to records that cite a version.
+
+        Identifiers that are not versions in this workspace are left out, not reported.
+        """
+        if len(version_ids) > MAX_DESCRIBED_VERSIONS:
+            raise InvalidInputError(f"at most {MAX_DESCRIBED_VERSIONS} versions at a time")
+        with self._uow.begin(principal.tenant_id) as uow:
+            open_workspace(uow, principal, workspace_id, Permission.READ)
+            return uow.library.describe_versions(workspace_id, set(version_ids))
 
     def get_version(
         self, principal: Principal, workspace_id: UUID, version_id: UUID

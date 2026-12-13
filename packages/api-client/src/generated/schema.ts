@@ -139,7 +139,11 @@ export interface paths {
          */
         put: operations["addProjectPaper"];
         post?: never;
-        delete?: never;
+        /**
+         * Remove Project Paper
+         * @description Take a paper out of a project. It stays in the library with everything extracted.
+         */
+        delete: operations["removeProjectPaper"];
         options?: never;
         head?: never;
         patch?: never;
@@ -198,6 +202,29 @@ export interface paths {
          * @description Register a revision, identified by the SHA-256 of its primary file.
          */
         post: operations["registerPaperVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/paper-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Describe Paper Versions
+         * @description The title and label of each listed version (``?ids=…&ids=…``).
+         *
+         *     For naming the paper next to records that only carry a version, such as claims and
+         *     ingestion jobs. Identifiers that are not versions in this workspace are left out.
+         */
+        get: operations["describePaperVersions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -693,6 +720,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Project Results
+         * @description Results reported for one metric by the latest version of each paper in the project.
+         *
+         *     Rows are ordered best value first. With ``reference_result_id`` every other row says
+         *     whether it is comparable with that result, and which conditions decided it: the level is
+         *     computed by code from the recorded conditions, never by a model (Domain Specification §6).
+         *     Without ``metric_id`` the metric used by the most results is shown.
+         */
+        get: operations["listProjectResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/search": {
         parameters: {
             query?: never;
@@ -737,6 +789,30 @@ export interface paths {
          *     searched. A run whose model provider failed is returned with status ``failed``.
          */
         post: operations["askResearchQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/research-runs/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Research Question Streamed
+         * @description Answer a question as askResearchQuestion does, reporting each stage as it finishes.
+         *
+         *     Access to the project is checked before the stream starts, so a refused request gets an
+         *     ordinary error response. Once started, the run is kept in the project's history even if
+         *     the client goes away before it ends.
+         */
+        post: operations["askResearchQuestionStreamed"];
         delete?: never;
         options?: never;
         head?: never;
@@ -912,6 +988,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/relationships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Relationships
+         * @description The workspace's relationships, newest first.
+         *
+         *     ``review_status=proposed`` lists the relationships waiting for a person's review.
+         */
+        get: operations["listRelationships"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/relationships/{relationship_id}": {
         parameters: {
             query?: never;
@@ -1079,6 +1177,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/graphrag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Graphrag Status
+         * @description The current build of the community index, the build in progress and recent builds.
+         *
+         *     ``stale`` is true when the knowledge graph changed after the current build; the build is
+         *     still used until a new one replaces it.
+         */
+        get: operations["getGraphRagStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/graphrag/builds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Graphrag Build
+         * @description Ask the worker to build the community index from the current knowledge graph.
+         *
+         *     Needs the permission to manage the workspace, because a build may call a model and cost
+         *     money. If a build is already waiting or running, that build is returned (status 200)
+         *     instead of starting another. A build whose inputs are unchanged since the current one
+         *     finishes as ``skipped``.
+         */
+        post: operations["requestGraphRagBuild"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/graphrag/communities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Communities
+         * @description Communities of the current build, broadest level first, largest first within a level.
+         *
+         *     ``q`` matches titles and summaries. Reports are generated guides to the corpus, not
+         *     evidence; each finding names the evidence spans it rests on.
+         */
+        get: operations["listCommunities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/graphrag/communities/{community_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Community
+         * @description One community with its report, members, parent and children.
+         */
+        get: operations["getCommunity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1106,6 +1295,11 @@ export interface components {
             unsupported: components["schemas"]["UnsupportedStatement"][];
             /** Note */
             note: string | null;
+            /**
+             * Comparisons
+             * @default []
+             */
+            comparisons: components["schemas"]["ResultComparison"][];
             coverage: components["schemas"]["AnswerCoverage"];
             usage: components["schemas"]["AnswerUsage"];
         };
@@ -1162,6 +1356,28 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** AnswerCommunity */
+        AnswerCommunity: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Level */
+            level: number;
+            /** Score */
+            score?: number | null;
+            /**
+             * Anchors
+             * @default []
+             */
+            anchors: string[];
+            path: components["schemas"]["RetrievalPath"];
+            /** Index Version */
+            index_version?: number | null;
+        };
         /** AnswerCoverage */
         AnswerCoverage: {
             /** Corpus Snapshot Id */
@@ -1177,6 +1393,25 @@ export interface components {
             queries: string[];
             /** Passages Considered */
             passages_considered: number;
+            /**
+             * Paths
+             * @default [
+             *       "text"
+             *     ]
+             */
+            paths: components["schemas"]["RetrievalPath"][];
+            /**
+             * Path Reasons
+             * @default {}
+             */
+            path_reasons: {
+                [key: string]: string;
+            };
+            /**
+             * Communities
+             * @default []
+             */
+            communities: components["schemas"]["AnswerCommunity"][];
             /** Limitations */
             limitations: string[];
         };
@@ -1189,6 +1424,11 @@ export interface components {
             basis: components["schemas"]["SupportBasis"];
             /** Citations */
             citations: number[];
+            /**
+             * Results
+             * @default []
+             */
+            results: string[];
         };
         /**
          * AnswerStatus
@@ -1213,6 +1453,8 @@ export interface components {
             top_k?: number | null;
             /** Paper Ids */
             paper_ids?: string[] | null;
+            /** Paths */
+            paths?: components["schemas"]["RetrievalPath"][] | null;
         };
         /**
          * AssetKind
@@ -1486,6 +1728,245 @@ export interface components {
          * @enum {string}
          */
         ClaimType: "contribution" | "empirical_finding" | "comparative_finding" | "method_property" | "negative_result" | "limitation" | "assumption" | "background" | "future_work";
+        /**
+         * Community
+         * @description A group of papers and entities with a report about it. The report is a generated
+         *     guide, not evidence: its findings point at the evidence spans to read.
+         */
+        Community: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Index Id
+             * Format: uuid
+             */
+            index_id: string;
+            /** Level */
+            level: number;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            report_kind: components["schemas"]["ReportKind"];
+            /** Paper Count */
+            paper_count: number;
+            /** Entity Count */
+            entity_count: number;
+            /** Weight */
+            weight: number;
+            /** Findings */
+            findings: components["schemas"]["CommunityFinding"][];
+        };
+        /** CommunityDetail */
+        CommunityDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Index Id
+             * Format: uuid
+             */
+            index_id: string;
+            /** Level */
+            level: number;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            report_kind: components["schemas"]["ReportKind"];
+            /** Paper Count */
+            paper_count: number;
+            /** Entity Count */
+            entity_count: number;
+            /** Weight */
+            weight: number;
+            /** Findings */
+            findings: components["schemas"]["CommunityFinding"][];
+            /** Index Version */
+            index_version: number;
+            /** Members */
+            members: components["schemas"]["CommunityMember"][];
+            parent: components["schemas"]["CommunityRef"] | null;
+            /** Children */
+            children: components["schemas"]["CommunityRef"][];
+        };
+        /** CommunityFinding */
+        CommunityFinding: {
+            /** Text */
+            text: string;
+            /** Relationship Ids */
+            relationship_ids: string[];
+            /** Citation Ids */
+            citation_ids: string[];
+            /** Evidence Span Ids */
+            evidence_span_ids: string[];
+            /** Paper Ids */
+            paper_ids: string[];
+        };
+        /**
+         * CommunityLeads
+         * @description What GraphRAG local or global search consulted. Reports chose where to look; only
+         *     the evidence spans of the communities' findings were searched.
+         */
+        CommunityLeads: {
+            path: components["schemas"]["RetrievalPath"];
+            /** Index Id */
+            index_id?: string | null;
+            /** Index Version */
+            index_version?: number | null;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /**
+             * Communities
+             * @default []
+             */
+            communities: components["schemas"]["ConsultedCommunity"][];
+            /**
+             * Spans
+             * @default 0
+             */
+            spans: number;
+            /**
+             * Chunks
+             * @default 0
+             */
+            chunks: number;
+            /** Skipped */
+            skipped?: string | null;
+            /** Selection */
+            selection?: string | null;
+        };
+        /** CommunityLevel */
+        CommunityLevel: {
+            /** Level */
+            level: number;
+            /** Communities */
+            communities: number;
+        };
+        /** CommunityList */
+        CommunityList: {
+            /** Index Id */
+            index_id: string | null;
+            /** Index Version */
+            index_version: number | null;
+            /** Items */
+            items: components["schemas"]["Community"][];
+        };
+        /** CommunityMember */
+        CommunityMember: {
+            /** Node Type */
+            node_type: string;
+            /**
+             * Canonical Id
+             * Format: uuid
+             */
+            canonical_id: string;
+            /** Label */
+            label: string;
+            /** Entity Type */
+            entity_type: string | null;
+            /** Weight */
+            weight: number;
+        };
+        /** CommunityRef */
+        CommunityRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Level */
+            level: number;
+            /** Title */
+            title: string;
+        };
+        /**
+         * Comparability
+         * @description How a result compares with the table's reference result (Domain Specification §6).
+         */
+        Comparability: {
+            level: components["schemas"]["ComparabilityLevel"];
+            /** Metric Family */
+            metric_family: string;
+            /** Same Metric */
+            same_metric: boolean;
+            /** Differing */
+            differing: string[];
+            /** Unconfirmed */
+            unconfirmed: string[];
+            /** Non Key Differences */
+            non_key_differences: string[];
+            /** Inferred Differences */
+            inferred_differences: string[];
+            /** Flags */
+            flags: string[];
+        };
+        /**
+         * ComparabilityLevel
+         * @enum {string}
+         */
+        ComparabilityLevel: "comparable" | "comparable_with_caveats" | "not_comparable";
+        /**
+         * ComparedResult
+         * @description A reported result with its conditions and its comparability with the best one.
+         */
+        ComparedResult: {
+            /**
+             * Result Id
+             * Format: uuid
+             */
+            result_id: string;
+            /**
+             * Paper Id
+             * Format: uuid
+             */
+            paper_id: string;
+            /** Paper Title */
+            paper_title: string;
+            /**
+             * Paper Version Id
+             * Format: uuid
+             */
+            paper_version_id: string;
+            /** Version Label */
+            version_label: string;
+            /** Subject */
+            subject: string | null;
+            /** Value Text */
+            value_text: string;
+            /** Value Numeric */
+            value_numeric: string | null;
+            /** Unit */
+            unit: string | null;
+            direction: components["schemas"]["MetricDirection"];
+            value_origin: components["schemas"]["ValueOrigin"];
+            review_status: components["schemas"]["ReviewStatus"];
+            /** Conditions Accepted */
+            conditions_accepted: boolean;
+            /** Conditions */
+            conditions: components["schemas"]["ResultCondition"][];
+            /** Evidence Span Ids */
+            evidence_span_ids: string[];
+            /** Reference */
+            reference: boolean;
+            comparability: components["schemas"]["Comparability"] | null;
+        };
         /** Condition */
         Condition: {
             /** Key */
@@ -1505,6 +1986,25 @@ export interface components {
          * @enum {string}
          */
         ConditionValueSource: "stated" | "stated_elsewhere" | "inferred" | "not_reported";
+        /** ConsultedCommunity */
+        ConsultedCommunity: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Level */
+            level: number;
+            /** Score */
+            score?: number | null;
+            /**
+             * Anchors
+             * @default []
+             */
+            anchors: string[];
+        };
         /**
          * Coverage
          * @description What was searched (Evidence Policy §7, rule C6).
@@ -2071,6 +2571,70 @@ export interface components {
             truncated: boolean;
         };
         /**
+         * GraphRagBuild
+         * @description One build of the community index, with what produced it and what it cost.
+         */
+        GraphRagBuild: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+            status: components["schemas"]["IndexBuildStatus"];
+            /** Projection Version Id */
+            projection_version_id: string | null;
+            /** Configuration */
+            configuration: {
+                [key: string]: unknown;
+            };
+            /** Versions */
+            versions: {
+                [key: string]: unknown;
+            };
+            /** Counts */
+            counts: {
+                [key: string]: unknown;
+            };
+            /** Usage */
+            usage: {
+                [key: string]: unknown;
+            };
+            /** Error */
+            error: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Stale Since */
+            stale_since: string | null;
+        };
+        /** GraphRagBuildRequest */
+        GraphRagBuildRequest: {
+            build: components["schemas"]["GraphRagBuild"];
+            /** Created */
+            created: boolean;
+        };
+        /** GraphRagStatus */
+        GraphRagStatus: {
+            current: components["schemas"]["GraphRagBuild"] | null;
+            active: components["schemas"]["GraphRagBuild"] | null;
+            /** Builds */
+            builds: components["schemas"]["GraphRagBuild"][];
+            /** Stale */
+            stale: boolean;
+            /** Levels */
+            levels: components["schemas"]["CommunityLevel"][];
+        };
+        /**
          * GraphRecordType
          * @description Canonical records a structural graph edge can stand for.
          * @enum {string}
@@ -2111,6 +2675,12 @@ export interface components {
             /** Environment */
             environment: string;
         };
+        /**
+         * IndexBuildStatus
+         * @description States of one build of the GraphRAG community index.
+         * @enum {string}
+         */
+        IndexBuildStatus: "requested" | "building" | "current" | "superseded" | "skipped" | "failed";
         /** IngestionJob */
         IngestionJob: {
             /**
@@ -2222,6 +2792,12 @@ export interface components {
          * @enum {string}
          */
         MetricDirection: "higher_is_better" | "lower_is_better" | "not_applicable";
+        /** MetricUsage */
+        MetricUsage: {
+            metric: components["schemas"]["EntityRef"];
+            /** Result Count */
+            result_count: number;
+        };
         /**
          * Origin
          * @enum {string}
@@ -2367,6 +2943,38 @@ export interface components {
             /** Items */
             items: components["schemas"]["PaperVersion"][];
         };
+        /**
+         * PaperVersionSummary
+         * @description A version named the way people refer to it: its paper's title and its label.
+         */
+        PaperVersionSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Paper Id
+             * Format: uuid
+             */
+            paper_id: string;
+            /** Paper Title */
+            paper_title: string;
+            /** Version Label */
+            version_label: string;
+            version_kind: components["schemas"]["VersionKind"];
+            retraction_status: components["schemas"]["RetractionStatus"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PaperVersionSummaryList */
+        PaperVersionSummaryList: {
+            /** Items */
+            items: components["schemas"]["PaperVersionSummary"][];
+        };
         /** ParseRun */
         ParseRun: {
             /**
@@ -2431,6 +3039,11 @@ export interface components {
          * @enum {string}
          */
         ParseStatus: "succeeded" | "failed" | "partial";
+        /**
+         * Permission
+         * @enum {string}
+         */
+        Permission: "read" | "manage_workspaces" | "manage_projects" | "write_library" | "write_claims" | "review";
         /** PlannedQuery */
         PlannedQuery: {
             /** Text */
@@ -2501,6 +3114,58 @@ export interface components {
             /** Items */
             items: components["schemas"]["Project"][];
         };
+        /** ProjectResult */
+        ProjectResult: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Paper Version Id
+             * Format: uuid
+             */
+            paper_version_id: string;
+            experiment: components["schemas"]["Experiment"];
+            subject: components["schemas"]["EntityRef"] | null;
+            metric: components["schemas"]["EntityRef"] | null;
+            /** Value Text */
+            value_text: string;
+            /** Value Numeric */
+            value_numeric: number | null;
+            /** Unit */
+            unit: string | null;
+            direction: components["schemas"]["MetricDirection"];
+            value_origin: components["schemas"]["ValueOrigin"];
+            /** Value Matches Evidence */
+            value_matches_evidence: boolean | null;
+            /** Extraction Run Id */
+            extraction_run_id: string | null;
+            origin: components["schemas"]["Origin"];
+            review_status: components["schemas"]["ReviewStatus"];
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceLink"][];
+            /**
+             * Paper Id
+             * Format: uuid
+             */
+            paper_id: string;
+            /** Paper Title */
+            paper_title: string;
+            /** Version Label */
+            version_label: string;
+            comparability: components["schemas"]["Comparability"] | null;
+        };
+        /** ProjectResultTable */
+        ProjectResultTable: {
+            /** Metrics */
+            metrics: components["schemas"]["MetricUsage"][];
+            metric: components["schemas"]["EntityRef"] | null;
+            /** Reference Result Id */
+            reference_result_id: string | null;
+            /** Items */
+            items: components["schemas"]["ProjectResult"][];
+        };
         /**
          * ProjectionStatus
          * @enum {string}
@@ -2566,6 +3231,8 @@ export interface components {
              * Format: uuid
              */
             subject_id: string;
+            /** Subject Label */
+            subject_label: string | null;
             predicate: components["schemas"]["Predicate"];
             object_type: components["schemas"]["RefType"];
             /**
@@ -2573,6 +3240,8 @@ export interface components {
              * Format: uuid
              */
             object_id: string;
+            /** Object Label */
+            object_label: string | null;
             /** Qualifiers */
             qualifiers: {
                 [key: string]: unknown;
@@ -2620,6 +3289,12 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /**
+         * ReportKind
+         * @description Who wrote a community report: code from the graph, or a model.
+         * @enum {string}
+         */
+        ReportKind: "extractive" | "model";
         /** ResearchQuestion */
         ResearchQuestion: {
             /**
@@ -2713,6 +3388,36 @@ export interface components {
             /** Evidence */
             evidence: components["schemas"]["EvidenceLink"][];
         };
+        /**
+         * ResultComparison
+         * @description The results of one metric, best first. Computed by code, never by a model.
+         */
+        ResultComparison: {
+            /**
+             * Metric Id
+             * Format: uuid
+             */
+            metric_id: string;
+            /** Metric Name */
+            metric_name: string;
+            direction: components["schemas"]["MetricDirection"];
+            /** Reference Result Id */
+            reference_result_id: string | null;
+            /** Rows */
+            rows: components["schemas"]["ComparedResult"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** ResultCondition */
+        ResultCondition: {
+            /** Key */
+            key: string;
+            /** Value Text */
+            value_text: string | null;
+            /** Unit */
+            unit: string | null;
+            value_source: components["schemas"]["ConditionValueSource"];
+        };
         /** ResultList */
         ResultList: {
             /** Items */
@@ -2730,6 +3435,11 @@ export interface components {
          */
         RetrievalMode: "keyword" | "dense" | "hybrid";
         /**
+         * RetrievalPath
+         * @enum {string}
+         */
+        RetrievalPath: "text" | "structured" | "graph" | "graphrag_local" | "graphrag_global";
+        /**
          * ReviewStatus
          * @enum {string}
          */
@@ -2746,7 +3456,31 @@ export interface components {
              * Format: uuid
              */
             organization_id: string;
+            /** Organization Name */
+            organization_name: string;
             role: components["schemas"]["Role"];
+            /** Permissions */
+            permissions: components["schemas"]["Permission"][];
+        };
+        /**
+         * Routing
+         * @description Which retrieval paths ran for a question, and why (router-1).
+         */
+        Routing: {
+            /** Router */
+            router: string;
+            /** Paths */
+            paths: components["schemas"]["RetrievalPath"][];
+            /** Proposed */
+            proposed: components["schemas"]["RetrievalPath"][];
+            /** Reasons */
+            reasons: {
+                [key: string]: string;
+            };
+            /** Required */
+            required: components["schemas"]["RetrievalPath"][];
+            /** Enabled */
+            enabled: components["schemas"]["RetrievalPath"][];
         };
         /** RunFailure */
         RunFailure: {
@@ -2842,6 +3576,8 @@ export interface components {
              * @default false
              */
             use_graph: boolean;
+            /** Paths */
+            paths?: components["schemas"]["RetrievalPath"][] | null;
         };
         /** SearchResponse */
         SearchResponse: {
@@ -2861,7 +3597,11 @@ export interface components {
             reranker: string | null;
             /** Hits */
             hits: components["schemas"]["SearchHit"][];
+            routing?: components["schemas"]["Routing"] | null;
             graph?: components["schemas"]["GraphLeads"] | null;
+            structured?: components["schemas"]["StructuredResults"] | null;
+            graphrag_local?: components["schemas"]["CommunityLeads"] | null;
+            graphrag_global?: components["schemas"]["CommunityLeads"] | null;
         };
         /**
          * SectionKind
@@ -2880,6 +3620,25 @@ export interface components {
             resolved: boolean;
             /** Rules */
             rules: components["schemas"]["LocatorRule"][];
+        };
+        /**
+         * StructuredResults
+         * @description Reported results the question is about (the structured path).
+         */
+        StructuredResults: {
+            /** Version */
+            version: string;
+            /** Comparisons */
+            comparisons: components["schemas"]["ResultComparison"][];
+            /** Candidates */
+            candidates?: number | null;
+            /** Skipped */
+            skipped?: string | null;
+            /**
+             * Settings Not Recorded
+             * @default []
+             */
+            settings_not_recorded: string[];
         };
         /** Subgraph */
         Subgraph: {
@@ -3592,6 +4351,73 @@ export interface operations {
             };
         };
     };
+    removeProjectPaper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                paper_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listPapers: {
         parameters: {
             query?: {
@@ -3910,6 +4736,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaperVersion"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    describePaperVersions: {
+        parameters: {
+            query: {
+                ids: string[];
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperVersionSummaryList"];
                 };
             };
             /** @description Not authenticated */
@@ -5930,6 +6825,77 @@ export interface operations {
             };
         };
     };
+    listProjectResults: {
+        parameters: {
+            query?: {
+                metric_id?: string | null;
+                reference_result_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResultTable"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     searchProject: {
         parameters: {
             query?: never;
@@ -6105,6 +7071,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResearchRun"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    askResearchQuestionStreamed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Server-sent events: started, retrieved, drafted, checked, then completed (the run, as returned by askResearchQuestion) or error (a problem). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
                 };
             };
             /** @description Not authenticated */
@@ -6747,6 +7794,78 @@ export interface operations {
             };
         };
     };
+    listRelationships: {
+        parameters: {
+            query?: {
+                review_status?: components["schemas"]["ReviewStatus"] | null;
+                predicate?: components["schemas"]["Predicate"] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationshipList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getRelationship: {
         parameters: {
             query?: never;
@@ -7256,6 +8375,281 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntityHistory"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getGraphRagStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphRagStatus"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    requestGraphRagBuild: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphRagBuildRequest"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listCommunities: {
+        parameters: {
+            query?: {
+                level?: number | null;
+                parent_id?: string | null;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCommunity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                community_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityDetail"];
                 };
             };
             /** @description Not authenticated */

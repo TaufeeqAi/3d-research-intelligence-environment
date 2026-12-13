@@ -54,12 +54,17 @@ def _lookup(error: DomainError) -> tuple[int, str]:
     return 400, "Bad request"
 
 
+def problem_of(error: DomainError) -> Problem:
+    """The problem document a domain error is answered with."""
+    status, title = _lookup(error)
+    return Problem(title=title, status=status, detail=error.detail, code=error.code)
+
+
 async def _handle_domain_error(_: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, DomainError)  # noqa: S101 - registered for DomainError only
-    status, title = _lookup(error)
-    problem = Problem(title=title, status=status, detail=error.detail, code=error.code)
+    problem = problem_of(error)
     return JSONResponse(
-        problem.model_dump(), status_code=status, media_type="application/problem+json"
+        problem.model_dump(), status_code=problem.status, media_type="application/problem+json"
     )
 
 

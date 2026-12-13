@@ -50,6 +50,40 @@ export type EntityPaper = Schemas["EntityPaper"];
 export type MergeCandidate = Schemas["MergeCandidate"];
 export type EntityMergeEvent = Schemas["EntityMergeEvent"];
 export type EntityHistory = Schemas["EntityHistory"];
+export type RoleAssignment = Schemas["RoleAssignment"];
+export type Permission = RoleAssignment["permissions"][number];
+export type PaperVersionSummary = Schemas["PaperVersionSummary"];
+export type EvidenceLink = Schemas["EvidenceLink"];
+export type Experiment = Schemas["Experiment"];
+export type Condition = Schemas["Condition"];
+export type EntityRef = Schemas["EntityRef"];
+export type DocumentSection = Schemas["DocumentSection"];
+export type BoundingBox = Schemas["BoundingBox"];
+export type ClaimReview = Schemas["ClaimReview"];
+export type ReviewStatus = Schemas["ReviewStatus"];
+export type IngestionState = Schemas["IngestionState"];
+export type RetrievalMode = Schemas["RetrievalMode"];
+export type AnswerCoverage = Schemas["AnswerCoverage"];
+export type ProjectResultTable = Schemas["ProjectResultTable"];
+export type ProjectResult = Schemas["ProjectResult"];
+export type Comparability = Schemas["Comparability"];
+export type MetricUsage = Schemas["MetricUsage"];
+export type RetrievalPath = Schemas["RetrievalPath"];
+export type Routing = Schemas["Routing"];
+export type StructuredResults = Schemas["StructuredResults"];
+export type ResultComparison = Schemas["ResultComparison"];
+export type ComparedResult = Schemas["ComparedResult"];
+export type ResultCondition = Schemas["ResultCondition"];
+export type CommunityLeads = Schemas["CommunityLeads"];
+export type ConsultedCommunity = Schemas["ConsultedCommunity"];
+export type AnswerCommunity = Schemas["AnswerCommunity"];
+export type GraphRagStatus = Schemas["GraphRagStatus"];
+export type GraphRagBuild = Schemas["GraphRagBuild"];
+export type Community = Schemas["Community"];
+export type CommunityDetail = Schemas["CommunityDetail"];
+export type CommunityMember = Schemas["CommunityMember"];
+export type CommunityFinding = Schemas["CommunityFinding"];
+export type CommunityList = Schemas["CommunityList"];
 
 export interface ApiClientOptions {
   /** Origin of the API, e.g. "http://127.0.0.1:8000". Empty string means same origin. */
@@ -71,4 +105,51 @@ export function createApiClient({ baseUrl, fetch, devSubject }: ApiClientOptions
     ...(fetch ? { fetch } : {}),
     ...(devSubject ? { headers: { [DEV_SUBJECT_HEADER]: devSubject } } : {}),
   });
+}
+
+/** One server-sent event: its name (``message`` when unnamed) and its data lines joined. */
+export interface ServerSentEvent {
+  event: string;
+  data: string;
+}
+
+function parseEventBlock(block: string): ServerSentEvent | null {
+  let event = "message";
+  const data: string[] = [];
+  for (const line of block.split(/\r?\n/)) {
+    if (!line || line.startsWith(":")) continue; // comments keep the connection alive
+    const colon = line.indexOf(":");
+    const field = colon < 0 ? line : line.slice(0, colon);
+    const value = colon < 0 ? "" : line.slice(colon + 1).replace(/^ /, "");
+    if (field === "event") event = value;
+    else if (field === "data") data.push(value);
+  }
+  return data.length > 0 ? { event, data: data.join("\n") } : null;
+}
+
+/** Reads a text/event-stream body (for example a streamed research run) event by event. */
+export async function* readServerSentEvents(
+  stream: ReadableStream<Uint8Array>,
+): AsyncGenerator<ServerSentEvent> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      let end = buffer.indexOf("\n\n");
+      while (end >= 0) {
+        const parsed = parseEventBlock(buffer.slice(0, end));
+        buffer = buffer.slice(end + 2);
+        if (parsed) yield parsed;
+        end = buffer.indexOf("\n\n");
+      }
+    }
+    const last = parseEventBlock(buffer);
+    if (last) yield last;
+  } finally {
+    reader.releaseLock();
+  }
 }

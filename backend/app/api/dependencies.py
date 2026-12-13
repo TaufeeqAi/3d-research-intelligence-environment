@@ -9,6 +9,7 @@ from fastapi.security import APIKeyHeader
 from app.application.claims.service import ClaimService
 from app.application.extraction.service import ExtractionReadService
 from app.application.graph.service import GraphService
+from app.application.graphrag.service import GraphRagService
 from app.application.identity.service import IdentityService
 from app.application.ingestion.service import IngestionService
 from app.application.library.documents import DocumentService
@@ -83,6 +84,10 @@ def get_graph_service(request: Request) -> GraphService:
     return cast(GraphService, request.app.state.graph)
 
 
+def get_graphrag_service(request: Request) -> GraphRagService:
+    return cast(GraphRagService, request.app.state.graphrag)
+
+
 IdentityDep = Annotated[IdentityService, Depends(get_identity_service)]
 
 
@@ -110,4 +115,5 @@ IndexingDep = Annotated[IndexingService, Depends(get_indexing_service)]
 RetrievalDep = Annotated[RetrievalService, Depends(get_retrieval_service)]
 ResearchDep = Annotated[ResearchService, Depends(get_research_service)]
 GraphDep = Annotated[GraphService, Depends(get_graph_service)]
+GraphRagDep = Annotated[GraphRagService, Depends(get_graphrag_service)]
 PrincipalDep = Annotated[Principal, Depends(get_principal)]

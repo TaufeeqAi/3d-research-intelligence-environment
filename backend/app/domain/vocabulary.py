@@ -407,6 +407,30 @@ class ProjectionStatus(StrEnum):
     FAILED = "failed"
 
 
+class IndexBuildStatus(StrEnum):
+    """States of one build of the GraphRAG community index."""
+
+    REQUESTED = "requested"
+    BUILDING = "building"
+    CURRENT = "current"
+    # A newer build replaced it. Its communities are kept for the most recent builds only.
+    SUPERSEDED = "superseded"
+    # Nothing in its inputs, configuration or versions differed from the current build.
+    SKIPPED = "skipped"
+    FAILED = "failed"
+
+    @property
+    def is_active(self) -> bool:
+        return self in {IndexBuildStatus.REQUESTED, IndexBuildStatus.BUILDING}
+
+
+class ReportKind(StrEnum):
+    """Who wrote a community report: code from the graph, or a model."""
+
+    EXTRACTIVE = "extractive"
+    MODEL = "model"
+
+
 class ChunkType(StrEnum):
     """What a retrieval chunk was cut from: running text, or one table with its caption."""
 

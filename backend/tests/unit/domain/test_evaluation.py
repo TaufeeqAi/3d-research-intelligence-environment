@@ -26,10 +26,11 @@ from app.domain.evaluation.retrieval_metrics import (
     value_tokens,
 )
 from app.infrastructure.evaluation.questions import load_questions
-from tests.support.pdf import citing_papers, sample_paper, second_paper
+from tests.support.pdf import citing_papers, sample_paper, second_paper, themed_papers
 
 FIXTURE = Path(__file__).resolve().parents[2] / "data" / "retrieval_benchmark"
 GRAPH_FIXTURE = Path(__file__).resolve().parents[2] / "data" / "graph_benchmark"
+GRAPHRAG_FIXTURE = Path(__file__).resolve().parents[2] / "data" / "graphrag_benchmark"
 SCHEMA = Path(__file__).resolve().parents[4] / "evaluations/golden_questions/question.schema.json"
 
 PAPER = uuid4()
@@ -274,6 +275,29 @@ def test_the_relational_fixture_matches_the_schema_and_the_generated_papers() ->
             assert reference.sha256 == expected[reference.corpus_paper_id], question.question_id
     lineage = [q for q in questions if q.category == "citation_lineage"]
     assert len(lineage) == 3
+
+
+def test_the_corpus_level_fixture_matches_the_schema_and_the_generated_papers() -> None:
+    questions = load_questions(GRAPHRAG_FIXTURE)
+
+    assert [question.question_id for question in questions] == [
+        f"GQ-{number}" for number in range(9201, 9206)
+    ]
+    validator = jsonschema.Draft202012Validator(json.loads(SCHEMA.read_text("utf-8")))
+    for path in sorted(GRAPHRAG_FIXTURE.glob("*.json")):
+        validator.validate(json.loads(path.read_text("utf-8")))
+    expected = {
+        f"FIX-{name.upper()}": hashlib.sha256(data).hexdigest()
+        for name, data in themed_papers().items()
+    }
+    for question in questions:
+        for span in question.gold_spans:
+            reference = span.paper_version
+            assert reference.sha256 == expected[reference.corpus_paper_id], question.question_id
+    assert [q.question_id for q in questions if q.category == "paper_lookup"] == [
+        "GQ-9204",
+        "GQ-9205",
+    ]
 
 
 @pytest.mark.parametrize(

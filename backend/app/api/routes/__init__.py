@@ -6,6 +6,7 @@ from app.api.routes import (
     claims,
     documents,
     graph,
+    graphrag,
     health,
     identity,
     ingestion,
@@ -22,3 +23,4 @@ api_router.include_router(ingestion.router)
 api_router.include_router(documents.router)
 api_router.include_router(research.router)
 api_router.include_router(graph.router)
+api_router.include_router(graphrag.router)

@@ -10,6 +10,8 @@ from typing import Literal, Self
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.domain.research.routing import parse_paths
+
 Environment = Literal["local", "test", "ci", "staging", "production"]
 
 _LOCAL_DATABASE_URL = "postgresql+psycopg://research_app:research_app_dev@127.0.0.1:5432/research"
@@ -119,6 +121,25 @@ class Settings(BaseSettings):
     research_top_k: int = Field(default=8, ge=1, le=50)
     research_max_statements: int = Field(default=6, ge=1, le=20)
     research_token_budget: int = Field(default=60_000, gt=0)
+    # Paths the router may add to text search for search and ask, comma-separated: structured,
+    # graph, graphrag_local, graphrag_global. GraphRAG stays off until it shows a benefit on
+    # the evaluation (see docs/architecture/graphrag.md).
+    research_routed_paths: str = "structured"
+
+    # GraphRAG community index. "builtin" writes extractive reports from the graph and needs
+    # no provider; "anthropic" writes them with Claude under a token budget per build.
+    graphrag_reporter: Literal["builtin", "anthropic"] = "builtin"
+    graphrag_report_model: str = "claude-sonnet-5-5"
+    graphrag_report_token_budget: int = Field(default=200_000, ge=0)
+    graphrag_max_model_reports: int = Field(default=200, ge=0)
+    # "accepted": only machine- or human-verified relationships (ADR-013); "not_rejected"
+    # also proposed ones.
+    graphrag_review_policy: Literal["accepted", "not_rejected"] = "accepted"
+    graphrag_include_citations: bool = True
+    graphrag_resolution: float = Field(default=1.0, ge=0.1, le=10)
+    graphrag_max_levels: int = Field(default=4, ge=1, le=6)
+    # Request a new build whenever the graph changes.
+    graphrag_rebuild_on_change: bool = False
 
     worker_poll_seconds: float = Field(default=2.0, gt=0)
     worker_lease_seconds: int = Field(default=900, ge=60)
@@ -147,6 +168,12 @@ class Settings(BaseSettings):
             raise ValueError("RESEARCH_EXTRACTOR=anthropic needs ANTHROPIC_API_KEY")
         if self.synthesizer == "anthropic" and not has_key:
             raise ValueError("RESEARCH_SYNTHESIZER=anthropic needs ANTHROPIC_API_KEY")
+        if self.graphrag_reporter == "anthropic" and not has_key:
+            raise ValueError("RESEARCH_GRAPHRAG_REPORTER=anthropic needs ANTHROPIC_API_KEY")
+        try:
+            parse_paths(self.research_routed_paths)
+        except ValueError as error:
+            raise ValueError(f"RESEARCH_ROUTED_PATHS: {error}") from error
         if self.embedder == "http" and not (self.embedding_url and self.embedding_model):
             raise ValueError(
                 "RESEARCH_EMBEDDER=http needs RESEARCH_EMBEDDING_URL and RESEARCH_EMBEDDING_MODEL"

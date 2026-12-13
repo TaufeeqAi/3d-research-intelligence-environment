@@ -1,7 +1,7 @@
 from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import Connection, exists, insert, select
+from sqlalchemy import Connection, delete, exists, insert, select
 from sqlalchemy.dialects.postgresql import insert as upsert
 
 from app.domain.identity.models import Project, ProjectPaper, Workspace
@@ -23,6 +23,16 @@ class PostgresIdentityRepository:
     def organization_exists(self, organization_id: UUID) -> bool:
         statement = select(exists().where(organizations.c.id == organization_id))
         return bool(self._connection.execute(statement).scalar())
+
+    def organization_names(self, organization_ids: Collection[UUID]) -> dict[UUID, str]:
+        if not organization_ids:
+            return {}
+        rows = self._connection.execute(
+            select(organizations.c.id, organizations.c.name).where(
+                organizations.c.id.in_(list(organization_ids))
+            )
+        )
+        return {row.id: row.name for row in rows}
 
     def add_workspace(self, workspace: Workspace) -> None:
         self._connection.execute(insert(workspaces).values(to_values(workspace, workspaces)))
@@ -67,6 +77,14 @@ class PostgresIdentityRepository:
             upsert(project_papers)
             .values(to_values(selection, project_papers))
             .on_conflict_do_nothing(constraint="uq_project_papers_project_id_paper_id")
+        )
+        return result.rowcount == 1
+
+    def remove_project_paper(self, project_id: UUID, paper_id: UUID) -> bool:
+        result = self._connection.execute(
+            delete(project_papers).where(
+                project_papers.c.project_id == project_id, project_papers.c.paper_id == paper_id
+            )
         )
         return result.rowcount == 1
 

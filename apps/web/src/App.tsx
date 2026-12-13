@@ -1,17 +1,79 @@
-import { ExplorerPreview } from "./components/ExplorerPreview";
-import { SystemStatus } from "./components/SystemStatus";
+import { Link, Navigate, Route, Routes } from "react-router";
 
+import { AppShell, RequireSession } from "./components/AppShell";
+import { WorkspaceLayout } from "./components/WorkspaceLayout";
+import { EntitiesPage } from "./features/entities/EntitiesPage";
+import { EntityPage } from "./features/entities/EntityPage";
+import { ExplorePage } from "./features/explore/ExplorePage";
+import { HomePage } from "./features/home/HomePage";
+import { IngestionPage } from "./features/ingestion/IngestionPage";
+import { LibraryPage } from "./features/library/LibraryPage";
+import { PaperPage } from "./features/papers/PaperPage";
+import { AskPanel } from "./features/projects/AskPanel";
+import { ProjectLayout } from "./features/projects/ProjectLayout";
+import { ProjectPapers } from "./features/projects/ProjectPapers";
+import { ProjectsPage } from "./features/projects/ProjectsPage";
+import { ResultsTable } from "./features/projects/ResultsTable";
+import { RunHistory, RunView } from "./features/projects/RunHistory";
+import { SearchPanel } from "./features/projects/SearchPanel";
+import { EvidenceRedirect, ReaderPage } from "./features/reader/ReaderPage";
+import { ReviewPage } from "./features/review/ReviewPage";
+import { SignInPage } from "./features/signin/SignInPage";
+import { SystemPage } from "./features/system/SystemPage";
+import { ThemePage } from "./features/themes/ThemePage";
+import { ThemesPage } from "./features/themes/ThemesPage";
+import { paths } from "./routes";
+
+function NotFound() {
+  return (
+    <div className="stack">
+      <h1>Page not found</h1>
+      <p>
+        <Link to={paths.home()}>Back to your workspaces</Link>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Every journey of the research workspace works here without the 3D view (architecture
+ * charter §2): the 3D explorer only ever shows what these pages already show.
+ */
 export function App() {
   return (
-    <div className="app">
-      <header className="app__header">
-        <h1>Research Intelligence</h1>
-        <p>Evidence-grounded research environment — engineering foundation build.</p>
-      </header>
-      <main className="app__main">
-        <SystemStatus />
-        <ExplorerPreview />
-      </main>
-    </div>
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="/sign-in" element={<SignInPage />} />
+        <Route path="/system" element={<SystemPage />} />
+        <Route element={<RequireSession />}>
+          <Route index element={<HomePage />} />
+          <Route path="/w/:workspaceId" element={<WorkspaceLayout />}>
+            <Route index element={<Navigate to="library" replace />} />
+            <Route path="library" element={<LibraryPage />} />
+            <Route path="ingestion" element={<IngestionPage />} />
+            <Route path="papers/:paperId" element={<PaperPage />} />
+            <Route path="read/:versionId" element={<ReaderPage />} />
+            <Route path="evidence/:spanId" element={<EvidenceRedirect />} />
+            <Route path="review" element={<ReviewPage />} />
+            <Route path="entities" element={<EntitiesPage />} />
+            <Route path="entities/:entityId" element={<EntityPage />} />
+            <Route path="explore" element={<ExplorePage />} />
+            <Route path="themes" element={<ThemesPage />} />
+            <Route path="themes/:communityId" element={<ThemePage />} />
+            <Route path="projects" element={<ProjectsPage />} />
+            <Route path="projects/:projectId" element={<ProjectLayout />}>
+              <Route index element={<Navigate to="ask" replace />} />
+              <Route path="papers" element={<ProjectPapers />} />
+              <Route path="ask" element={<AskPanel />} />
+              <Route path="search" element={<SearchPanel />} />
+              <Route path="results" element={<ResultsTable />} />
+              <Route path="runs" element={<RunHistory />} />
+              <Route path="runs/:runId" element={<RunView />} />
+            </Route>
+          </Route>
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Route>
+    </Routes>
   );
 }

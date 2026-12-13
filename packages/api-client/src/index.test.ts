@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { createApiClient, type Claim, type Problem, type ReadinessResponse } from "./index";
+import {
+  createApiClient,
+  readServerSentEvents,
+  type Claim,
+  type Problem,
+  type ReadinessResponse,
+} from "./index";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -77,5 +83,44 @@ describe("createApiClient", () => {
     expect(seen).toEqual(["alice"]);
     expect(accepted).toBeUndefined();
     expect(error?.code).toBe("invariant_violation");
+  });
+});
+
+function streamOf(...chunks: string[]): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+}
+
+describe("readServerSentEvents", () => {
+  it("yields named events whose blocks arrive split across chunks", async () => {
+    const events = [];
+    for await (const event of readServerSentEvents(
+      streamOf(
+        'event: started\ndata: {"run',
+        '_id":"r1"}\n\n: still working\n\n',
+        "event: completed\ndata: {}\n\n",
+      ),
+    )) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([
+      { event: "started", data: '{"run_id":"r1"}' },
+      { event: "completed", data: "{}" },
+    ]);
+  });
+
+  it("joins data lines and names an unnamed event message", async () => {
+    const events = [];
+    for await (const event of readServerSentEvents(streamOf("data: a\r\ndata: b\r\n\r\n"))) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([{ event: "message", data: "a\nb" }]);
   });
 });

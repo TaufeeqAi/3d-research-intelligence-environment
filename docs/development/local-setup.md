@@ -53,8 +53,13 @@ pnpm api:worker               # ingestion worker: parses, extracts, verifies and
 pnpm dev                      # web app on http://localhost:5173
 ```
 
-To ingest a paper, upload it (the response contains the ingestion job; follow it with
-`GET /api/v1/workspaces/{w}/ingestion-jobs/{id}`):
+Open <http://localhost:5173> and sign in with the subject you created (`alice`). Create a
+workspace, upload PDFs in its library and follow them on the Ingestion page; when a paper is
+`Completed`, create a project, add the paper and ask a question or compare results
+([Web Research Workspace](../architecture/web-workspace.md)).
+
+The same steps work against the API directly. To ingest a paper, upload it (the response
+contains the ingestion job; follow it with `GET /api/v1/workspaces/{w}/ingestion-jobs/{id}`):
 
 ```bash
 curl -H "X-Dev-Subject: alice" -F "file=@paper.pdf"      http://127.0.0.1:8000/api/v1/workspaces/<workspace id>/uploads
@@ -88,7 +93,14 @@ and the answer need no model (see
 for what that means for quality); `RESEARCH_EMBEDDER=http` and
 `RESEARCH_SYNTHESIZER=anthropic` change that.
 
-Open <http://localhost:5173>. The **System status** panel should show the API as reachable and the database as available.
+Answers about reported results carry the results with their conditions by default
+(`RESEARCH_ROUTED_PATHS=structured`). The themes of the corpus need a build of the
+community index (`pnpm api:cli build-graphrag-index …`, or "Rebuild the themes" in the
+web app); community search runs only when a request asks for it, or when
+`RESEARCH_ROUTED_PATHS` includes `graphrag_local` and `graphrag_global` (see
+[GraphRAG and Corpus Intelligence](../architecture/graphrag.md)).
+
+Open <http://localhost:5173/system> (no sign-in needed). The **System status** panel should show the API as reachable and the database as available.
 
 For the desktop shell (with the API still running):
 
@@ -106,9 +118,10 @@ The first desktop build compiles the Rust dependencies and takes several minutes
 | Run the API | `pnpm api:dev` |
 | Run the ingestion worker (until stopped / until the queue is empty) | `pnpm api:worker` / `pnpm api:worker -- --drain` |
 | Bring the search index in line with the stored papers of a workspace | `pnpm api:cli reindex --tenant-id … --workspace-id …` (add `--rebuild` to write every point again) |
-| Compare keyword, dense, hybrid and graph-assisted retrieval on gold questions | `pnpm api:cli evaluate-retrieval --tenant-id … --workspace-id … --project-id … --questions <folder>` |
+| Compare retrieval configurations on gold questions | `pnpm api:cli evaluate-retrieval --tenant-id … --workspace-id … --project-id … --questions <folder>` (A to D by default; `--configurations C,D,E,R` adds GraphRAG and routing, after a theme index build) |
 | Build a workspace's knowledge graph again from its canonical records | `pnpm api:cli rebuild-graph --tenant-id … --workspace-id …` (add `--derive` for papers ingested before the graph existed) |
 | Check the knowledge graph against its records | `pnpm api:cli check-graph --tenant-id … --workspace-id …` |
+| Build the theme index (GraphRAG communities) of a workspace at once | `pnpm api:cli build-graphrag-index --tenant-id … --workspace-id …` (add `--force` to build when nothing changed); the web app's Themes page asks the worker for the same |
 | Run the web app | `pnpm dev` |
 | Run the desktop shell | `pnpm desktop:dev` |
 | Backend lint, types, boundaries | `pnpm api:check` |
@@ -159,6 +172,7 @@ Internal TypeScript packages are consumed as source (`exports` point at `src/ind
 | `pnpm services:up` fails with "port is already allocated" | Another service uses 5432, 6379, 6333, 9000 or 4318. Stop it, or change the host port in `infrastructure/compose.yaml` and the matching URL in `.env`. |
 | `/api/v1/health/ready` reports `search_index` as failing, or search answers `503` | Qdrant is not running or not reachable at `RESEARCH_QDRANT_URL`. Start it with `pnpm services:up`. Tests do not need it: they keep the index in memory. |
 | A paper is ingested but search finds nothing in it | The paper is not selected into the project being searched, or the worker was not running when it was ingested. Check `GET /workspaces/{w}/search-index`; `pnpm api:cli reindex` fills what is missing. |
+| The Themes page says there is no index, or that it is out of date | No build has run, or the graph changed after the last one. Request a build from the page (needs the permission to manage the workspace) with the worker running, or run `pnpm api:cli build-graphrag-index`. A stale build is still used until it is replaced. |
 | A paper is ingested but has no relationships or citations in the graph | It was ingested before the graph existed, or the worker was stopped before it delivered the event. `GET /workspaces/{w}/graph` shows the current build; `pnpm api:cli rebuild-graph --derive` derives what is missing and rebuilds. |
 | The first search after creating a collection is slow | Qdrant builds the collection and its payload indexes on first use; on a slow disk this can take a minute. Raise `RESEARCH_QDRANT_TIMEOUT_SECONDS` if it times out. |
 | Integration tests are skipped | `RESEARCH_TEST_DATABASE_URL` / `RESEARCH_TEST_APP_DATABASE_URL` are not set. Copy `.env.example` to `.env`. |

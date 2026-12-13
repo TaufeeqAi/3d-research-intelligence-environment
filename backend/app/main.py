@@ -21,7 +21,7 @@ from app.application.ingestion.service import IngestionService
 from app.application.library.documents import DocumentService
 from app.application.library.service import LibraryService
 from app.application.system.readiness import CallableProbe, ReadinessService
-from app.composition import blob_store_factory, graph_stack, retrieval_stack
+from app.composition import blob_store_factory, graph_stack, graphrag_stack, retrieval_stack
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
 from app.core.telemetry import configure_tracing, instrument_app, shutdown_tracing
@@ -82,6 +82,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     graph = graph_stack(units_of_work, stores)
     app.state.graph = graph.service
     app.state.graph_projector = graph.projector
+    communities = graphrag_stack(settings, units_of_work)
+    app.state.graphrag = communities.service
+    app.state.graphrag_indexer = communities.indexer
     app.state.readiness = ReadinessService(
         [PostgresProbe(database), CallableProbe("search_index", stack.index.reachable)]
     )

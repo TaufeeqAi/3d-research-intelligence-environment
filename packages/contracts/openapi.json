@@ -763,6 +763,106 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "identity"
+        ],
+        "summary": "Remove Project Paper",
+        "description": "Take a paper out of a project. It stays in the library with everything extracted.",
+        "operationId": "removeProjectPaper",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "paper_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Paper Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/workspaces/{workspace_id}/papers": {
@@ -1239,6 +1339,109 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaperVersionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/paper-versions": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Describe Paper Versions",
+        "description": "The title and label of each listed version (``?ids=…&ids=…``).\n\nFor naming the paper next to records that only carry a version, such as claims and\ningestion jobs. Identifiers that are not versions in this workspace are left out.",
+        "operationId": "describePaperVersions",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "maxItems": 200,
+              "title": "Ids"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperVersionSummaryList"
                 }
               }
             }
@@ -4324,6 +4527,140 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/results": {
+      "get": {
+        "tags": [
+          "documents",
+          "analysis"
+        ],
+        "summary": "List Project Results",
+        "description": "Results reported for one metric by the latest version of each paper in the project.\n\nRows are ordered best value first. With ``reference_result_id`` every other row says\nwhether it is comparable with that result, and which conditions decided it: the level is\ncomputed by code from the recorded conditions, never by a model (Domain Specification §6).\nWithout ``metric_id`` the metric used by the most results is shown.",
+        "operationId": "listProjectResults",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "metric_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metric Id"
+            }
+          },
+          {
+            "name": "reference_result_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reference Result Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectResultTable"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/search": {
       "post": {
         "tags": [
@@ -4670,6 +5007,121 @@
           },
           "422": {
             "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/research-runs/stream": {
+      "post": {
+        "tags": [
+          "research"
+        ],
+        "summary": "Ask Research Question Streamed",
+        "description": "Answer a question as askResearchQuestion does, reporting each stage as it finishes.\n\nAccess to the project is checked before the stream starts, so a refused request gets an\nordinary error response. Once started, the run is kept in the project's history even if\nthe client goes away before it ends.",
+        "operationId": "askResearchQuestionStreamed",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Server-sent events: started, retrieved, drafted, checked, then completed (the run, as returned by askResearchQuestion) or error (a problem).",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -5810,6 +6262,150 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/relationships": {
+      "get": {
+        "tags": [
+          "knowledge graph"
+        ],
+        "summary": "List Relationships",
+        "description": "The workspace's relationships, newest first.\n\n``review_status=proposed`` lists the relationships waiting for a person's review.",
+        "operationId": "listRelationships",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "review_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ReviewStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Review Status"
+            }
+          },
+          {
+            "name": "predicate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Predicate"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Predicate"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationshipList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/relationships/{relationship_id}": {
       "get": {
         "tags": [
@@ -6649,6 +7245,446 @@
           }
         }
       }
+    },
+    "/api/v1/workspaces/{workspace_id}/graphrag": {
+      "get": {
+        "tags": [
+          "graphrag"
+        ],
+        "summary": "Get Graphrag Status",
+        "description": "The current build of the community index, the build in progress and recent builds.\n\n``stale`` is true when the knowledge graph changed after the current build; the build is\nstill used until a new one replaces it.",
+        "operationId": "getGraphRagStatus",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphRagStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/graphrag/builds": {
+      "post": {
+        "tags": [
+          "graphrag"
+        ],
+        "summary": "Request Graphrag Build",
+        "description": "Ask the worker to build the community index from the current knowledge graph.\n\nNeeds the permission to manage the workspace, because a build may call a model and cost\nmoney. If a build is already waiting or running, that build is returned (status 200)\ninstead of starting another. A build whose inputs are unchanged since the current one\nfinishes as ``skipped``.",
+        "operationId": "requestGraphRagBuild",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphRagBuildRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/graphrag/communities": {
+      "get": {
+        "tags": [
+          "graphrag"
+        ],
+        "summary": "List Communities",
+        "description": "Communities of the current build, broadest level first, largest first within a level.\n\n``q`` matches titles and summaries. Reports are generated guides to the corpus, not\nevidence; each finding names the evidence spans it rests on.",
+        "operationId": "listCommunities",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Level"
+            }
+          },
+          {
+            "name": "parent_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parent Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/graphrag/communities/{community_id}": {
+      "get": {
+        "tags": [
+          "graphrag"
+        ],
+        "summary": "Get Community",
+        "description": "One community with its report, members, parent and children.",
+        "operationId": "getCommunity",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6711,6 +7747,14 @@
               }
             ],
             "title": "Note"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/ResultComparison"
+            },
+            "type": "array",
+            "title": "Comparisons",
+            "default": []
           },
           "coverage": {
             "$ref": "#/components/schemas/AnswerCoverage"
@@ -6840,6 +7884,64 @@
         ],
         "title": "AnswerCitation"
       },
+      "AnswerCommunity": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "level": {
+            "type": "integer",
+            "title": "Level"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "anchors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Anchors",
+            "default": []
+          },
+          "path": {
+            "$ref": "#/components/schemas/RetrievalPath"
+          },
+          "index_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "level",
+          "path"
+        ],
+        "title": "AnswerCommunity"
+      },
       "AnswerCoverage": {
         "properties": {
           "corpus_snapshot_id": {
@@ -6871,6 +7973,32 @@
           "passages_considered": {
             "type": "integer",
             "title": "Passages Considered"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievalPath"
+            },
+            "type": "array",
+            "title": "Paths",
+            "default": [
+              "text"
+            ]
+          },
+          "path_reasons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Path Reasons",
+            "default": {}
+          },
+          "communities": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerCommunity"
+            },
+            "type": "array",
+            "title": "Communities",
+            "default": []
           },
           "limitations": {
             "items": {
@@ -6912,6 +8040,15 @@
             },
             "type": "array",
             "title": "Citations"
+          },
+          "results": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Results",
+            "default": []
           }
         },
         "type": "object",
@@ -7008,6 +8145,21 @@
               }
             ],
             "title": "Paper Ids"
+          },
+          "paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RetrievalPath"
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paths"
           }
         },
         "additionalProperties": false,
@@ -7855,6 +9007,653 @@
         ],
         "title": "ClaimType"
       },
+      "Community": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "index_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Index Id"
+          },
+          "level": {
+            "type": "integer",
+            "title": "Level"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "ordinal": {
+            "type": "integer",
+            "title": "Ordinal"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "report_kind": {
+            "$ref": "#/components/schemas/ReportKind"
+          },
+          "paper_count": {
+            "type": "integer",
+            "title": "Paper Count"
+          },
+          "entity_count": {
+            "type": "integer",
+            "title": "Entity Count"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/CommunityFinding"
+            },
+            "type": "array",
+            "title": "Findings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "index_id",
+          "level",
+          "parent_id",
+          "ordinal",
+          "title",
+          "summary",
+          "report_kind",
+          "paper_count",
+          "entity_count",
+          "weight",
+          "findings"
+        ],
+        "title": "Community",
+        "description": "A group of papers and entities with a report about it. The report is a generated\nguide, not evidence: its findings point at the evidence spans to read."
+      },
+      "CommunityDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "index_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Index Id"
+          },
+          "level": {
+            "type": "integer",
+            "title": "Level"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "ordinal": {
+            "type": "integer",
+            "title": "Ordinal"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "report_kind": {
+            "$ref": "#/components/schemas/ReportKind"
+          },
+          "paper_count": {
+            "type": "integer",
+            "title": "Paper Count"
+          },
+          "entity_count": {
+            "type": "integer",
+            "title": "Entity Count"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/CommunityFinding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "index_version": {
+            "type": "integer",
+            "title": "Index Version"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/CommunityMember"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommunityRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/CommunityRef"
+            },
+            "type": "array",
+            "title": "Children"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "index_id",
+          "level",
+          "parent_id",
+          "ordinal",
+          "title",
+          "summary",
+          "report_kind",
+          "paper_count",
+          "entity_count",
+          "weight",
+          "findings",
+          "index_version",
+          "members",
+          "parent",
+          "children"
+        ],
+        "title": "CommunityDetail"
+      },
+      "CommunityFinding": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "relationship_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Relationship Ids"
+          },
+          "citation_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Citation Ids"
+          },
+          "evidence_span_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Evidence Span Ids"
+          },
+          "paper_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Paper Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "relationship_ids",
+          "citation_ids",
+          "evidence_span_ids",
+          "paper_ids"
+        ],
+        "title": "CommunityFinding"
+      },
+      "CommunityLeads": {
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/RetrievalPath"
+          },
+          "index_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Id"
+          },
+          "index_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Version"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          },
+          "communities": {
+            "items": {
+              "$ref": "#/components/schemas/ConsultedCommunity"
+            },
+            "type": "array",
+            "title": "Communities",
+            "default": []
+          },
+          "spans": {
+            "type": "integer",
+            "title": "Spans",
+            "default": 0
+          },
+          "chunks": {
+            "type": "integer",
+            "title": "Chunks",
+            "default": 0
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selection"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "CommunityLeads",
+        "description": "What GraphRAG local or global search consulted. Reports chose where to look; only\nthe evidence spans of the communities' findings were searched."
+      },
+      "CommunityLevel": {
+        "properties": {
+          "level": {
+            "type": "integer",
+            "title": "Level"
+          },
+          "communities": {
+            "type": "integer",
+            "title": "Communities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "communities"
+        ],
+        "title": "CommunityLevel"
+      },
+      "CommunityList": {
+        "properties": {
+          "index_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Id"
+          },
+          "index_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Version"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Community"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index_id",
+          "index_version",
+          "items"
+        ],
+        "title": "CommunityList"
+      },
+      "CommunityMember": {
+        "properties": {
+          "node_type": {
+            "type": "string",
+            "title": "Node Type"
+          },
+          "canonical_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Canonical Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "entity_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Type"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "node_type",
+          "canonical_id",
+          "label",
+          "entity_type",
+          "weight"
+        ],
+        "title": "CommunityMember"
+      },
+      "CommunityRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "level": {
+            "type": "integer",
+            "title": "Level"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "level",
+          "title"
+        ],
+        "title": "CommunityRef"
+      },
+      "Comparability": {
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/ComparabilityLevel"
+          },
+          "metric_family": {
+            "type": "string",
+            "title": "Metric Family"
+          },
+          "same_metric": {
+            "type": "boolean",
+            "title": "Same Metric"
+          },
+          "differing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Differing"
+          },
+          "unconfirmed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unconfirmed"
+          },
+          "non_key_differences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Non Key Differences"
+          },
+          "inferred_differences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Inferred Differences"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Flags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "metric_family",
+          "same_metric",
+          "differing",
+          "unconfirmed",
+          "non_key_differences",
+          "inferred_differences",
+          "flags"
+        ],
+        "title": "Comparability",
+        "description": "How a result compares with the table's reference result (Domain Specification §6)."
+      },
+      "ComparabilityLevel": {
+        "type": "string",
+        "enum": [
+          "comparable",
+          "comparable_with_caveats",
+          "not_comparable"
+        ],
+        "title": "ComparabilityLevel"
+      },
+      "ComparedResult": {
+        "properties": {
+          "result_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Result Id"
+          },
+          "paper_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Paper Id"
+          },
+          "paper_title": {
+            "type": "string",
+            "title": "Paper Title"
+          },
+          "paper_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Paper Version Id"
+          },
+          "version_label": {
+            "type": "string",
+            "title": "Version Label"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "value_text": {
+            "type": "string",
+            "title": "Value Text"
+          },
+          "value_numeric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Numeric"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/MetricDirection"
+          },
+          "value_origin": {
+            "$ref": "#/components/schemas/ValueOrigin"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "conditions_accepted": {
+            "type": "boolean",
+            "title": "Conditions Accepted"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/ResultCondition"
+            },
+            "type": "array",
+            "title": "Conditions"
+          },
+          "evidence_span_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Evidence Span Ids"
+          },
+          "reference": {
+            "type": "boolean",
+            "title": "Reference"
+          },
+          "comparability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Comparability"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "result_id",
+          "paper_id",
+          "paper_title",
+          "paper_version_id",
+          "version_label",
+          "subject",
+          "value_text",
+          "value_numeric",
+          "unit",
+          "direction",
+          "value_origin",
+          "review_status",
+          "conditions_accepted",
+          "conditions",
+          "evidence_span_ids",
+          "reference",
+          "comparability"
+        ],
+        "title": "ComparedResult",
+        "description": "A reported result with its conditions and its comparability with the best one."
+      },
       "Condition": {
         "properties": {
           "key": {
@@ -7930,6 +9729,49 @@
           "not_reported"
         ],
         "title": "ConditionValueSource"
+      },
+      "ConsultedCommunity": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "level": {
+            "type": "integer",
+            "title": "Level"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "anchors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Anchors",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "level"
+        ],
+        "title": "ConsultedCommunity"
       },
       "Coverage": {
         "properties": {
@@ -9561,6 +11403,193 @@
         ],
         "title": "GraphPathList"
       },
+      "GraphRagBuild": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IndexBuildStatus"
+          },
+          "projection_version_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projection Version Id"
+          },
+          "configuration": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Configuration"
+          },
+          "versions": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Versions"
+          },
+          "counts": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Counts"
+          },
+          "usage": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Usage"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "stale_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Since"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "status",
+          "projection_version_id",
+          "configuration",
+          "versions",
+          "counts",
+          "usage",
+          "error",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "stale_since"
+        ],
+        "title": "GraphRagBuild",
+        "description": "One build of the community index, with what produced it and what it cost."
+      },
+      "GraphRagBuildRequest": {
+        "properties": {
+          "build": {
+            "$ref": "#/components/schemas/GraphRagBuild"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          }
+        },
+        "type": "object",
+        "required": [
+          "build",
+          "created"
+        ],
+        "title": "GraphRagBuildRequest"
+      },
+      "GraphRagStatus": {
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphRagBuild"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "active": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphRagBuild"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "builds": {
+            "items": {
+              "$ref": "#/components/schemas/GraphRagBuild"
+            },
+            "type": "array",
+            "title": "Builds"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/CommunityLevel"
+            },
+            "type": "array",
+            "title": "Levels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current",
+          "active",
+          "builds",
+          "stale",
+          "levels"
+        ],
+        "title": "GraphRagStatus"
+      },
       "GraphRecordType": {
         "type": "string",
         "enum": [
@@ -9666,6 +11695,19 @@
           "environment"
         ],
         "title": "HealthResponse"
+      },
+      "IndexBuildStatus": {
+        "type": "string",
+        "enum": [
+          "requested",
+          "building",
+          "current",
+          "superseded",
+          "skipped",
+          "failed"
+        ],
+        "title": "IndexBuildStatus",
+        "description": "States of one build of the GraphRAG community index."
       },
       "IngestionJob": {
         "properties": {
@@ -9942,6 +11984,23 @@
           "not_applicable"
         ],
         "title": "MetricDirection"
+      },
+      "MetricUsage": {
+        "properties": {
+          "metric": {
+            "$ref": "#/components/schemas/EntityRef"
+          },
+          "result_count": {
+            "type": "integer",
+            "title": "Result Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "metric",
+          "result_count"
+        ],
+        "title": "MetricUsage"
       },
       "Origin": {
         "type": "string",
@@ -10366,6 +12425,67 @@
         ],
         "title": "PaperVersionList"
       },
+      "PaperVersionSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "paper_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Paper Id"
+          },
+          "paper_title": {
+            "type": "string",
+            "title": "Paper Title"
+          },
+          "version_label": {
+            "type": "string",
+            "title": "Version Label"
+          },
+          "version_kind": {
+            "$ref": "#/components/schemas/VersionKind"
+          },
+          "retraction_status": {
+            "$ref": "#/components/schemas/RetractionStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "paper_id",
+          "paper_title",
+          "version_label",
+          "version_kind",
+          "retraction_status",
+          "created_at"
+        ],
+        "title": "PaperVersionSummary",
+        "description": "A version named the way people refer to it: its paper's title and its label."
+      },
+      "PaperVersionSummaryList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PaperVersionSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PaperVersionSummaryList"
+      },
       "ParseRun": {
         "properties": {
           "id": {
@@ -10533,6 +12653,18 @@
           "partial"
         ],
         "title": "ParseStatus"
+      },
+      "Permission": {
+        "type": "string",
+        "enum": [
+          "read",
+          "manage_workspaces",
+          "manage_projects",
+          "write_library",
+          "write_claims",
+          "review"
+        ],
+        "title": "Permission"
       },
       "PlannedQuery": {
         "properties": {
@@ -10732,6 +12864,205 @@
         ],
         "title": "ProjectList"
       },
+      "ProjectResult": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "paper_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Paper Version Id"
+          },
+          "experiment": {
+            "$ref": "#/components/schemas/Experiment"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntityRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metric": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntityRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value_text": {
+            "type": "string",
+            "title": "Value Text"
+          },
+          "value_numeric": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Numeric"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/MetricDirection"
+          },
+          "value_origin": {
+            "$ref": "#/components/schemas/ValueOrigin"
+          },
+          "value_matches_evidence": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Matches Evidence"
+          },
+          "extraction_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraction Run Id"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceLink"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "paper_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Paper Id"
+          },
+          "paper_title": {
+            "type": "string",
+            "title": "Paper Title"
+          },
+          "version_label": {
+            "type": "string",
+            "title": "Version Label"
+          },
+          "comparability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Comparability"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "paper_version_id",
+          "experiment",
+          "subject",
+          "metric",
+          "value_text",
+          "value_numeric",
+          "unit",
+          "direction",
+          "value_origin",
+          "value_matches_evidence",
+          "extraction_run_id",
+          "origin",
+          "review_status",
+          "evidence",
+          "paper_id",
+          "paper_title",
+          "version_label",
+          "comparability"
+        ],
+        "title": "ProjectResult"
+      },
+      "ProjectResultTable": {
+        "properties": {
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricUsage"
+            },
+            "type": "array",
+            "title": "Metrics"
+          },
+          "metric": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntityRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_result_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Result Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectResult"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "metrics",
+          "metric",
+          "reference_result_id",
+          "items"
+        ],
+        "title": "ProjectResultTable"
+      },
       "ProjectionStatus": {
         "type": "string",
         "enum": [
@@ -10869,6 +13200,17 @@
             "format": "uuid",
             "title": "Subject Id"
           },
+          "subject_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Label"
+          },
           "predicate": {
             "$ref": "#/components/schemas/Predicate"
           },
@@ -10879,6 +13221,17 @@
             "type": "string",
             "format": "uuid",
             "title": "Object Id"
+          },
+          "object_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Label"
           },
           "qualifiers": {
             "additionalProperties": true,
@@ -10986,9 +13339,11 @@
           "id",
           "subject_type",
           "subject_id",
+          "subject_label",
           "predicate",
           "object_type",
           "object_id",
+          "object_label",
           "qualifiers",
           "basis",
           "inference_rule",
@@ -11054,6 +13409,15 @@
           "to_status"
         ],
         "title": "RelationshipReview"
+      },
+      "ReportKind": {
+        "type": "string",
+        "enum": [
+          "extractive",
+          "model"
+        ],
+        "title": "ReportKind",
+        "description": "Who wrote a community report: code from the graph, or a model."
       },
       "ResearchQuestion": {
         "properties": {
@@ -11345,6 +13709,97 @@
         ],
         "title": "Result"
       },
+      "ResultComparison": {
+        "properties": {
+          "metric_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Metric Id"
+          },
+          "metric_name": {
+            "type": "string",
+            "title": "Metric Name"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/MetricDirection"
+          },
+          "reference_result_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Result Id"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ComparedResult"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "metric_id",
+          "metric_name",
+          "direction",
+          "reference_result_id",
+          "rows",
+          "truncated"
+        ],
+        "title": "ResultComparison",
+        "description": "The results of one metric, best first. Computed by code, never by a model."
+      },
+      "ResultCondition": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "value_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Text"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value_source": {
+            "$ref": "#/components/schemas/ConditionValueSource"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "value_text",
+          "unit",
+          "value_source"
+        ],
+        "title": "ResultCondition"
+      },
       "ResultList": {
         "properties": {
           "items": {
@@ -11382,6 +13837,17 @@
         "title": "RetrievalMode",
         "description": "The three baselines of the retrieval comparison (benchmark specification §8, A to C)."
       },
+      "RetrievalPath": {
+        "type": "string",
+        "enum": [
+          "text",
+          "structured",
+          "graph",
+          "graphrag_local",
+          "graphrag_global"
+        ],
+        "title": "RetrievalPath"
+      },
       "ReviewStatus": {
         "type": "string",
         "enum": [
@@ -11412,16 +13878,83 @@
             "format": "uuid",
             "title": "Organization Id"
           },
+          "organization_name": {
+            "type": "string",
+            "title": "Organization Name"
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array",
+            "title": "Permissions"
           }
         },
         "type": "object",
         "required": [
           "organization_id",
-          "role"
+          "organization_name",
+          "role",
+          "permissions"
         ],
         "title": "RoleAssignment"
+      },
+      "Routing": {
+        "properties": {
+          "router": {
+            "type": "string",
+            "title": "Router"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievalPath"
+            },
+            "type": "array",
+            "title": "Paths"
+          },
+          "proposed": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievalPath"
+            },
+            "type": "array",
+            "title": "Proposed"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Reasons"
+          },
+          "required": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievalPath"
+            },
+            "type": "array",
+            "title": "Required"
+          },
+          "enabled": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievalPath"
+            },
+            "type": "array",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "router",
+          "paths",
+          "proposed",
+          "reasons",
+          "required",
+          "enabled"
+        ],
+        "title": "Routing",
+        "description": "Which retrieval paths ran for a question, and why (router-1)."
       },
       "RunFailure": {
         "properties": {
@@ -11718,6 +14251,21 @@
             "type": "boolean",
             "title": "Use Graph",
             "default": false
+          },
+          "paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RetrievalPath"
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paths"
           }
         },
         "additionalProperties": false,
@@ -11769,10 +14317,50 @@
             "type": "array",
             "title": "Hits"
           },
+          "routing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Routing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "graph": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/GraphLeads"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "structured": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StructuredResults"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "graphrag_local": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommunityLeads"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "graphrag_global": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommunityLeads"
               },
               {
                 "type": "null"
@@ -11849,6 +14437,58 @@
           "rules"
         ],
         "title": "SpanResolution"
+      },
+      "StructuredResults": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/ResultComparison"
+            },
+            "type": "array",
+            "title": "Comparisons"
+          },
+          "candidates": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidates"
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped"
+          },
+          "settings_not_recorded": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Settings Not Recorded",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "comparisons"
+        ],
+        "title": "StructuredResults",
+        "description": "Reported results the question is about (the structured path)."
       },
       "Subgraph": {
         "properties": {

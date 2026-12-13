@@ -100,6 +100,11 @@ def _find(words: Sequence[str], needle: Sequence[str]) -> int | None:
     return None
 
 
+def has_citation_cue(question: str) -> bool:
+    """Whether the question asks about citations ("cites", "builds on", "based on")."""
+    return _CITATION_CUE.search(normalize_text(question)) is not None
+
+
 def citation_direction(question: str, anchor: Anchor) -> CitationDirection | None:
     """Whether the question asks who cites the anchor, what it cites, or neither.
 

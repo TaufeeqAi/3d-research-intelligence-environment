@@ -40,7 +40,7 @@ How does the baseline of workflow B run, record what it did and stay within its 
 - **Every step is bounded.** Passages per answer, statements per answer, sub-queries per plan, and a token budget that is checked before a model is called and again on what it reports. A run over budget ends as `failed` with `budget_exceeded`.
 - **The model proposes; code decides.** The synthesizer returns a draft. A statement reaches the user as supported only when every quotation was found inside the passage it names, the resulting span resolves under the locator rules, and every number of the statement is printed in its quotations. A statement that is not itself a quotation also needs the independent support check. Everything else is returned under `unsupported` with the reason (Evidence and Citation Policy §7).
 - **Ports keep the steps replaceable.** `QueryPlanner`, `Embedder`, `ChunkIndex`, `Reranker`, `Synthesizer` and `SupportVerifier` are ports (ADR-005). The default adapters need no model: a rule-based planner, a feature-hashing embedding and a synthesizer that answers only in quotations. Claude adapters exist for the draft and the support check.
-- **LangGraph remains the choice** for what the baseline does not do: answers that iterate (search again after reading), pause for a person, call tools, stream progress, or run longer than a request (workflows B beyond the baseline, C, D and E). When that is built, the steps of this service become nodes; they already call application services and hold identifiers, as ADR-011 requires.
+- **LangGraph remains the choice** for what the baseline does not do: answers that iterate (search again after reading), pause for a person, call tools, or run longer than a request (workflows B beyond the baseline, C, D and E). When that is built, the steps of this service become nodes; they already call application services and hold identifiers, as ADR-011 requires.
 
 ## Alternatives considered
 
@@ -61,8 +61,10 @@ How does the baseline of workflow B run, record what it did and stay within its 
 **Negative / costs**
 
 - A run does not survive a process restart: it stays `running` and has to be asked again. Acceptable while a run takes seconds; not acceptable for long-running research.
-- No streaming of progress and no cancellation yet.
+- No cancellation yet.
 - Workflow B will exist in two forms for a while: this baseline and, later, a graph.
+
+**Amended in M8: progress streaming.** The web workspace needed progress while an answer is built (requirement C1). `POST .../research-runs/stream` runs the same service on a thread and sends each finished stage as a server-sent event, then the stored run. The steps, their bounds and the run row are unchanged; a client that disconnects does not stop the run, which is stored as usual. Streaming stage completions therefore no longer counts as a reason to move to LangGraph; streaming partial output inside a stage would.
 
 ## Security implications
 

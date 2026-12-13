@@ -186,6 +186,14 @@ Additional flags, shown alongside the level:
 
 The level is computed by deterministic code from accepted conditions. It is never assigned by a model. Every flag lists the condition keys that caused it, so the user can see *why*.
 
+How the implementation (`backend/app/domain/analysis/comparability.py`, M8) applies these rules:
+
+- A key condition that is stated on both sides with different values makes the pair `not_comparable`, whether or not the conditions have been reviewed yet.
+- Agreement counts towards `comparable` only when both experiments' conditions are accepted. Until then the key is listed as unconfirmed and the pair gets the flag `conditions_unreviewed`.
+- An `inferred` value never decides the level. When inferred values differ, the key stays unconfirmed and is listed under `inferred_differences`, so a reader sees the likely difference without the system asserting it.
+- For distributional metrics, `prediction_horizon` and `evaluated_clip_length` are alternatives: the first one stated on both sides decides.
+- `version_changed` and `uncertainty_missing` are not computed yet.
+
 ---
 
 ## 7. Known reporting pitfalls

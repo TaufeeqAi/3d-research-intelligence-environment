@@ -1,0 +1,160 @@
+{
+  "question_id": "GQ-9201",
+  "benchmark_version": "0.0.1",
+  "split": "dev",
+  "question": "What are the main research themes across the papers?",
+  "category": "synthesis",
+  "difficulty_tags": [
+    "multi_paper"
+  ],
+  "expected_papers": {
+    "required": [
+      {
+        "corpus_paper_id": "FIX-GRASPDREAM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:aca783866f03042f22606c3870cb36f8013cbfdf5c9a7d9736d982427831c161"
+      },
+      {
+        "corpus_paper_id": "FIX-PUSHWORLD",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:04a24c6b496c357ec9d9a505012e03b7312652bf02fb3b1a4a9a6a2f80e39d4a"
+      },
+      {
+        "corpus_paper_id": "FIX-ARMCAST",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:e639d7f857b077f323ceb773cf1944e5f8c2a7d1fa8a46eb7da28188895ff367"
+      },
+      {
+        "corpus_paper_id": "FIX-LANEGEN",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:c005bfb1a01766e601681d5b51256d947bef43e63753fc1d75d198048d05cfdd"
+      },
+      {
+        "corpus_paper_id": "FIX-CITYROLL",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:64d05f8238e27467d4557308af51ecb7e7f50149843a81faaa2f508721c4bf82"
+      },
+      {
+        "corpus_paper_id": "FIX-TRAFFICTWIN",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:45421124a352ad52c3edf70890cc4d9e11ca64a61fcafc979ccaa2b0cd3bf723"
+      }
+    ],
+    "acceptable": []
+  },
+  "gold_spans": [
+    {
+      "span_id": "S1",
+      "paper_version": {
+        "corpus_paper_id": "FIX-GRASPDREAM",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:aca783866f03042f22606c3870cb36f8013cbfdf5c9a7d9736d982427831c161"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "introduction",
+      "exact_text": "We propose GraspDream, an action-conditioned video prediction model for robot grasping."
+    },
+    {
+      "span_id": "S2",
+      "paper_version": {
+        "corpus_paper_id": "FIX-PUSHWORLD",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:04a24c6b496c357ec9d9a505012e03b7312652bf02fb3b1a4a9a6a2f80e39d4a"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "introduction",
+      "exact_text": "We propose PushWorld, a video prediction model trained on RoboNet that predicts the outcome of a push."
+    },
+    {
+      "span_id": "S3",
+      "paper_version": {
+        "corpus_paper_id": "FIX-ARMCAST",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:e639d7f857b077f323ceb773cf1944e5f8c2a7d1fa8a46eb7da28188895ff367"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "introduction",
+      "exact_text": "We propose ArmCast, a hierarchical forecaster for robot arms."
+    },
+    {
+      "span_id": "S4",
+      "paper_version": {
+        "corpus_paper_id": "FIX-LANEGEN",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:c005bfb1a01766e601681d5b51256d947bef43e63753fc1d75d198048d05cfdd"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "introduction",
+      "exact_text": "We propose LaneGen, a video generation model conditioned on lane maps from nuScenes."
+    },
+    {
+      "span_id": "S5",
+      "paper_version": {
+        "corpus_paper_id": "FIX-CITYROLL",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:64d05f8238e27467d4557308af51ecb7e7f50149843a81faaa2f508721c4bf82"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "introduction",
+      "exact_text": "We propose CityRoll, a video generation model for city streets trained on Cityscapes."
+    },
+    {
+      "span_id": "S6",
+      "paper_version": {
+        "corpus_paper_id": "FIX-TRAFFICTWIN",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:45421124a352ad52c3edf70890cc4d9e11ca64a61fcafc979ccaa2b0cd3bf723"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "introduction",
+      "exact_text": "We propose TrafficTwin, a traffic-aware video generation model."
+    }
+  ],
+  "reference_claims": [
+    {
+      "claim_id": "RC-01",
+      "text": "Three papers predict video for robot manipulation: GraspDream, PushWorld and ArmCast.",
+      "importance": "essential",
+      "span_ids": [
+        "S1",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "claim_id": "RC-02",
+      "text": "Three papers generate driving video: LaneGen, CityRoll and TrafficTwin.",
+      "importance": "essential",
+      "span_ids": [
+        "S4",
+        "S5",
+        "S6"
+      ]
+    }
+  ],
+  "counterevidence": [],
+  "negative_answer": {
+    "is_negative": false
+  },
+  "rubric": [
+    {
+      "criterion_id": "C1",
+      "description": "Names both groups of papers, each with the papers that belong to it.",
+      "max_points": 2
+    }
+  ],
+  "provenance": {
+    "annotators": [
+      "fixture"
+    ],
+    "guideline_version": "1.0",
+    "created_at": "2026-12-14",
+    "adjudication_notes": "Synthetic fixture over six generated test papers in two groups. Single annotator, not adjudicated: it checks that community-based retrieval reaches evidence for corpus-level and neighbourhood questions, and that routing leaves single-paper questions alone. It says nothing about retrieval quality on real papers."
+  }
+}

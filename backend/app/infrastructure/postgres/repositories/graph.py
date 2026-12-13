@@ -119,6 +119,25 @@ class PostgresGraphRepository:
         rows = self._connection.execute(statement.order_by(relationships.c.id))
         return [to_model(Relationship, row) for row in rows]
 
+    def find_relationships(
+        self,
+        workspace_id: UUID,
+        *,
+        review_status: ReviewStatus | None,
+        predicate: str | None,
+        limit: int,
+        offset: int,
+    ) -> list[Relationship]:
+        statement = select(relationships).where(relationships.c.workspace_id == workspace_id)
+        if review_status is not None:
+            statement = statement.where(relationships.c.review_status == review_status.value)
+        if predicate is not None:
+            statement = statement.where(relationships.c.predicate == predicate)
+        rows = self._connection.execute(
+            statement.order_by(relationships.c.id.desc()).limit(limit).offset(offset)
+        )
+        return [to_model(Relationship, row) for row in rows]
+
     def update_relationship_status(
         self, relationship: Relationship, status: ReviewStatus, reviewer_id: UUID | None
     ) -> Relationship | None:

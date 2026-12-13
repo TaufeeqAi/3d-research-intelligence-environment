@@ -70,8 +70,8 @@ def index(client: TestClient) -> QdrantChunkIndex:
 
 
 def run_worker(client: TestClient, app_engine: Engine, object_root: Path) -> None:
-    """Run a worker until no work is left. Its index and graph are the API's, as with a shared
-    server, and it delivers events to both projections as the production worker does."""
+    """Run a worker until no work is left. Its index, graph and community index are the API's,
+    as with a shared server, and it delivers events to them as the production worker does."""
     state = client.app.state  # type: ignore[attr-defined]
     store = FilesystemBlobStore(object_root)
     pipeline = IngestionPipeline(
@@ -85,7 +85,9 @@ def run_worker(client: TestClient, app_engine: Engine, object_root: Path) -> Non
     Worker(
         PostgresWorkQueue(app_engine), pipeline, worker_id="test-worker",
         lease_seconds=300, poll_seconds=0.01,
-        handlers=graph_handlers(state.indexing.handle_ingested, state.graph_projector),
+        handlers=graph_handlers(
+            state.indexing.handle_ingested, state.graph_projector, state.graphrag_indexer
+        ),
     ).run(drain=True)  # fmt: skip
 
 

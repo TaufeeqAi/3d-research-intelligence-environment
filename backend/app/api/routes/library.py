@@ -8,6 +8,7 @@ from app.api import schemas
 from app.api.dependencies import LibraryDep, PrincipalDep
 from app.api.errors import ERROR_RESPONSES
 from app.application.library.service import (
+    MAX_DESCRIBED_VERSIONS,
     CreateSpan,
     RegisterPaper,
     RegisterParseRun,
@@ -151,6 +152,35 @@ def list_paper_versions(
     versions = library.list_versions(principal, workspace_id, paper_id)
     return schemas.PaperVersionList(
         items=[schemas.PaperVersion.model_validate(version) for version in versions]
+    )
+
+
+@router.get("/paper-versions", operation_id="describePaperVersions")
+def describe_paper_versions(
+    workspace_id: UUID,
+    principal: PrincipalDep,
+    library: LibraryDep,
+    ids: Annotated[list[UUID], Query(max_length=MAX_DESCRIBED_VERSIONS)],
+) -> schemas.PaperVersionSummaryList:
+    """The title and label of each listed version (``?ids=…&ids=…``).
+
+    For naming the paper next to records that only carry a version, such as claims and
+    ingestion jobs. Identifiers that are not versions in this workspace are left out.
+    """
+    found = library.describe_versions(principal, workspace_id, ids)
+    return schemas.PaperVersionSummaryList(
+        items=[
+            schemas.PaperVersionSummary(
+                id=version.id,
+                paper_id=paper.id,
+                paper_title=paper.title,
+                version_label=version.version_label,
+                version_kind=version.version_kind,
+                retraction_status=paper.retraction_status,
+                created_at=version.created_at,
+            )
+            for version, paper in found
+        ]
     )
 
 

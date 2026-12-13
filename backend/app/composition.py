@@ -9,10 +9,13 @@ from uuid import UUID
 from app.application.graph.projection import GraphProjector
 from app.application.graph.relations import RelationshipService
 from app.application.graph.service import GraphService
+from app.application.graphrag.indexer import GraphRagIndexer, GraphRagSettings
+from app.application.graphrag.service import GraphRagService
 from app.application.ingestion.pipeline import IngestionPipeline, PipelineSettings
 from app.application.ports import (
     BlobStore,
     ChunkIndex,
+    CommunityReporter,
     DocumentParser,
     Embedder,
     Extractor,
@@ -25,7 +28,9 @@ from app.application.research.service import ResearchService, ResearchSettings
 from app.application.retrieval.indexing import IndexingService
 from app.application.retrieval.service import RetrievalService, RetrievalSettings
 from app.core.config import Settings
+from app.domain.graphrag.models import IndexConfiguration, ReviewPolicy
 from app.domain.research.planning import RuleBasedPlanner
+from app.domain.research.routing import parse_paths
 from app.domain.retrieval.chunking import ChunkingSettings
 from app.domain.retrieval.lexical import Bm25Encoder
 from app.domain.retrieval.models import EmbedderIdentity, RetrievalMode, collection_name
@@ -209,6 +214,7 @@ def retrieval_stack(
             top_k=settings.retrieval_top_k,
             candidates=settings.retrieval_candidates,
             chunker_version=chunking.version,
+            routed_paths=parse_paths(settings.research_routed_paths),
         ),
         versions=indexing.versions(),
     )
@@ -241,3 +247,43 @@ class GraphStack:
 def graph_stack(uow: UnitOfWorkFactory, stores: Callable[[UUID], BlobStore]) -> GraphStack:
     relations = RelationshipService(uow, stores)
     return GraphStack(relations, GraphProjector(uow, relations), GraphService(uow))
+
+
+# ---------------------------------------------------------------------------- GraphRAG
+@dataclass(frozen=True, slots=True)
+class GraphRagStack:
+    """The community index: its builder and the API's use cases."""
+
+    indexer: GraphRagIndexer
+    service: GraphRagService
+
+
+def community_reporter(settings: Settings) -> CommunityReporter | None:
+    """None means extractive reports, written by code from the graph."""
+    if settings.graphrag_reporter != "anthropic":
+        return None
+    import anthropic
+
+    from app.infrastructure.graphrag.claude import ClaudeCommunityReporter
+
+    client = anthropic.Anthropic(api_key=_secret(settings.anthropic_api_key), max_retries=3)
+    return ClaudeCommunityReporter(client, model=settings.graphrag_report_model)
+
+
+def graphrag_stack(settings: Settings, uow: UnitOfWorkFactory) -> GraphRagStack:
+    indexer = GraphRagIndexer(
+        uow,
+        reporter=community_reporter(settings),
+        settings=GraphRagSettings(
+            configuration=IndexConfiguration(
+                review_policy=ReviewPolicy(settings.graphrag_review_policy),
+                include_citations=settings.graphrag_include_citations,
+                resolution=settings.graphrag_resolution,
+                max_levels=settings.graphrag_max_levels,
+            ),
+            report_token_budget=settings.graphrag_report_token_budget,
+            max_model_reports=settings.graphrag_max_model_reports,
+            rebuild_on_change=settings.graphrag_rebuild_on_change,
+        ),
+    )
+    return GraphRagStack(indexer, GraphRagService(uow, indexer))

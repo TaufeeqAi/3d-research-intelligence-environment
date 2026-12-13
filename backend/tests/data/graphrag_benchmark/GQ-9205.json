@@ -1,0 +1,63 @@
+{
+  "question_id": "GQ-9205",
+  "benchmark_version": "0.0.1",
+  "split": "dev",
+  "question": "How many frames does CityRoll generate per clip?",
+  "category": "paper_lookup",
+  "difficulty_tags": [
+    "single_paper"
+  ],
+  "expected_papers": {
+    "required": [
+      {
+        "corpus_paper_id": "FIX-CITYROLL",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:64d05f8238e27467d4557308af51ecb7e7f50149843a81faaa2f508721c4bf82"
+      }
+    ],
+    "acceptable": []
+  },
+  "gold_spans": [
+    {
+      "span_id": "S1",
+      "paper_version": {
+        "corpus_paper_id": "FIX-CITYROLL",
+        "version_label": "fixture v1",
+        "content_hash": "sha256:64d05f8238e27467d4557308af51ecb7e7f50149843a81faaa2f508721c4bf82"
+      },
+      "page": 1,
+      "span_kind": "text",
+      "section_kind": "method",
+      "exact_text": "CityRoll generates clips of 24 frames at 512 by 256 pixels."
+    }
+  ],
+  "reference_claims": [
+    {
+      "claim_id": "RC-01",
+      "text": "CityRoll generates clips of 24 frames.",
+      "importance": "essential",
+      "span_ids": [
+        "S1"
+      ]
+    }
+  ],
+  "counterevidence": [],
+  "negative_answer": {
+    "is_negative": false
+  },
+  "rubric": [
+    {
+      "criterion_id": "C1",
+      "description": "Gives the number of frames the paper states.",
+      "max_points": 2
+    }
+  ],
+  "provenance": {
+    "annotators": [
+      "fixture"
+    ],
+    "guideline_version": "1.0",
+    "created_at": "2026-12-14",
+    "adjudication_notes": "Synthetic fixture over six generated test papers in two groups. Single annotator, not adjudicated: it checks that community-based retrieval reaches evidence for corpus-level and neighbourhood questions, and that routing leaves single-paper questions alone. It says nothing about retrieval quality on real papers."
+  }
+}

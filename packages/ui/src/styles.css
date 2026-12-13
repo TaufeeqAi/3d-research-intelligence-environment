@@ -92,3 +92,62 @@
 .ri-badge--pending {
   color: var(--ri-pending);
 }
+
+.ri-notice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--ri-border);
+  border-left-width: 4px;
+  border-radius: var(--ri-radius);
+  background: var(--ri-surface);
+}
+.ri-notice--info {
+  border-left-color: var(--ri-accent);
+}
+.ri-notice--success {
+  border-left-color: var(--ri-ok);
+}
+.ri-notice--warning {
+  border-left-color: var(--ri-warning);
+}
+.ri-notice--error {
+  border-left-color: var(--ri-error);
+}
+.ri-notice__title {
+  margin: 0;
+  font-weight: 600;
+}
+.ri-notice__text {
+  color: var(--ri-text-muted);
+  font-size: 0.9375rem;
+}
+.ri-notice__text > :first-child {
+  margin-top: 0;
+}
+.ri-notice__text > :last-child {
+  margin-bottom: 0;
+}
+.ri-notice__actions {
+  flex-shrink: 0;
+}
+
+.ri-empty {
+  padding: 32px 16px;
+  text-align: center;
+  border: 1px dashed var(--ri-border);
+  border-radius: var(--ri-radius);
+}
+.ri-empty__title {
+  margin: 0;
+  font-weight: 600;
+}
+.ri-empty__text {
+  margin-top: 4px;
+  color: var(--ri-text-muted);
+}
+.ri-empty__action {
+  margin-top: 12px;
+}

@@ -369,7 +369,16 @@ def test_questions_without_a_named_paper_search_the_whole_scope() -> None:
     assert plan.intent is Intent.COMPARISON
     assert plan.queries[0].paper_ids is None
     assert _plan("How are latent states predicted?").intent is Intent.CORPUS
-    assert _plan("How are latent states predicted?").planner == "rules-1"
+    assert _plan("How are latent states predicted?").planner == "rules-2"
+
+
+def test_a_paper_named_as_a_landmark_does_not_narrow_the_search() -> None:
+    plan = _plan("What do the papers related to WorldSim measure?")
+
+    assert plan.intent is Intent.CORPUS
+    assert plan.mentioned_papers == (WORLDSIM.paper_id,)
+    assert [query.paper_ids for query in plan.queries] == [None]
+    assert _plan("Which works are similar to DreamFlow?").queries[0].paper_ids is None
 
 
 def test_a_quoted_phrase_asks_for_keyword_search() -> None:

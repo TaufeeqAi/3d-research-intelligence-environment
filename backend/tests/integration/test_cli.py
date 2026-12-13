@@ -47,7 +47,10 @@ def test_a_provisioned_tenant_can_sign_in_and_invite_a_reviewer(
 
     me = Api(client, f"{slug}-owner").get("/me")
     assert me["tenant_id"] == created["tenant_id"]
-    assert me["roles"] == [{"organization_id": created["organization_id"], "role": "org_admin"}]
+    [role] = me["roles"]
+    assert role["organization_id"] == created["organization_id"]
+    assert role["organization_name"] == "Example Lab"
+    assert role["role"] == "org_admin"
 
     arguments = [
         "add-user",

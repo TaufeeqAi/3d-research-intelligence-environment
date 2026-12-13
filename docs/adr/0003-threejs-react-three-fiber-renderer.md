@@ -63,7 +63,7 @@ Because the scene consumes DTOs and emits events, replacing the renderer affects
 - [ ] A scene with 5,000 test nodes holds a 60 FPS target and never drops below 30 FPS on the named reference hardware (provisional; recalibrated after profiling in M9).
 - [ ] Selecting a node does not remount the scene (component test).
 - [ ] Every edge type shown opens its evidence or inference basis (end-to-end test).
-- [ ] Every core user journey passes with 3D disabled (M8 exit check).
+- [ ] Every core user journey passes with 3D disabled (M8 exit check). Journeys A, B and C pass in the web app's journey tests, which never load the 3D view; D and E have no screens until their API exists (M7).
 
 ## Reconsider when
 

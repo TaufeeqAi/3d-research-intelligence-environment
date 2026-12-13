@@ -2,11 +2,9 @@ import type { ApiClient, ReadinessResponse } from "@research/api-client";
 import { Panel, StatusBadge, type StatusTone } from "@research/ui";
 import { useQuery } from "@tanstack/react-query";
 
-import { api } from "../api";
-
 type ReadinessResult = { reachable: true; body: ReadinessResponse } | { reachable: false };
 
-export function SystemStatus({ client = api }: { client?: ApiClient }) {
+export function SystemStatus({ client }: { client: ApiClient }) {
   const health = useQuery({
     queryKey: ["system", "health"],
     queryFn: async () => {

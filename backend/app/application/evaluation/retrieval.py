@@ -1,10 +1,12 @@
-"""The retrieval comparison experiment, configurations A to D (Benchmark Specification §8).
+"""The retrieval comparison experiment, configurations A to R (Benchmark Specification §8).
 
 A run takes gold questions and a project whose papers are ingested and indexed, retrieves for
 every question under every configuration, and scores the ranked chunks against the gold spans
 (Metric Definitions §6). The same questions, the same index and the same code path as a user's
-search are used; only the retrieval mode differs, and D adds graph leads to C. The result is
-stored as an evaluation run with the versions of everything that produced it.
+search are used. A, B and C differ only in the retrieval mode. D adds graph leads to C. E adds
+the graph and both GraphRAG searches to every question; R lets the router choose among all
+paths, as search and ask do. The result is stored as an evaluation run with the versions of
+everything that produced it, and with how often each path ran.
 
 Gold spans are aligned to the parse run the chunks were cut from: text spans by locating their
 ``exact_text``, table spans by their table label. A span that cannot be aligned, or whose paper
@@ -13,12 +15,14 @@ benchmark that silently loses its hard items reports numbers nobody should trust
 """
 
 import time
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
 from app.application.access import Clock, utc_now
+from app.application.graphrag.retrieval import current_build
 from app.application.library.documents import load_parse_output
 from app.application.ports import BlobStore, UnitOfWork, UnitOfWorkFactory
 from app.application.retrieval.service import Corpus, RetrievalService, check_question
@@ -37,6 +41,12 @@ from app.domain.evaluation.retrieval_metrics import (
     score_question,
     summarize,
     value_tokens,
+)
+from app.domain.research.routing import (
+    GRAPHRAG_PATHS,
+    OPTIONAL_PATHS,
+    PathRequest,
+    RetrievalPath,
 )
 from app.domain.retrieval.models import IndexScope, RetrievalMode
 from app.domain.retrieval.records import EvaluationRun
@@ -58,6 +68,17 @@ class RetrievalConfiguration:
     use_planner: bool = False
     use_reranker: bool = False
     use_graph: bool = False
+    # Paths besides text that run for every question, and paths the router may add.
+    required: frozenset[RetrievalPath] = frozenset()
+    routed: frozenset[RetrievalPath] = frozenset()
+
+    @property
+    def paths(self) -> PathRequest:
+        return PathRequest(self.required, self.routed)
+
+    @property
+    def uses_communities(self) -> bool:
+        return bool(GRAPHRAG_PATHS & (self.required | self.routed))
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -67,6 +88,7 @@ class RetrievalConfiguration:
             "use_planner": self.use_planner,
             "use_reranker": self.use_reranker,
             "use_graph": self.use_graph,
+            **self.paths.as_json(),
         }
 
 
@@ -81,8 +103,24 @@ GRAPH = RetrievalConfiguration(
     "Hybrid fused with structured graph retrieval (citations and entity relations)",
     use_graph=True,
 )
+GRAPHRAG = RetrievalConfiguration(
+    "E",
+    RetrievalMode.HYBRID,
+    "Hybrid fused with graph retrieval and GraphRAG local and global search, for every question",
+    required=frozenset(
+        {RetrievalPath.GRAPH, RetrievalPath.GRAPHRAG_LOCAL, RetrievalPath.GRAPHRAG_GLOBAL}
+    ),
+)
+ROUTED = RetrievalConfiguration(
+    "R",
+    RetrievalMode.HYBRID,
+    "Hybrid with the paths the router chooses for each question (structured, graph, GraphRAG)",
+    routed=frozenset(OPTIONAL_PATHS),
+)
 # Benchmark specification §8: the baselines, then the configurations each milestone adds.
 CONFIGURATIONS: tuple[RetrievalConfiguration, ...] = (*BASELINES, GRAPH)
+# GraphRAG needs a built community index; runs that compare it ask for these.
+GRAPHRAG_CONFIGURATIONS: tuple[RetrievalConfiguration, ...] = (*CONFIGURATIONS, GRAPHRAG, ROUTED)
 
 
 @dataclass(slots=True)
@@ -142,9 +180,13 @@ class RetrievalEvaluation:
         scope = IndexScope(tenant_id, workspace_id)
         results: dict[str, list[QuestionScores]] = {c.name: [] for c in configurations}
         latencies: dict[str, list[float]] = {c.name: [] for c in configurations}
+        paths: dict[str, Counter[str]] = {c.name: Counter() for c in configurations}
+        community_index: dict[str, Any] | None = None
         with self._uow.begin(tenant_id) as uow:
             self._retrieval.project(uow, workspace_id, project_id)
             corpus = self._retrieval.corpus(uow, workspace_id, project_id)
+            if any(configuration.uses_communities for configuration in configurations):
+                community_index = self._community_index(uow, workspace_id)
             alignment = self._align(uow, tenant_id, workspace_id, corpus, scored)
             for configuration in configurations:
                 for question in scored:
@@ -159,8 +201,11 @@ class RetrievalEvaluation:
                         use_planner=configuration.use_planner,
                         use_reranker=configuration.use_reranker,
                         use_graph=configuration.use_graph,
+                        paths=configuration.paths,
                     )
                     latencies[configuration.name].append((self._timer() - before) * 1000.0)
+                    if retrieved.routing is not None:
+                        paths[configuration.name].update(p.value for p in retrieved.routing.paths)
                     ranked = [
                         RankedChunk(
                             paper_version_id=hit.chunk.paper_version_id,
@@ -178,6 +223,11 @@ class RetrievalEvaluation:
                     )
 
         outputs = self._report(scored, configurations, results, latencies, alignment, corpus)
+        for configuration in configurations:
+            # How many questions each path ran for: routing is part of what is measured.
+            outputs["configurations"][configuration.name]["paths_run"] = dict(
+                sorted(paths[configuration.name].items())
+            )
         outputs["excluded_questions"] = [
             {"question_id": question.question_id, "reason": "no gold spans (negative answer)"}
             for question in chosen
@@ -201,6 +251,7 @@ class RetrievalEvaluation:
                 "workspace_id": str(workspace_id),
                 "project_id": str(project_id),
                 "question_ids": [question.question_id for question in scored],
+                **({"graphrag_index": community_index} if community_index else {}),
             },
             outputs=outputs,
             versions=self._retrieval.versions(),
@@ -215,6 +266,27 @@ class RetrievalEvaluation:
         return run
 
     # ----------------------------------------------------------------------- alignment
+    @staticmethod
+    def _community_index(uow: UnitOfWork, workspace_id: UUID) -> dict[str, Any]:
+        """The community index the GraphRAG searches use, as recorded with the run.
+
+        Without one, community search adds nothing, and a configuration with GraphRAG would
+        quietly measure something else; the run is refused instead. A stale build is used and
+        recorded as stale.
+        """
+        index, stale = current_build(uow, workspace_id)
+        if index is None:
+            raise InvalidInputError(
+                "configurations with GraphRAG search need a community index of the workspace; "
+                "build one first (build-graphrag-index)"
+            )
+        return {
+            "index_id": str(index.id),
+            "version": index.version,
+            "stale": stale,
+            "versions": dict(index.versions),
+        }
+
     def _align(
         self,
         uow: UnitOfWork,

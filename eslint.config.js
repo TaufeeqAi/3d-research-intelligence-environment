@@ -27,6 +27,11 @@ export default defineConfig([
     extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
   },
   {
+    // Test helpers are never hot-reloaded.
+    files: ["**/*.test.{ts,tsx}", "**/src/test/**/*.{ts,tsx}"],
+    rules: { "react-refresh/only-export-components": "off" },
+  },
+  {
     files: ["scripts/**/*.mjs", "**/*.config.{js,ts}"],
     languageOptions: { globals: { ...globals.node } },
   },

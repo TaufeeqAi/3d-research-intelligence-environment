@@ -7,7 +7,7 @@
 | Date | 2026-12-09 |
 | Owner | Scientific data architecture |
 | Status | Implemented (milestone M5) |
-| Related | [Scientific Ontology](../research/scientific-ontology.md) §3.7, §4, §6, §8, [Retrieval](retrieval.md), [Ingestion and Extraction](ingestion.md), [Canonical Data Platform](data-platform.md), ADR-008, ADR-009, ADR-013, ADR-018 |
+| Related | [Scientific Ontology](../research/scientific-ontology.md) §3.7, §4, §6, §8, [Retrieval](retrieval.md), [GraphRAG and Corpus Intelligence](graphrag.md), [Ingestion and Extraction](ingestion.md), [Canonical Data Platform](data-platform.md), ADR-008, ADR-009, ADR-013, ADR-018, ADR-024 |
 
 This document describes how the platform reads relationships and citations from ingested papers, how it keeps them as canonical records, how it projects them into a queryable graph that can always be rebuilt, how people correct the graph, and how retrieval uses it.
 
@@ -159,8 +159,11 @@ Graph retrieval is **off by default**, as ADR-008 requires until the curated ben
 | `GET /workspaces/{w}/papers/{id}/citation-graph?direction=cites\|cited_by&depth=&project_id=` | Citation walk |
 | `GET /workspaces/{w}/entities/{id}/papers?predicate=&project_id=` | Papers of an entity, with evidence |
 | `GET /workspaces/{w}/paper-versions/{v}/relationships`, `.../citations` | Canonical relationships and citations of a version |
+| `GET /workspaces/{w}/relationships?review_status=&predicate=` | Relationships waiting for review, newest first (M8) |
 | `GET /workspaces/{w}/relationships/{id}`, `POST .../review` | A relationship with its evidence; review it |
 | `GET /workspaces/{w}/entity-merge-candidates`, `POST /entities/{id}/merge`, `POST /entity-merges/{id}/revert`, `GET /entities/{id}/history` | Entity resolution |
+
+Relationships carry `subject_label` and `object_label`: the name of the entity, the title of the paper or version, or the label of the claim, experiment or result at each end, resolved in batches (M8).
 
 Reads need read access to the workspace; reviews and merges need the review permission.
 
@@ -190,15 +193,17 @@ The cost shows on lookup questions about a common metric. On "What FVD does Worl
 
 **What this shows, and what it does not.** The fixture was written to contain the situation graph retrieval addresses, by one annotator, with synthetic papers of a few sentences. It shows that the mechanism works end to end and satisfies the ADR-008 criterion "D improves on C on a relational task" on a fixture. It does not show how often the situation occurs in real papers or how much D helps there, and the loss on lookup questions shows that D should not be used for every question. Graph retrieval therefore stays off by default until it is measured on the curated benchmark, and the next step is to use it only for questions the plan recognizes as relational.
 
+Since M6 the router proposes graph retrieval for such questions only: citation questions about a named paper, and questions asking which papers connect to a named entity ([Retrieval](retrieval.md) §5.1, ADR-024). It runs when the deployment adds `graph` to `RESEARCH_ROUTED_PATHS` or the request requires it; configuration R measures it routed.
+
 ## 14. Limits of this milestone
 
 | Limit | Consequence | Planned |
 |---|---|---|
 | Measured on a synthetic fixture only | Gains on real papers are unknown | Curated benchmark (Benchmark Specification §9) |
-| Graph leads are used for every question when `use_graph` is set | Lookup questions about common entities can lose rank | Use graph retrieval by query intent (M6) |
+| Routing to graph retrieval is not enabled by default | The router proposes it only for relational questions (M6), but it runs only where `RESEARCH_ROUTED_PATHS` includes `graph` or the request requires it; `use_graph` still adds it to every question | Enable once configuration R beats C on relational questions of the curated benchmark without losing on lookups |
 | Reference parsing is rule-based | Checked by hand on two real papers: Genie (author-year) gave 95 entries, one of them the page's running title, and 96 citing sentences for 64 entries; DreamerV3 gave all 66 numbered entries but **one** citing sentence, because it cites with superscript numbers, which the reader does not recognize. Unusual layouts and two-column reference lists read out of order are also missed | Superscript markers from the parser's font sizes; GROBID or a model-based reader behind the same output, measured on the benchmark |
 | Resolution is within the workspace | A citation of a paper not in the workspace is kept unresolved; no external lookup | External metadata sources with the corpus registry |
 | `uses_dataset` and metadata-only authors are inferences | They are never accepted without a person | Model-based support check for relationships |
 | Merge candidates use names only | Two names for one method that share no alias or acronym are not suggested | Embedding-based candidates, still decided by a person |
-| No whole-graph algorithms | No communities or centrality yet | Offline jobs over exported subgraphs (ADR-008, ADR-013) |
+| No centrality | Communities are built from the projection by the GraphRAG index (M6, [GraphRAG](graphrag.md)); no centrality or other whole-graph measures | Offline jobs when a use is shown (ADR-008) |
 | Traversal runs in SQL | Deep or wide traversals are bounded rather than fast | ADR-009 measures when a graph engine is warranted |

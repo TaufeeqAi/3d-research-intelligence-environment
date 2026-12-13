@@ -18,12 +18,20 @@ from types import FrameType
 
 from app import __version__
 from app.application.graph.projection import ENTITY_EVENTS, REVIEWED_EVENT, GraphProjector
+from app.application.graphrag.indexer import GraphRagIndexer
 from app.application.ingestion.pipeline import IngestionPipeline
 from app.application.ports import OutboxMessage, WorkQueue
 from app.application.retrieval.indexing import INGESTED_EVENT
-from app.composition import blob_store_factory, graph_stack, ingestion_pipeline, retrieval_stack
+from app.composition import (
+    blob_store_factory,
+    graph_stack,
+    graphrag_stack,
+    ingestion_pipeline,
+    retrieval_stack,
+)
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
+from app.domain.graphrag.models import BUILD_REQUESTED
 from app.infrastructure.postgres.database import Database
 from app.infrastructure.postgres.repositories.ingestion import PostgresWorkQueue
 from app.infrastructure.postgres.unit_of_work import PostgresUnitOfWorkFactory
@@ -108,13 +116,23 @@ class Worker:
         logger.info("worker.stopped", worker_id=self._worker_id)
 
 
-def graph_handlers(index: EventHandler, projector: GraphProjector) -> dict[str, EventHandler]:
-    """The events each projection subscribes to."""
-    return {
-        INGESTED_EVENT: fan_out(index, projector.handle_ingested),
-        **dict.fromkeys(ENTITY_EVENTS, projector.handle_entity_changed),
-        REVIEWED_EVENT: projector.handle_relationship_reviewed,
+def graph_handlers(
+    index: EventHandler, projector: GraphProjector, communities: GraphRagIndexer | None = None
+) -> dict[str, EventHandler]:
+    """The events each projection subscribes to.
+
+    The community index follows the graph: a change to the graph marks it stale, after the
+    graph itself has been updated, and a requested build runs here.
+    """
+    stale: tuple[EventHandler, ...] = (communities.handle_graph_changed,) if communities else ()
+    handlers: dict[str, EventHandler] = {
+        INGESTED_EVENT: fan_out(index, projector.handle_ingested, *stale),
+        **dict.fromkeys(ENTITY_EVENTS, fan_out(projector.handle_entity_changed, *stale)),
+        REVIEWED_EVENT: fan_out(projector.handle_relationship_reviewed, *stale),
     }
+    if communities is not None:
+        handlers[BUILD_REQUESTED] = communities.handle_build_requested
+    return handlers
 
 
 def fan_out(*handlers: EventHandler) -> EventHandler:
@@ -147,15 +165,18 @@ def build_worker(settings: Settings, database: Database) -> Worker:
     stores = blob_store_factory(settings)
     stack = retrieval_stack(settings, units_of_work, stores)
     graph = graph_stack(units_of_work, stores)
+    communities = graphrag_stack(settings, units_of_work)
     return Worker(
         PostgresWorkQueue(database.engine),
         ingestion_pipeline(settings, units_of_work),
         worker_id=default_worker_id(),
         lease_seconds=settings.worker_lease_seconds,
         poll_seconds=settings.worker_poll_seconds,
-        # The search index and the knowledge graph follow the canonical records through the
-        # outbox (ADR-018).
-        handlers=graph_handlers(stack.indexing.handle_ingested, graph.projector),
+        # The search index, the knowledge graph and the community index follow the canonical
+        # records through the outbox (ADR-018).
+        handlers=graph_handlers(
+            stack.indexing.handle_ingested, graph.projector, communities.indexer
+        ),
     )
 
 

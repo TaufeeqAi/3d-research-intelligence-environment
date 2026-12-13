@@ -14,7 +14,7 @@ from uuid import UUID
 
 from app.domain.retrieval.models import RetrievalMode
 
-RULE_PLANNER = "rules-1"
+RULE_PLANNER = "rules-2"
 MAX_SUBQUERIES = 6
 
 
@@ -77,6 +77,13 @@ _PART_BREAK = re.compile(
     re.IGNORECASE,
 )
 _TITLE_BREAK = re.compile(r"\s*[:\u2013\u2014]\s+|\s+-\s+")
+# A named paper used as a landmark: the question asks about the papers around it, so it is
+# not searched within that paper alone.
+NEIGHBOURHOOD_CUE = re.compile(
+    r"\b(related to|similar to|(?:papers|works|methods|approaches) like|"
+    r"in the same (?:area|line of work|community) as|close to)\b",
+    re.IGNORECASE,
+)
 
 
 def short_name(title: str) -> str | None:
@@ -122,7 +129,8 @@ class RuleBasedPlanner:
         mode = RetrievalMode.KEYWORD if _QUOTED.search(question) else default_mode
         parts = _parts(question)
 
-        if len(mentioned) == 1:
+        landmark = len(mentioned) == 1 and NEIGHBOURHOOD_CUE.search(question) is not None
+        if len(mentioned) == 1 and not landmark:
             scope = frozenset(mentioned)
             queries = [SubQuery(part, scope) for part in parts]
             intent = Intent.SINGLE_PAPER

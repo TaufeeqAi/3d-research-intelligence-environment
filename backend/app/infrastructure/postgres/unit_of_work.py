@@ -27,6 +27,7 @@ from app.domain.vocabulary import ActorKind, RecordStatus, Role
 from app.infrastructure.postgres.repositories.claims import PostgresClaimRepository
 from app.infrastructure.postgres.repositories.extraction import PostgresExtractionRepository
 from app.infrastructure.postgres.repositories.graph import PostgresGraphRepository
+from app.infrastructure.postgres.repositories.graphrag import PostgresGraphRagRepository
 from app.infrastructure.postgres.repositories.identity import PostgresIdentityRepository
 from app.infrastructure.postgres.repositories.ingestion import PostgresIngestionRepository
 from app.infrastructure.postgres.repositories.library import PostgresLibraryRepository
@@ -157,6 +158,7 @@ class PostgresUnitOfWork:
         self._extraction = PostgresExtractionRepository(connection)
         self._retrieval = PostgresRetrievalRepository(connection)
         self._graph = PostgresGraphRepository(connection)
+        self._graphrag = PostgresGraphRagRepository(connection)
         self._activity = PostgresActivityLog(connection, tenant_id)
 
     @property
@@ -186,6 +188,10 @@ class PostgresUnitOfWork:
     @property
     def graph(self) -> PostgresGraphRepository:
         return self._graph
+
+    @property
+    def graphrag(self) -> PostgresGraphRagRepository:
+        return self._graphrag
 
     @property
     def activity(self) -> PostgresActivityLog:

@@ -300,6 +300,15 @@ def test_commands_fail_with_a_message_instead_of_a_traceback(
     assert cli.main([*arguments, "--questions", str(tmp_path)]) == 1
     assert "no question files" in capsys.readouterr().err
 
+    # GraphRAG configurations without a community index would measure something else.
+    arguments = [*arguments, "--questions", str(FIXTURE), "--configurations"]
+    assert cli.main([*arguments, "C,E"]) == 1
+    assert "need a community index" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as usage:
+        cli.main([*arguments, "C,Z"])
+    assert usage.value.code == 2
+    assert "unknown: Z" in capsys.readouterr().err
+
     # An index that lives inside one process is of no use to a separate command.
     in_memory = Settings(_env_file=None, environment="test", vector_backend="memory")
     monkeypatch.setattr(cli, "get_settings", lambda: in_memory)

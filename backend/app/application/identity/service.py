@@ -35,6 +35,11 @@ class IdentityService:
             raise UnauthenticatedError("this identity is not registered or is not active")
         return principal
 
+    def organization_names(self, principal: Principal) -> dict[UUID, str]:
+        """Names of the organizations the caller holds a role in."""
+        with self._uow.begin(principal.tenant_id) as uow:
+            return uow.identity.organization_names(list(principal.roles))
+
     # ------------------------------------------------------------------ workspaces
     def list_workspaces(self, principal: Principal) -> list[Workspace]:
         with self._uow.begin(principal.tenant_id) as uow:
@@ -138,6 +143,27 @@ class IdentityService:
                     project_id=project_id,
                     after={"paper_id": str(paper_id)},
                 )
+
+    def remove_paper_from_project(
+        self, principal: Principal, workspace_id: UUID, project_id: UUID, paper_id: UUID
+    ) -> None:
+        """Take a paper out of a project. The paper stays in the library, with everything
+        extracted from it; it is no longer searched or answered from in this project."""
+        with self._uow.begin(principal.tenant_id) as uow:
+            workspace = open_workspace(uow, principal, workspace_id, Permission.MANAGE_PROJECTS)
+            if uow.identity.get_project(workspace_id, project_id) is None:
+                raise NotFoundError("project", project_id)
+            if not uow.identity.remove_project_paper(project_id, paper_id):
+                raise NotFoundError("paper in project", paper_id)
+            uow.activity.record(
+                actor=principal,
+                action="project.paper_removed",
+                object_type="project",
+                object_id=project_id,
+                workspace_id=workspace.id,
+                project_id=project_id,
+                before={"paper_id": str(paper_id)},
+            )
 
     def list_project_papers(
         self, principal: Principal, workspace_id: UUID, project_id: UUID

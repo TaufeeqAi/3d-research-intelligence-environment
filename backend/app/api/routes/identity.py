@@ -6,18 +6,25 @@ from app.api import schemas
 from app.api.dependencies import IdentityDep, PrincipalDep
 from app.api.errors import ERROR_RESPONSES
 from app.api.routes.library import paper_out
+from app.domain.identity.policy import ROLE_PERMISSIONS
 
 router = APIRouter(tags=["identity"], responses=ERROR_RESPONSES)
 
 
 @router.get("/me", operation_id="getMe")
-def get_me(principal: PrincipalDep) -> schemas.Me:
+def get_me(principal: PrincipalDep, identity: IdentityDep) -> schemas.Me:
+    names = identity.organization_names(principal)
     return schemas.Me(
         user_id=principal.user_id,
         tenant_id=principal.tenant_id,
         display_name=principal.display_name,
         roles=[
-            schemas.RoleAssignment(organization_id=organization_id, role=role)
+            schemas.RoleAssignment(
+                organization_id=organization_id,
+                organization_name=names.get(organization_id, ""),
+                role=role,
+                permissions=sorted(ROLE_PERMISSIONS[role]),
+            )
             for organization_id, role in principal.roles.items()
         ],
     )
@@ -98,3 +105,19 @@ def add_project_paper(
 ) -> None:
     """Select a library paper into a project. Repeating the call changes nothing."""
     identity.add_paper_to_project(principal, workspace_id, project_id, paper_id)
+
+
+@router.delete(
+    "/workspaces/{workspace_id}/projects/{project_id}/papers/{paper_id}",
+    operation_id="removeProjectPaper",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def remove_project_paper(
+    workspace_id: UUID,
+    project_id: UUID,
+    paper_id: UUID,
+    principal: PrincipalDep,
+    identity: IdentityDep,
+) -> None:
+    """Take a paper out of a project. It stays in the library with everything extracted."""
+    identity.remove_paper_from_project(principal, workspace_id, project_id, paper_id)

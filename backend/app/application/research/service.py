@@ -13,9 +13,14 @@ the passage it names (V1), the resulting span resolving under locator rules R1 t
 every number of the statement printed in its quotations (V2, C5). A statement that is not itself
 a quotation also needs the independent support check (V3, C4). Everything else is returned in a
 separate list with the reason, never mixed into the answer.
+
+When the question is about reported results, the answer also carries them as a table computed
+by code: each result with its conditions and its comparability with the best one. A statement
+that states a result's value and cites its evidence is linked to that result, so its number is
+read with the conditions it was measured under (requirement C3).
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -53,6 +58,8 @@ from app.domain.research.models import (
     Passage,
     SupportBasis,
 )
+from app.domain.research.routing import GRAPHRAG_PATHS, RetrievalPath
+from app.domain.research.structured import results_stated
 from app.domain.research.validation import (
     is_table_row,
     is_verbatim,
@@ -75,6 +82,10 @@ _LIMITATIONS = (
     "Only the papers selected into this project and already indexed were searched.",
     "Reference lists and acknowledgements are not searched.",
     "No search for counter-evidence was run for this answer.",
+)
+_STALE_INDEX = (
+    "The community index was built before the latest changes to the knowledge graph; "
+    "themes may be missing recent papers."
 )
 
 
@@ -128,6 +139,15 @@ class _Checked:
         return self.basis is not None and not self.reasons
 
 
+# Told what a run has done so far: the stage name and a few counts. Called on the thread
+# that runs the question; it must not raise.
+ProgressListener = Callable[[str, Mapping[str, Any]], None]
+
+
+def _ignore(_stage: str, _data: Mapping[str, Any]) -> None:
+    return None
+
+
 class ResearchService:
     def __init__(
         self,
@@ -179,6 +199,12 @@ class ResearchService:
             self._retrieval.project(uow, workspace_id, project_id)
             return uow.retrieval.list_runs(RESEARCH, project_id, limit, offset)
 
+    def check_project(self, principal: Principal, workspace_id: UUID, project_id: UUID) -> None:
+        """Raise what ask() would raise for a project the caller cannot ask about."""
+        with self._uow.begin(principal.tenant_id) as uow:
+            open_workspace(uow, principal, workspace_id, Permission.READ)
+            self._retrieval.project(uow, workspace_id, project_id)
+
     # --------------------------------------------------------------------------- ask
     def ask(
         self,
@@ -190,9 +216,17 @@ class ResearchService:
         mode: RetrievalMode | None = None,
         top_k: int | None = None,
         paper_ids: Sequence[UUID] | None = None,
+        paths: Collection[RetrievalPath] | None = None,
+        progress: ProgressListener = _ignore,
     ) -> RunRecord:
+        """Answer a question from the project's papers; ``progress`` hears each stage.
+
+        ``paths`` runs exactly those retrieval paths besides text; without it the router
+        chooses among the configured ones.
+        """
         text = check_question(question)
         limit = top_k or self._settings.top_k
+        request = self._retrieval.routed(paths)
         scope = IndexScope(principal.tenant_id, workspace_id)
         with self._uow.begin(principal.tenant_id) as uow:
             open_workspace(uow, principal, workspace_id, Permission.READ)
@@ -207,6 +241,7 @@ class ResearchService:
                     "top_k": limit,
                     "max_statements": self._settings.max_statements,
                     "token_budget": self._settings.token_budget,
+                    "paths": request.as_json(),
                 },
                 inputs={
                     "question": text,
@@ -217,12 +252,31 @@ class ResearchService:
                 created_by=principal.user_id,
             )
             uow.retrieval.add_run(RESEARCH, run)
+        progress("started", {"run_id": str(run.id), "papers_in_scope": len(corpus.papers)})
 
         try:
             with self._uow.begin(principal.tenant_id) as uow:
                 retrieved = self._retrieval.retrieve(
-                    uow, scope, corpus, text, mode=mode, top_k=limit, paper_ids=paper_ids
+                    uow,
+                    scope,
+                    corpus,
+                    text,
+                    mode=mode,
+                    top_k=limit,
+                    paper_ids=paper_ids,
+                    paths=request,
                 )
+            progress(
+                "retrieved",
+                {
+                    "passages": len(retrieved.hits),
+                    "mode": retrieved.mode.value,
+                    "queries": [query.text for query in retrieved.plan.queries],
+                    "paths": [path.value for path in retrieved.routing.paths]
+                    if retrieved.routing
+                    else ["text"],
+                },
+            )
             passages = [
                 Passage(
                     key=f"E{hit.rank}",
@@ -236,7 +290,10 @@ class ResearchService:
                 for hit in retrieved.hits
             ]
             draft = self._draft(text, passages)
+            progress("drafted", {"statements": len(draft.statements)})
             checked = self._check(principal, workspace_id, passages, draft)
+            supported = sum(1 for item in checked if item.supported)
+            progress("checked", {"supported": supported, "unsupported": len(checked) - supported})
         except IngestionFailure as failure:
             return self._fail(run, failure.failure_class, failure.detail)
         except InvalidInputError:
@@ -545,6 +602,7 @@ def _answer(
     unsupported: list[dict[str, Any]] = []
     records: list[CitationRecord] = []
     numbers: dict[UUID, int] = {}
+    result_rows = retrieved.structured.rows if retrieved.structured else ()
 
     for item in checked:
         if not item.supported:
@@ -601,14 +659,17 @@ def _answer(
                 )
             markers.append(numbers[span_id])
             records.append(CitationRecord(span_id, len(statements), ordinal, status, layers))
+        cited_chunks = {located.passage.chunk.id for located in item.located}
         statements.append(
             {
                 "ordinal": len(statements),
                 "text": item.statement.text,
                 "basis": item.basis.value if item.basis else None,
                 "citations": markers,
+                "results": [str(result) for result in results_stated(
+                    item.statement.text, cited_chunks, result_rows)],
             }
-        )
+        )  # fmt: skip
 
     if not statements:
         status_value = AnswerStatus.INSUFFICIENT_EVIDENCE
@@ -628,13 +689,10 @@ def _answer(
         "citations": citations,
         "unsupported": unsupported,
         "note": draft.note,
-        "coverage": {
-            **corpus.as_json(),
-            "retrieval_mode": retrieved.mode.value,
-            "queries": [query.text for query in retrieved.plan.queries],
-            "passages_considered": len(passages),
-            "limitations": list(_LIMITATIONS),
-        },
+        "comparisons": [c.as_json() for c in retrieved.structured.comparisons]
+        if retrieved.structured
+        else [],
+        "coverage": _coverage(corpus, retrieved, passages),
         "retrieval": retrieved.as_json(),
         "usage": {
             "input_tokens": draft.input_tokens,
@@ -645,3 +703,32 @@ def _answer(
         },
     }
     return outputs, records
+
+
+def _coverage(corpus: Corpus, retrieved: Retrieved, passages: Sequence[Passage]) -> dict[str, Any]:
+    """What was searched, by which paths, and what that leaves out."""
+    limitations = list(_LIMITATIONS)
+    communities: list[dict[str, Any]] = []
+    for path in sorted(GRAPHRAG_PATHS):
+        found = retrieved.notes.get(path.value)
+        if not found:
+            continue
+        if found.get("stale") and _STALE_INDEX not in limitations:
+            limitations.append(_STALE_INDEX)
+        communities.extend(
+            {**community, "path": path.value, "index_version": found.get("index_version")}
+            for community in found.get("communities", [])
+        )
+    routing = retrieved.routing
+    return {
+        **corpus.as_json(),
+        "retrieval_mode": retrieved.mode.value,
+        "queries": [query.text for query in retrieved.plan.queries],
+        "passages_considered": len(passages),
+        "paths": [path.value for path in routing.paths] if routing else ["text"],
+        "path_reasons": {path.value: reason for path, reason in routing.reasons.items()
+                         if path in routing.paths} if routing else {},
+        # Communities whose evidence was searched; their reports are a guide, never cited.
+        "communities": communities,
+        "limitations": limitations,
+    }  # fmt: skip

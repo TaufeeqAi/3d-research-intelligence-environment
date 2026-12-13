@@ -195,6 +195,35 @@ def sample_paper(*, title: str = "WorldSim: Latent Video World Models", marker: 
     return builder.build()
 
 
+def table_paper(title: str, method: str, dataset: str, fvd: str) -> bytes:
+    """A one-page paper whose results table reports ``method``'s FVD on ``dataset``, for
+    comparing results across papers."""
+    builder = PdfBuilder(title=title)
+    page = builder.page()
+    page.text(72, 60, title, size=16, bold=True)
+    page.text(72, 84, "Eve Modeller", size=10)
+    page.text(72, 110, "Abstract", size=11, bold=True)
+    top = page.paragraph(
+        72, 126, f"We present {method}, a video prediction model evaluated on {dataset}."
+    )
+    page.text(72, top + 6, "1 Experiments", size=12, bold=True)
+    top = page.paragraph(
+        72, top + 26, f"{method} achieves an FVD of {fvd} on {dataset} in our experiments."
+    )
+    page.text(72, top + 4, f"Table 1: Video prediction on {dataset}.", size=9)
+    table_top = top + 22
+    page.rule(72, 400, table_top)
+    page.text(80, table_top + 4, "Method", size=9, bold=True)
+    page.text(220, table_top + 4, "FVD", size=9, bold=True)
+    page.rule(72, 400, table_top + 18)
+    page.text(80, table_top + 22, method, size=9)
+    page.text(220, table_top + 22, fvd, size=9)
+    page.rule(72, 400, table_top + 38)
+    page.text(72, table_top + 52, "References", size=12, bold=True)
+    page.text(72, table_top + 72, "[1] F. Author. Video prediction benchmarks. 2024.", size=9)
+    return builder.build()
+
+
 def second_paper(*, marker: str = "") -> bytes:
     """A different paper on a different dataset, for questions that span two papers."""
     title = "DreamFlow: Diffusion World Models for Driving"
@@ -240,14 +269,42 @@ def second_paper(*, marker: str = "") -> bytes:
     return builder.build()
 
 
+@dataclass(frozen=True, slots=True)
+class ResultTable:
+    """A booktabs results table: a caption, a header row and one row per method."""
+
+    caption: str
+    columns: Sequence[str]
+    rows: Sequence[Sequence[str]]
+
+
+def _draw_table(page: Page, top: float, table: ResultTable) -> float:
+    """Draw the table under ``top``; returns the top of what follows it."""
+    page.text(72, top + 4, table.caption, size=9)
+    table_top = top + 22
+    page.rule(72, 400, table_top)
+    for column, name in enumerate(table.columns):
+        page.text(80 + column * 110, table_top + 4, name, size=9, bold=True)
+    page.rule(72, 400, table_top + 18)
+    for index, row in enumerate(table.rows):
+        for column, value in enumerate(row):
+            page.text(80 + column * 110, table_top + 22 + index * 14, value, size=9)
+    bottom = table_top + 22 + len(table.rows) * 14 + 2
+    page.rule(72, 400, bottom)
+    return bottom + 8
+
+
 def article(
     title: str,
     authors: Sequence[str],
     abstract: str,
     sections: Sequence[tuple[str, str]],
     references: Sequence[str],
+    *,
+    table: ResultTable | None = None,
 ) -> bytes:
-    """A one-page paper: numbered sections, then a numbered reference list.
+    """A one-page paper: numbered sections, an optional results table under the last one,
+    then a numbered reference list.
 
     The authors are printed under the title and stored in the document metadata, as a
     publisher's PDF does.
@@ -261,11 +318,15 @@ def article(
     for number, (heading, body) in enumerate(sections, start=1):
         page.text(72, top + 6, f"{number} {heading}", size=12, bold=True)
         top = page.paragraph(72, top + 26, body)
+    if table is not None:
+        top = _draw_table(page, top, table)
     page.text(72, top + 6, "References", size=12, bold=True)
     top += 26
     for number, entry in enumerate(references, start=1):
         page.text(72, top, f"[{number}] {entry}", size=9)
         top += 13
+    if top > page.height - 36:
+        raise ValueError(f"{title!r} does not fit on one page")
     return builder.build()
 
 
@@ -381,5 +442,180 @@ def citing_papers() -> dict[str, bytes]:
                 ),
             ],
             ["M. Pyramid. Optical flow estimation with pyramids. 2018."],
+        ),
+    }
+
+
+# ------------------------------------------------------------------- themed corpus
+# Six papers in two groups that share no dataset, metric, task or author: three on video
+# prediction for robot manipulation and three on driving video generation. In each group one
+# paper cites another by number only. The GraphRAG tests and the fixture benchmark in
+# tests/data/graphrag_benchmark read them.
+GRASPDREAM_ENTRY = (
+    "M. Grip and N. Arm. GraspDream: Action-Conditioned Video Prediction for Grasping. 2025."
+)
+LANEGEN_ENTRY = "T. Lane and U. Road. LaneGen: Lane-Aware Driving Video Generation. 2025."
+
+GRASPDREAM_PROPOSES = (
+    "We propose GraspDream, an action-conditioned video prediction model for robot grasping."
+)
+GRASPDREAM_BAIR = "GraspDream reaches an SSIM of 0.86 and a PSNR of 24.6 on BAIR Robot Pushing."
+PUSHWORLD_PROPOSES = (
+    "We propose PushWorld, a video prediction model trained on RoboNet that predicts the "
+    "outcome of a push."
+)
+PUSHWORLD_BAIR = "PushWorld reaches an SSIM of 0.84 and an LPIPS of 0.071 on BAIR Robot Pushing."
+ARMCAST_BUILDS_ON_GRASPDREAM = (
+    "We extend the action-conditioned predictor of [1] with a hierarchy of latent states."
+)
+ARMCAST_PROPOSES = "We propose ArmCast, a hierarchical forecaster for robot arms."
+ARMCAST_BAIR = (
+    "Fine-tuned on BAIR Robot Pushing, ArmCast keeps an SSIM above 0.80 for 30 predicted frames."
+)
+LANEGEN_PROPOSES = (
+    "We propose LaneGen, a video generation model conditioned on lane maps from nuScenes."
+)
+LANEGEN_FVD = "LaneGen reaches an FVD of 152 on nuScenes."
+CITYROLL_PROPOSES = (
+    "We propose CityRoll, a video generation model for city streets trained on Cityscapes."
+)
+CITYROLL_FRAMES = "CityRoll generates clips of 24 frames at 512 by 256 pixels."
+CITYROLL_FVD = (
+    "On nuScenes the generated drives score an FVD of 141, the lowest among the compared "
+    "generators."
+)
+TRAFFICTWIN_BUILDS_ON_LANEGEN = (
+    "We condition our generator on lane maps in the same way as [1] and add agents that follow "
+    "traffic rules."
+)
+TRAFFICTWIN_PROPOSES = "We propose TrafficTwin, a traffic-aware video generation model."
+TRAFFICTWIN_FVD = "Adding rule-following agents lowers the FVD on nuScenes from 152 to 133."
+
+
+def themed_papers() -> dict[str, bytes]:
+    """Two groups of three papers, for community detection and corpus-level questions."""
+    return {
+        "graspdream": article(
+            "GraspDream: Action-Conditioned Video Prediction for Grasping",
+            ["Mara Grip", "Nils Arm"],
+            "We predict how a scene changes while a robot grasps an object.",
+            [
+                (
+                    "Introduction",
+                    "Robots that plan grasps need to foresee the effect of their actions. "
+                    f"{GRASPDREAM_PROPOSES}",
+                ),
+                (
+                    "Method",
+                    "The gripper command is encoded with each frame, and ten future frames are "
+                    "predicted from two observed ones.",
+                ),
+                ("Experiments", GRASPDREAM_BAIR),
+            ],
+            ["P. Pixel. Stochastic variational frame forecasting. 2018."],
+            table=ResultTable(
+                "Table 1: Action-conditioned video prediction on BAIR Robot Pushing.",
+                ["Method", "SSIM", "PSNR"],
+                [["SV2P", "0.79", "22.1"], ["GraspDream", "0.86", "24.6"]],
+            ),
+        ),
+        "pushworld": article(
+            "PushWorld: Learning Pushing Dynamics from Video",
+            ["Omar Push", "Pia Robot"],
+            "We learn how pushed objects move from videos of a robot arm.",
+            [
+                (
+                    "Introduction",
+                    f"Pushing objects is a basic manipulation skill. {PUSHWORLD_PROPOSES}",
+                ),
+                (
+                    "Method",
+                    "A recurrent latent model rolls the push forward for eight steps and decodes "
+                    "each step into a frame.",
+                ),
+                ("Experiments", PUSHWORLD_BAIR),
+            ],
+            ["Q. Contact. Physics of planar pushing. 2016."],
+            table=ResultTable(
+                "Table 1: Video prediction on BAIR Robot Pushing.",
+                ["Method", "SSIM", "PSNR"],
+                [["PushWorld", "0.84", "23.9"]],
+            ),
+        ),
+        "armcast": article(
+            "ArmCast: Long-Horizon Forecasting for Robot Arms",
+            ["Rui Forecast", "Sia Motion"],
+            "We forecast long sequences of frames for planning robot arm motions.",
+            [
+                (
+                    "Introduction",
+                    "Forecasting many steps ahead lets an arm plan whole manipulation sequences. "
+                    f"{ARMCAST_BUILDS_ON_GRASPDREAM} {ARMCAST_PROPOSES}",
+                ),
+                (
+                    "Method",
+                    "A slow latent state summarizes the task while a fast one predicts the next "
+                    "frame. The whole model is first pretrained on the RoboNet collection of "
+                    "robot videos.",
+                ),
+                ("Experiments", ARMCAST_BAIR),
+            ],
+            [GRASPDREAM_ENTRY],
+        ),
+        "lanegen": article(
+            "LaneGen: Lane-Aware Driving Video Generation",
+            ["Tao Lane", "Uma Road"],
+            "We generate driving video that keeps to the road layout.",
+            [
+                (
+                    "Introduction",
+                    "Driving simulators need video that respects lanes and junctions. "
+                    f"{LANEGEN_PROPOSES}",
+                ),
+                (
+                    "Method",
+                    "Lane maps are rendered into the first frame, and sixteen frames are "
+                    "denoised at once.",
+                ),
+                ("Experiments", LANEGEN_FVD),
+            ],
+            ["V. Map. High-definition maps for automated driving. 2020."],
+            table=ResultTable(
+                "Table 1: Video generation on nuScenes.",
+                ["Method", "FVD"],
+                [["DriveGAN", "231"], ["LaneGen", "152"]],
+            ),
+        ),
+        "cityroll": article(
+            "CityRoll: Generating City Drives at Scale",
+            ["Wen City", "Xia Street"],
+            "We generate long drives through crowded city streets.",
+            [
+                (
+                    "Introduction",
+                    f"Urban driving scenes are crowded and varied. {CITYROLL_PROPOSES}",
+                ),
+                ("Method", f"{CITYROLL_FRAMES} Consecutive clips share their boundary frames."),
+                ("Experiments", CITYROLL_FVD),
+            ],
+            ["Y. Urban. Street scene understanding. 2016."],
+        ),
+        "traffictwin": article(
+            "TrafficTwin: Digital Twins of Road Traffic",
+            ["Zed Traffic", "Ana Twin"],
+            "We build digital twins of road traffic that move like real vehicles.",
+            [
+                (
+                    "Introduction",
+                    "A digital twin of traffic must reproduce how vehicles move. "
+                    f"{TRAFFICTWIN_BUILDS_ON_LANEGEN} {TRAFFICTWIN_PROPOSES}",
+                ),
+                (
+                    "Method",
+                    "Each agent follows a lane and keeps a safe gap to the vehicle ahead.",
+                ),
+                ("Experiments", TRAFFICTWIN_FVD),
+            ],
+            [LANEGEN_ENTRY],
         ),
     }

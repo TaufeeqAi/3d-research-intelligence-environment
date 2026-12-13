@@ -12,7 +12,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from app.application.access import Clock, open_workspace, utc_now
+from app.application.access import Clock, check_page, open_workspace, utc_now
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
 from app.domain.claims.models import can_transition
 from app.domain.common.errors import (
@@ -88,6 +88,20 @@ class EntityPaper:
             for span in edge.evidence_span_ids:
                 seen.setdefault(span)
         return list(seen)
+
+
+@dataclass(frozen=True, slots=True)
+class RelationshipRecord:
+    """A relationship with its evidence links and the names of what it connects.
+
+    A label is None when the record it names cannot be found by the caller's means (a
+    claim or result outside the current graph build); the identifiers are always present.
+    """
+
+    relationship: Relationship
+    evidence: list[EvidenceLink]
+    subject_label: str | None
+    object_label: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -280,25 +294,87 @@ class GraphService:
             return found[:limit]
 
     # ----------------------------------------------------------- canonical reads
+    @staticmethod
+    def _records(
+        uow: UnitOfWork, workspace_id: UUID, items: Sequence[Relationship]
+    ) -> list[RelationshipRecord]:
+        links: dict[UUID, list[EvidenceLink]] = defaultdict(list)
+        for link in uow.extraction.list_links("relationship_evidence", [r.id for r in items]):
+            links[link.owner_id].append(link)
+        refs: dict[RefType, set[UUID]] = defaultdict(set)
+        for item in items:
+            refs[item.subject_type].add(item.subject_id)
+            refs[item.object_type].add(item.object_id)
+        labels: dict[tuple[RefType, UUID], str] = {}
+        for entity_id, entity in uow.extraction.get_entities(refs[RefType.ENTITY]).items():
+            labels[(RefType.ENTITY, entity_id)] = entity.canonical_name
+        for paper_id, title in uow.library.paper_titles(workspace_id, refs[RefType.PAPER]).items():
+            labels[(RefType.PAPER, paper_id)] = title
+        for version, paper in uow.library.describe_versions(
+            workspace_id, refs[RefType.PAPER_VERSION]
+        ):
+            labels[(RefType.PAPER_VERSION, version.id)] = f"{paper.title} ({version.version_label})"
+        # Claims, experiments and results are named as the current graph build names them.
+        projection = uow.graph.projection(workspace_id)
+        if projection is not None:
+            for ref_type in (RefType.CLAIM, RefType.EXPERIMENT, RefType.RESULT):
+                if refs[ref_type]:
+                    found = uow.graph.find_nodes(projection.id, ref_type, refs[ref_type])
+                    for canonical, node in found.items():
+                        labels[(ref_type, canonical)] = node.label
+        return [
+            RelationshipRecord(
+                relationship=item,
+                evidence=links.get(item.id, []),
+                subject_label=labels.get((item.subject_type, item.subject_id)),
+                object_label=labels.get((item.object_type, item.object_id)),
+            )
+            for item in items
+        ]
+
     def relationship(
         self, principal: Principal, workspace_id: UUID, relationship_id: UUID
-    ) -> tuple[Relationship, list[EvidenceLink]]:
+    ) -> RelationshipRecord:
         with self._uow.begin(principal.tenant_id) as uow:
             open_workspace(uow, principal, workspace_id, Permission.READ)
             relationship = uow.graph.get_relationship(workspace_id, relationship_id)
             if relationship is None:
                 raise NotFoundError("relationship", relationship_id)
-            links = uow.extraction.list_links("relationship_evidence", [relationship.id])
-            return relationship, links
+            return self._records(uow, workspace_id, [relationship])[0]
 
     def version_relationships(
         self, principal: Principal, workspace_id: UUID, paper_version_id: UUID
-    ) -> list[Relationship]:
+    ) -> list[RelationshipRecord]:
         with self._uow.begin(principal.tenant_id) as uow:
             open_workspace(uow, principal, workspace_id, Permission.READ)
             if uow.library.get_version(workspace_id, paper_version_id) is None:
                 raise NotFoundError("paper version", paper_version_id)
-            return uow.graph.list_relationships(workspace_id, paper_version_ids=[paper_version_id])
+            items = uow.graph.list_relationships(workspace_id, paper_version_ids=[paper_version_id])
+            return self._records(uow, workspace_id, items)
+
+    def list_relationships(
+        self,
+        principal: Principal,
+        workspace_id: UUID,
+        *,
+        review_status: ReviewStatus | None = None,
+        predicate: Predicate | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[RelationshipRecord]:
+        """The workspace's relationships, newest first. With ``review_status=proposed`` this
+        is the queue of relationships waiting for a person."""
+        check_page(limit, offset)
+        with self._uow.begin(principal.tenant_id) as uow:
+            open_workspace(uow, principal, workspace_id, Permission.READ)
+            items = uow.graph.find_relationships(
+                workspace_id,
+                review_status=review_status,
+                predicate=predicate.value if predicate else None,
+                limit=limit,
+                offset=offset,
+            )
+            return self._records(uow, workspace_id, items)
 
     def version_citations(
         self, principal: Principal, workspace_id: UUID, paper_version_id: UUID
