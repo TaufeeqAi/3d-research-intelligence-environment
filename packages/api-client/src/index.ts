@@ -55,6 +55,18 @@ export type GraphNode = Schemas["GraphNode"];
 export type GraphEdge = Schemas["GraphEdge"];
 export type Subgraph = Schemas["Subgraph"];
 export type GraphPath = Schemas["GraphPath"];
+// The research map (ADR-028). Scene node and edge are prefixed so they do not clash with the
+// drawing types of @research/scene.
+export type GraphScene = Schemas["GraphScene"];
+export type GraphSceneNode = Schemas["SceneNode"];
+export type GraphSceneEdge = Schemas["SceneEdge"];
+export type SceneCommunity = Schemas["SceneCommunity"];
+export type SceneGranularity = Schemas["SceneGranularity"];
+export type GraphEdgeEvidence = Schemas["GraphEdgeEvidence"];
+export type GraphEdgeEvidenceList = Schemas["GraphEdgeEvidenceList"];
+export type EvidenceQuote = Schemas["EvidenceQuote"];
+export type SemanticLayout = Schemas["SemanticLayout"];
+export type SemanticPoint = Schemas["SemanticPoint"];
 export type Relationship = Schemas["Relationship"];
 export type Citation = Schemas["Citation"];
 export type EntityPaper = Schemas["EntityPaper"];

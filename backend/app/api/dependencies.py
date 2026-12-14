@@ -12,6 +12,7 @@ from app.application.analysis.gaps import GapService
 from app.application.analysis.hypotheses import HypothesisService
 from app.application.claims.service import ClaimService
 from app.application.extraction.service import ExtractionReadService
+from app.application.graph.scene import SceneService
 from app.application.graph.service import GraphService
 from app.application.graphrag.service import GraphRagService
 from app.application.identity.service import IdentityService
@@ -88,6 +89,10 @@ def get_graph_service(request: Request) -> GraphService:
     return cast(GraphService, request.app.state.graph)
 
 
+def get_scene_service(request: Request) -> SceneService:
+    return cast(SceneService, request.app.state.scenes)
+
+
 def get_graphrag_service(request: Request) -> GraphRagService:
     return cast(GraphRagService, request.app.state.graphrag)
 
@@ -135,6 +140,7 @@ IndexingDep = Annotated[IndexingService, Depends(get_indexing_service)]
 RetrievalDep = Annotated[RetrievalService, Depends(get_retrieval_service)]
 ResearchDep = Annotated[ResearchService, Depends(get_research_service)]
 GraphDep = Annotated[GraphService, Depends(get_graph_service)]
+SceneDep = Annotated[SceneService, Depends(get_scene_service)]
 GraphRagDep = Annotated[GraphRagService, Depends(get_graphrag_service)]
 ConflictsDep = Annotated[ConflictService, Depends(get_conflict_service)]
 GapsDep = Annotated[GapService, Depends(get_gap_service)]

@@ -9,6 +9,7 @@ import { paths } from "../routes";
 import { useSession } from "../session";
 import { BrandMark } from "./shell/BrandMark";
 import { CommandPalette } from "./shell/CommandPalette";
+import { useShellLocation } from "./shell/location";
 import { Sidebar } from "./shell/Sidebar";
 import { ThemeMenu, Topbar } from "./shell/Topbar";
 
@@ -79,6 +80,8 @@ function SignedInShell() {
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const closeNavigation = useCallback(() => setNavigationOpen(false), []);
+  // The research map fills the page edge to edge, under the top bar.
+  const immersive = useShellLocation().segment === "map";
 
   return (
     <div className="flex min-h-screen">
@@ -99,7 +102,11 @@ function SignedInShell() {
         <main
           id="main"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1440px] min-w-0 flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8"
+          className={
+            immersive
+              ? "w-full min-w-0 flex-1 outline-none"
+              : "mx-auto w-full max-w-[1440px] min-w-0 flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8"
+          }
         >
           <Outlet />
         </main>

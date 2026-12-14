@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Document | Web Research Workspace |
-| Version | 1.3 |
+| Version | 1.4 |
 | Date | 2026-12-14 |
 | Owner | Research experience |
-| Status | Implemented (milestone M8, with the screens of M6 and M7) |
-| Related | [Product Requirements](../product/product-requirements.md) §3, [Architecture Charter](architecture-charter.md) §2, [Retrieval](retrieval.md), [Scientific Knowledge Graph](knowledge-graph.md), [GraphRAG and Corpus Intelligence](graphrag.md), [Research Intelligence](research-intelligence.md), [Domain Specification](../research/domain-specification.md) §6, ADR-002, ADR-003, ADR-013, ADR-019, ADR-020, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026 |
+| Status | Implemented (milestone M8, with the screens of M6, M7 and M9) |
+| Related | [Product Requirements](../product/product-requirements.md) §3, [Architecture Charter](architecture-charter.md) §2, [Retrieval](retrieval.md), [Scientific Knowledge Graph](knowledge-graph.md), [GraphRAG and Corpus Intelligence](graphrag.md), [Research Intelligence](research-intelligence.md), [Research Map](visualization.md), [Domain Specification](../research/domain-specification.md) §6, ADR-002, ADR-003, ADR-013, ADR-019, ADR-020, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026, ADR-028 |
 
 This document describes the research screens of the web application (`apps/web`): what each screen does, which API it uses, how state is kept, how PDFs are shown with their evidence, how answers stream, how results are compared, and how conflicts, gaps and hypotheses are worked on. The desktop shell loads the same application (ADR-002, ADR-019).
 
@@ -50,7 +50,8 @@ Shareable context lives in the URL (charter, state ownership): a link to a reade
 | Path | Screen |
 |---|---|
 | `/sign-in?next=` | Development sign-in (`next` must be an internal path) |
-| `/system` | API and dependency health, sample 3D preview |
+| `/system` | API and dependency health |
+| `/lab/scene?nodes=&edges=&layout=&quality=&dimensions=` | The map engine's performance harness: a synthetic graph with a frame-rate and draw-call readout; calls no API |
 | `/` | Workspaces; create one where the role allows |
 | `/w/:w`, `/w/:w/overview` | The workspace at a glance (the bare workspace path opens it) |
 | `/w/:w/library` | Papers, upload |
@@ -60,6 +61,7 @@ Shareable context lives in the URL (charter, state ownership): a link to a reade
 | `/w/:w/evidence/:span` | Resolves a span to its version, then opens the reader |
 | `/w/:w/review` | Review queues for claims and relationships |
 | `/w/:w/entities?type=&q=`, `/w/:w/entities/:e` | Entities, possible duplicates, merges and their history |
+| `/w/:w/map?view=&display=&node=&edge=&focus=…` | The research map: the knowledge graph in 3D, 2D or as a table, with filters and the selection in the URL ([Research Map](visualization.md) §4, M9) |
 | `/w/:w/explore?node=&target=` | Neighbourhood of a node and paths to another |
 | `/w/:w/themes?level=&q=`, `/w/:w/themes/:community` | Themes of the corpus (GraphRAG communities) and one theme with its findings and members (M6) |
 | `/w/:w/projects`, `/w/:w/projects/:p/{papers,ask,search,results,runs,conflicts,gaps,hypotheses}` | Projects and their sections |
@@ -79,9 +81,9 @@ The screens are built from the components of `packages/ui` on Tailwind CSS v4 an
 
 | Part | What it does |
 |---|---|
-| Sidebar | The workspace switcher (each workspace with its organization), the workspace sections grouped as Workspace (Overview, Library, Ingestion, Review, Projects) and Knowledge (Entities, Explore, Themes), the workspace's projects, and System status. Below 1024 px it opens as a side sheet from the menu button. |
+| Sidebar | The workspace switcher (each workspace with its organization), the workspace sections grouped as Workspace (Overview, Library, Ingestion, Review, Projects) and Knowledge (Entities, Research map, Explore, Themes), the workspace's projects, and System status. Below 1024 px it opens as a side sheet from the menu button. |
 | Top bar | Breadcrumbs (workspace, section, project, project section), search, theme menu and the account menu (organizations and roles, System status, Sign out). |
-| Command palette | Ctrl+K or ⌘K, or the search box: every section, actions (upload papers, new project, switch theme, sign out), the workspace's projects, its papers by title or identifier (the first 200), and the other workspaces. |
+| Command palette | Ctrl+K or ⌘K, or the search box: every section, actions (upload papers, new project, switch theme, sign out), the workspace's projects, its papers by title or identifier (the first 200), the research map and each of its views, and the other workspaces. |
 | Overview | The workspace at a glance from one call (`GET /workspaces/{w}/overview`): papers and versions, the share processed, claims waiting for review, open conflicts and hypotheses; ingestion as a segmented bar with a legend of counts (it follows ingestion while papers are still being processed); recently added papers, the latest ingestion jobs, "Needs attention" links, projects and what the papers yielded. |
 | Sign-in | Checks the subject with the API before the session changes, so an unregistered or inactive subject is reported on the sign-in page ("No active user is registered with the subject …") instead of the page reloading. |
 
@@ -195,6 +197,10 @@ Actions follow the lifecycle of [Research Intelligence](research-intelligence.md
 
 A hypothesis drafted by the system carries the tag "System draft: waiting for a person" while it is a draft or proposed, and its page says that it was written by fixed rules from a gap analysis or a conflict assessment, that it is a proposal and not a finding, and that only a reviewer accepts it (requirement E4).
 
+## 6.4 The research map
+
+The research map (`/w/:w/map`, M9) draws the knowledge graph as a space to move through, in five views (galaxy by theme, relations around a node, timeline, semantic, evidence canvas) and three displays (3D, 2D, table). Every line opens in the inspector to its statements and quoted passages, each with "Open in PDF"; the semantic view always says what its positions reflect. The 3D engine loads only with the map. The Explore page links to it and keeps its list explorer. Details: [Research Map](visualization.md).
+
 ## 7. API additions for the workspace
 
 | Method and path | Purpose |
@@ -229,6 +235,7 @@ Relationships now carry `subject_label` and `object_label`, resolved in batches,
 | `src/test/journeyC.test.tsx` | Streamed progress including the counter-evidence stage, the cited answer, left-out statements, what was searched, Markdown export, a refused question, the comparison matrix with a reference row and CSV export, saved answers |
 | `src/test/journeyD.test.tsx` | Finding candidate conflicts, the assessment page (sides, condition table, explanations, evidence per side), a reviewer's decision with the versions read, a stale version refused with the offer to reload, revising a final assessment and its history, opening an assessment from two ticked results, pairing a project claim with a claim read from a paper (the picker asks for `include_papers`), and a viewer offered no action |
 | `src/test/journeyE.test.tsx` | A gap analysis showing its scope and limitations before the candidates, a draft from a gap labelled as a system draft, the hypothesis workbench (coverage, counter-evidence, criteria, checklist, comparable baselines), submit blocked until the checklist is complete, a rejection that needs a reason, the status filter, a viewer offered no action, writing a draft, adding a claim read from a paper as evidence, the version sent with every addition and removal, a stale version refused with 409 for an addition and a removal, then sent again after loading the current version; the counter-evidence section of an answer (found, none found, failed, not run) and its export |
+| `src/test/journeyMap.test.tsx`, `src/features/map/*.test.ts` | The research map: a link's statements and quotes with "Open in PDF" at the span, the semantic caption, no remount on selection, table selection, the WebGL fallback, progressive loading, an unbuilt graph; its pure modules ([Research Map](visualization.md) §8) |
 | `src/test/themes.test.tsx` | The theme index with its build state, stale and failed builds, rebuilding by role, a theme as a guide with evidence links; reported results, paths and themes in an answer; search with chosen paths and what routing would add |
 | `src/lib/export.test.ts`, `src/features/reader/geometry.test.ts` | Export formats and escaping, the counter-evidence section of the answer export; span geometry |
 | `backend/tests/integration/test_workspace_api.py` | The API additions of §7 against PostgreSQL |
@@ -244,6 +251,6 @@ The page tests render the whole application against a fake API (`src/test/fakeAp
 | Hypothesis evidence by span | The API takes an evidence span, a claim or a result; the workbench offers results and claims in the project's scope, not a span picked in the reader | An "Add to a hypothesis" action in the reader |
 | Results are not reviewed from the web app | There is no review endpoint for results yet; result review states are shown but changed only by the extraction checks | With the results review API |
 | Import by DOI or arXiv identifier | Papers are added by PDF upload only | Open |
-| Themes are a list, not a map | Communities are browsed as lists and pages; no graph or 3D view of them | With the 3D explorer, optional by design (ADR-003) |
+| Themes are browsed as lists | The Themes pages list communities; the research map's galaxy view groups nodes by them but does not open a theme's report | A link from a galaxy group to its theme page |
 | pdf.js has no standard font data or image decoders configured | Pages that rely on non-embedded standard fonts are drawn with fallback fonts; JPEG 2000 images may not show | Ship pdf.js's font and decoder files with the app |
 | Development sign-in only | The web app sends `X-Dev-Subject`; deployments need the identity provider sign-in | M10 |

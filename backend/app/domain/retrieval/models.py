@@ -68,6 +68,11 @@ class SparseVector:
         return bool(self.indices)
 
 
+# The built-in embedder hashes words and word pieces: its vectors measure shared wording.
+HASHING_PROVIDER = "builtin"
+HASHING_MODEL = "feature-hashing"
+
+
 @dataclass(frozen=True, slots=True)
 class EmbedderIdentity:
     """Everything that decides a vector. Vectors of different identities are never mixed in one
@@ -77,6 +82,11 @@ class EmbedderIdentity:
     model: str
     version: str
     dimensions: int
+
+    @property
+    def lexical(self) -> bool:
+        """Whether nearness of its vectors means shared words rather than shared meaning."""
+        return self.provider == HASHING_PROVIDER and self.model == HASHING_MODEL
 
     @property
     def key(self) -> str:

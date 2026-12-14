@@ -125,9 +125,11 @@ class GraphService:
 
     # ------------------------------------------------------------------- helpers
     @staticmethod
-    def _papers(
+    def papers_in_scope(
         uow: UnitOfWork, principal: Principal, workspace_id: UUID, project_id: UUID | None
     ) -> frozenset[UUID] | None:
+        """Check the caller may read the workspace; the papers of the project, if one is named
+        (None means the whole workspace)."""
         open_workspace(uow, principal, workspace_id, Permission.READ)
         if project_id is None:
             return None
@@ -173,7 +175,7 @@ class GraphService:
         if not 1 <= limit <= MAX_SEARCH:
             raise InvalidInputError(f"limit must be 1..{MAX_SEARCH}")
         with self._uow.begin(principal.tenant_id) as uow:
-            papers = self._papers(uow, principal, workspace_id, project_id)
+            papers = self.papers_in_scope(uow, principal, workspace_id, project_id)
             projection = self._projection(uow, workspace_id)
             return uow.graph.search_nodes(
                 projection.id,
@@ -197,7 +199,7 @@ class GraphService:
     ) -> Subgraph:
         _check_predicates(predicates)
         with self._uow.begin(principal.tenant_id) as uow:
-            papers = self._papers(uow, principal, workspace_id, project_id)
+            papers = self.papers_in_scope(uow, principal, workspace_id, project_id)
             projection = self._projection(uow, workspace_id)
             scope = GraphFilter(papers, frozenset(predicates), frozenset(review_statuses))
             start = self._node(uow, projection, node_id, scope)
@@ -222,7 +224,7 @@ class GraphService:
             raise InvalidInputError(f"limit must be 1..{MAX_PATHS}")
         _check_predicates(predicates)
         with self._uow.begin(principal.tenant_id) as uow:
-            papers = self._papers(uow, principal, workspace_id, project_id)
+            papers = self.papers_in_scope(uow, principal, workspace_id, project_id)
             projection = self._projection(uow, workspace_id)
             scope = GraphFilter(papers, frozenset(predicates))
             source = self._node(uow, projection, source_id, scope)
@@ -243,7 +245,7 @@ class GraphService:
         """Papers a paper cites (or that cite it), following citations up to ``depth`` hops."""
         limits = TraversalLimits(depth=depth, max_nodes=max_nodes, max_edges=max_nodes * 4)
         with self._uow.begin(principal.tenant_id) as uow:
-            papers = self._papers(uow, principal, workspace_id, project_id)
+            papers = self.papers_in_scope(uow, principal, workspace_id, project_id)
             projection = self._projection(uow, workspace_id)
             scope = GraphFilter(
                 papers,
@@ -267,7 +269,7 @@ class GraphService:
         """Papers related to an entity, with the edges that relate them and their evidence."""
         _check_predicates(predicates)
         with self._uow.begin(principal.tenant_id) as uow:
-            papers = self._papers(uow, principal, workspace_id, project_id)
+            papers = self.papers_in_scope(uow, principal, workspace_id, project_id)
             projection = self._projection(uow, workspace_id)
             merged = uow.graph.merged_entities(workspace_id)
             canonical = merged.get(entity_id, entity_id)

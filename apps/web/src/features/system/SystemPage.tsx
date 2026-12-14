@@ -1,4 +1,3 @@
-import { ExplorerPreview } from "../../components/ExplorerPreview";
 import { PageHeader } from "../../components/PageHeader";
 import { SystemStatus } from "../../components/SystemStatus";
 import { useApi } from "../../session";
@@ -13,7 +12,6 @@ export function SystemPage() {
         description="The connection from this client to the research API, and the services it depends on."
       />
       <SystemStatus client={api} />
-      <ExplorerPreview />
     </div>
   );
 }

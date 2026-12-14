@@ -37,6 +37,7 @@ from app.domain.retrieval.chunking import ChunkDraft, ChunkingSettings, chunk_do
 from app.domain.retrieval.lexical import Bm25Encoder
 from app.domain.retrieval.models import (
     DocumentChunk,
+    EmbedderIdentity,
     IndexPoint,
     IndexScope,
     chunk_id,
@@ -108,6 +109,10 @@ class IndexingService:
     @property
     def chunker_version(self) -> str:
         return self._chunking.version
+
+    @property
+    def embedder(self) -> EmbedderIdentity:
+        return self._embedder.identity
 
     def versions(self) -> dict[str, Any]:
         """What decides the content of the index; recorded on every run that uses it."""

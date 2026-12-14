@@ -5,7 +5,8 @@
   "description": "Three.js / React Three Fiber scene. Receives graph DTOs, emits interaction events, owns no scientific state.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./styles": "./src/styles.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -16,8 +17,13 @@
     "react-dom": "^19.0.0"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
-    "three": "^0.187.0"
+    "@react-three/postprocessing": "^3.2.2",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0",
+    "troika-three-text": "^0.52.5"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",

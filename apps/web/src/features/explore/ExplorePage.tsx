@@ -25,6 +25,7 @@ import {
   ChevronRight,
   Crosshair,
   Network,
+  Orbit,
   Route,
   Search,
   SearchX,
@@ -100,6 +101,16 @@ export function ExplorePage() {
       <PageHeader
         title="Explore relationships"
         description="Follow what papers propose, use and measure, and which papers cite which. Every relationship opens to the passage it was read from, or to the rule that inferred it."
+        actions={
+          built ? (
+            <Button asChild variant="soft">
+              <Link to={paths.map(workspaceId, nodeId ? { view: "relations", node: nodeId } : {})}>
+                <Orbit aria-hidden="true" />
+                {nodeId ? "See it on the research map" : "Open the research map"}
+              </Link>
+            </Button>
+          ) : null
+        }
         meta={
           built ? (
             <Badge tone="outline">

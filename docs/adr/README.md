@@ -83,6 +83,7 @@ All ADRs below are `Proposed`, dated 2026-12-08, and await approval as part of t
 | [ADR-025](0025-rules-propose-people-decide-in-research-intelligence.md) | Rules propose and people decide in research intelligence | Proposed | The contradiction set shows a model judge beats the rules at no loss of precision, or a workflow needs a loop, a tool or a human interrupt inside one run |
 | [ADR-026](0026-tailwind-and-radix-for-the-web-design-system.md) | Tailwind CSS and Radix primitives for the web design system | Proposed | A requirement the shared components cannot meet without rewriting much of them |
 | [ADR-027](0027-provider-keys-and-a-model-per-task.md) | Provider keys stored by organizations, and a model chosen per task | Proposed | A customer requires keys in their own key management service, or embeddings become selectable per workspace |
+| [ADR-028](0028-research-map-scene-read-model-and-engine.md) | A bounded scene read model and an instanced, worker-laid-out research map | Proposed | A projection exceeds 50,000 nodes, the scene request exceeds one second at p95, or 5,000 nodes miss 30 FPS on reference hardware |
 
 Section references (§) in the table refer to the master implementation plan's "Reversible decisions" table.
 

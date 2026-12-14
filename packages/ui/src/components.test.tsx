@@ -145,6 +145,22 @@ describe("DataTable", () => {
     expect(titles()).toEqual(["World Models", "Dreamer", "Atari 100k"]);
   });
 
+  it("ranks every row before it cuts them to the limit", () => {
+    render(
+      <DataTable
+        caption="Papers"
+        columns={COLUMNS}
+        rows={rows}
+        rowKey={(row) => row.id}
+        initialSort={{ column: "year", descending: true }}
+        limit={1}
+      />,
+    );
+
+    // The latest paper is the last row given; the limit applies to the sorted order.
+    expect(titles()).toEqual(["Atari 100k"]);
+  });
+
   it("is named by its caption and shows the empty state without rows", () => {
     render(
       <DataTable

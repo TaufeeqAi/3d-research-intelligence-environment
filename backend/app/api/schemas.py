@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 from app.domain.ai.models import ApiStyle, ChoiceKind, CredentialStatus, ModelTask, ProviderId
 from app.domain.analysis.hypotheses import REVIEW_REQUIREMENTS
+from app.domain.graph.scene import SceneGranularity
 from app.domain.identity.policy import Permission
 from app.domain.research.counterevidence import Relation
 from app.domain.research.models import AnswerStatus, SupportBasis
@@ -1100,6 +1101,128 @@ class EntityPaper(BaseModel):
 class EntityPaperList(BaseModel):
     projection_version: int
     items: list[EntityPaper]
+
+
+# ---------------------------------------------------------------- graph scene (ADR-028)
+class SceneNode(BaseModel):
+    """A node to draw. At research granularity only papers and entities are nodes."""
+
+    # The graph node, as the other graph reads name it.
+    id: UUID
+    # paper, the entity type of an entity, or the record type (paper_version, result...).
+    kind: str
+    node_type: RefType
+    canonical_id: UUID
+    label: str
+    paper_id: UUID | None
+    # Publication year of a paper; null for anything else.
+    year: int | None
+    # A paper's year; a record's paper's year; an entity's earliest connected paper's year.
+    first_year: int | None
+    venue: str | None
+    retracted: bool
+    # Edges at the node in the whole slice, before focus and truncation.
+    degree: int
+    # Communities of the current GraphRAG build that hold the node, broadest level first.
+    community_ids: list[UUID]
+
+
+class SceneEdge(BaseModel):
+    """The graph edges between two nodes with one predicate, folded into one line.
+
+    ``graph_edge_ids`` names up to 50 of them (``weight`` says how many there are); the edge
+    evidence endpoint resolves each to its canonical record and quoted evidence.
+    """
+
+    # The same two nodes and predicate give the same identifier within a graph build.
+    id: UUID
+    source: UUID
+    target: UUID
+    predicate: str
+    # Restates a record (HAS_VERSION, MENTIONS...) rather than a scientific statement.
+    structural: bool
+    weight: int
+    evidence_count: int
+    # Statements only: how many folded edges have each review status. Empty if structural.
+    review_statuses: dict[str, int]
+    graph_edge_ids: list[UUID]
+
+
+class SceneCommunity(BaseModel):
+    id: UUID
+    level: int
+    title: str
+    parent_id: UUID | None
+    # Members among the nodes of the scene.
+    size: int
+
+
+class GraphScene(BaseModel):
+    projection_version: int
+    built_at: datetime | None
+    granularity: SceneGranularity
+    # The anchor of the focus node asked for: a result anchors to its paper at research
+    # granularity.
+    focus_node_id: UUID | None
+    nodes: list[SceneNode]
+    edges: list[SceneEdge]
+    communities: list[SceneCommunity]
+    community_index_version: int | None
+    # The graph changed after the community index was built.
+    community_index_stale: bool
+    truncated: bool
+    # Nodes and edges of the slice before truncation.
+    total_nodes: int
+    total_edges: int
+
+
+class EvidenceQuote(BaseModel):
+    span_id: UUID
+    paper_version_id: UUID
+    page_start: int
+    page_end: int
+    span_kind: SpanKind
+    # The exact text, cut to 600 characters ("…" ends a cut quote).
+    text: str
+    truncated: bool
+
+
+class GraphEdgeEvidence(BaseModel):
+    edge: GraphEdge
+    source: GraphNode
+    target: GraphNode
+    # One per evidence span of the edge (a citation's reference entry last), at most 10.
+    quotes: list[EvidenceQuote]
+
+
+class GraphEdgeEvidenceList(BaseModel):
+    projection_version: int
+    items: list[GraphEdgeEvidence]
+    # Requested edges not in the current graph build or outside the caller's scope.
+    missing: list[UUID]
+
+
+class SemanticPoint(BaseModel):
+    paper_id: UUID
+    x: float
+    y: float
+    z: float
+
+
+class SemanticLayout(BaseModel):
+    """Three coordinates per paper from its text vectors, each axis scaled to [-1, 1].
+
+    Nearness is nearness of vectors, never a finding. With ``lexical`` basis (the built-in
+    hashing embedder) it means shared wording, not shared meaning.
+    """
+
+    embedder: str
+    basis: Literal["lexical", "embedding"]
+    # The fraction of the variance each axis keeps.
+    explained_variance: list[float]
+    papers_total: int
+    points: list[SemanticPoint]
+    skipped: str | None
 
 
 class Relationship(BaseModel):

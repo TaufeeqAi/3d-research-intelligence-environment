@@ -384,6 +384,25 @@ def test_filters_narrow_a_search_inside_the_scope() -> None:
     assert index.chunk_ids(scope, version) == {text_point.chunk_id, table_point.chunk_id}
 
 
+def test_the_vector_of_a_paper_version_is_the_mean_of_its_chunks_in_scope() -> None:
+    index = _index()
+    scope, other = IndexScope(uuid4(), uuid4()), IndexScope(uuid4(), uuid4())
+    paper, version, empty = uuid4(), uuid4(), uuid4()
+    first = _point("WorldSim achieves an FVD of 94.1.", paper=paper, version=version)
+    second = _point("Training takes six days.", paper=paper, version=version)
+    index.upsert(scope, [first, second])
+    # The same version in another workspace adds nothing to this one's mean.
+    index.upsert(other, [_point("Unrelated text about robots.", paper=paper, version=version)])
+
+    found = index.paper_vectors(scope, [version, empty])
+
+    assert list(found) == [version]
+    expected = [(a + b) / 2 for a, b in zip(first.dense, second.dense, strict=True)]
+    assert found[version] == pytest.approx(expected, abs=1e-6)  # stored as 32-bit floats
+    assert index.paper_vectors(scope, []) == {}
+    assert index.paper_vectors(IndexScope(uuid4(), uuid4()), [version]) == {}
+
+
 def test_a_collection_of_another_vector_size_is_refused() -> None:
     client = QdrantClient(":memory:")
     _index(client).ensure()

@@ -15,7 +15,11 @@ from app.domain.extraction.schema import (
 from app.domain.extraction.verification import Verifier, name_key
 from app.domain.ingestion.models import IngestionFailure
 from app.domain.vocabulary import FailureClass, SectionKind
-from app.infrastructure.extraction.builtin import BuiltinExtractor, _metric_in_header
+from app.infrastructure.extraction.builtin import (
+    BuiltinExtractor,
+    _metric_in_header,
+    experiment_name,
+)
 from app.infrastructure.parsing.pdf import ParserLimits, PdfLayoutParser
 from tests.support.pdf import PdfBuilder, citing_papers, sample_paper
 
@@ -242,3 +246,23 @@ def test_a_metric_column_is_recognised_only_by_its_own_name(
 ) -> None:
     term = _metric_in_header(header)
     assert (term.name if term else None) == metric
+
+
+@pytest.mark.parametrize(
+    ("caption", "name"),
+    [
+        ("Table 1: Video prediction on BAIR.", "Table 1: Video prediction on BAIR."),
+        ("Video prediction on BAIR.", "Table 1: Video prediction on BAIR."),
+        ("TABLE 1. Video prediction", "Table 1: Video prediction"),
+        ("Table 1:", "Table 1"),
+        ("", "Table 1"),
+        (
+            "Table 1: The empirical comparison between FitVid (with 302M parameters), GHVAE [12] "
+            "and SVG",
+            "Table 1: The empirical comparison between FitVid (with 302M parameters), GHVAE [12] "
+            "and\u2026",
+        ),
+    ],
+)
+def test_an_experiment_is_named_by_its_table_once(caption: str, name: str) -> None:
+    assert experiment_name("Table 1", caption) == name

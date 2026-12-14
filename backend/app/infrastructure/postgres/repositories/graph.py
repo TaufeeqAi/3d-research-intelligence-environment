@@ -521,6 +521,19 @@ class PostgresGraphRepository:
         )
         return {row.id: _node(row) for row in rows}
 
+    def get_edges(
+        self, projection_version_id: UUID, ids: Collection[UUID]
+    ) -> dict[UUID, GraphEdge]:
+        if not ids:
+            return {}
+        rows = self._connection.execute(
+            select(kg_edges).where(
+                kg_edges.c.projection_version_id == projection_version_id,
+                kg_edges.c.id.in_(list(ids)),
+            )
+        )
+        return {row.id: _edge(row) for row in rows}
+
     def find_nodes(
         self, projection_version_id: UUID, node_type: RefType, canonical_ids: Collection[UUID]
     ) -> dict[UUID, GraphNode]:

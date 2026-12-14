@@ -8,9 +8,14 @@ import type {
   ConflictAssessmentDetail,
   CounterFinding,
   EvidenceLink,
+  EvidenceQuote,
   GapAnalysis,
   GraphEdge,
+  GraphEdgeEvidence,
   GraphNode,
+  GraphScene,
+  GraphSceneEdge,
+  GraphSceneNode,
   GraphRagBuild,
   GraphRagStatus,
   Hypothesis,
@@ -25,6 +30,8 @@ import type {
   ProjectResultTable,
   Relationship,
   ResearchRun,
+  SceneCommunity,
+  SemanticLayout,
   Workspace,
 } from "@research/api-client";
 
@@ -959,5 +966,112 @@ export function claimsInScope(claims: ClaimSummary[]) {
     const offset = Number(url.searchParams.get("offset") ?? "0");
     const limit = Number(url.searchParams.get("limit") ?? "50");
     return { body: { items: inScope.slice(offset, offset + limit) } };
+  };
+}
+
+// ------------------------------------------------------------------ research map (scene)
+
+export function sceneNode(overrides: Partial<GraphSceneNode> = {}): GraphSceneNode {
+  return {
+    id: id(70),
+    kind: "paper",
+    node_type: "paper",
+    canonical_id: id(10),
+    label: "WorldSim: Long-Horizon Video World Models",
+    paper_id: id(10),
+    year: 2024,
+    first_year: 2024,
+    venue: "NeurIPS",
+    retracted: false,
+    degree: 1,
+    community_ids: [],
+    ...overrides,
+  };
+}
+
+export function sceneEdge(overrides: Partial<GraphSceneEdge> = {}): GraphSceneEdge {
+  return {
+    id: id(1080),
+    source: id(70),
+    target: id(71),
+    predicate: "USES_DATASET",
+    structural: false,
+    weight: 1,
+    evidence_count: 1,
+    review_statuses: { machine_verified: 1 },
+    graph_edge_ids: [id(80)],
+    ...overrides,
+  };
+}
+
+export function sceneCommunity(overrides: Partial<SceneCommunity> = {}): SceneCommunity {
+  return {
+    id: id(1200),
+    level: 0,
+    title: "Video world models",
+    parent_id: null,
+    size: 2,
+    ...overrides,
+  };
+}
+
+export function graphScene(overrides: Partial<GraphScene> = {}): GraphScene {
+  const nodes = overrides.nodes ?? [];
+  const edges = overrides.edges ?? [];
+  return {
+    projection_version: 3,
+    built_at: CREATED,
+    granularity: "research",
+    focus_node_id: null,
+    nodes,
+    edges,
+    communities: [],
+    community_index_version: null,
+    community_index_stale: false,
+    truncated: false,
+    total_nodes: nodes.length,
+    total_edges: edges.length,
+    ...overrides,
+  };
+}
+
+export function evidenceQuote(overrides: Partial<EvidenceQuote> = {}): EvidenceQuote {
+  return {
+    span_id: id(60),
+    paper_version_id: id(20),
+    page_start: 6,
+    page_end: 6,
+    span_kind: "text",
+    text: "We train on the CityDrive dataset for 400k steps.",
+    truncated: false,
+    ...overrides,
+  };
+}
+
+export function edgeEvidence(overrides: Partial<GraphEdgeEvidence> = {}): GraphEdgeEvidence {
+  return {
+    edge: edge(),
+    source: node(),
+    target: node({
+      id: id(71),
+      node_type: "entity",
+      canonical_id: id(31),
+      label: "CityDrive",
+      paper_id: null,
+    }),
+    quotes: [evidenceQuote()],
+    ...overrides,
+  };
+}
+
+export function semanticLayout(overrides: Partial<SemanticLayout> = {}): SemanticLayout {
+  return {
+    embedder: "hashing-v1",
+    basis: "lexical",
+    explained_variance: [0.21, 0.12, 0.08],
+    papers_total: 1,
+    points: [{ paper_id: id(10), x: 0.1, y: -0.2, z: 0.3 }],
+    skipped: null,
+    ...overrides,
   };
 }

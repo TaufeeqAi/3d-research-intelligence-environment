@@ -128,6 +128,20 @@ A relationship moves through the review lifecycle of claims (ontology §5.2): a 
 
 Neighbourhoods, paths and the papers of an entity can be narrowed to some predicates, and neighbourhoods also to review statuses (statement edges only; structural edges have none and always pass). Every query can be limited to a project, which limits it to the project's papers: a node outside the project does not exist for a scoped request.
 
+### 9.1 The scene: the graph shaped to be drawn (M9)
+
+The research map ([ADR-028](../adr/0028-research-map-scene-read-model-and-engine.md)) reads the current build through `GET /graph/scene`, a read model computed per request from the projection (`app/domain/graph/scene.py`); nothing is stored.
+
+- **Anchoring.** At `research` granularity (the default) papers and entities are their own anchors, and a paper version, experiment, result or claim is anchored to the paper node of its `paper_id` (a record whose paper is not in the build or scope is left out). At `records` granularity every node is its own anchor.
+- **Folding.** Graph edges with the same anchored ends and predicate become one scene edge, so the structure inside a paper (`HAS_VERSION`, `HAS_EXPERIMENT`, `HAS_RESULT`, a paper's `REPORTS` of its own result) folds into loops, which are dropped, and a result's `MEASURED_WITH` a metric becomes its paper's edge to the metric. A scene edge has a stable id (UUID v5 of its ends and predicate), a `weight` (graph edges folded), an `evidence_count` (distinct spans: those the edges name, and a citation's reference entry), `review_statuses` (counts over statement edges; empty for structural ones) and up to 50 `graph_edge_ids`. Rejected statements are left out unless `include_rejected`. An entity left with no edge is not drawn.
+- **Bounds.** `limit` 1–5,000 nodes (default 2,000). Above it, the best connected nodes are kept (degree, then papers first, then label) with the edges between them, `truncated` is set and `total_nodes`/`total_edges` describe the slice before the cut. `degree` always counts the whole scoped slice.
+- **Focus.** `focus_node_id` with `depth` 1–3 keeps the nodes within that many hops of the focus node's anchor (edges followed either way), so a client can load a neighbourhood first and widen it; the anchored focus is returned and never cut by the limit. A node not in the build or outside the scope answers `404`.
+- **Years and communities.** `year` is a paper's publication year; `first_year` is a paper's year, a record's paper's year, or the earliest year among the papers connected to an entity. `community_ids` are the memberships of a paper or entity in the current GraphRAG build, all levels, broadest first; the communities listed are those with a member in the scene, sized by those members, and `community_index_stale` says the graph changed after that build.
+
+**Every line resolves to evidence.** `GET /graph/edges/evidence?edge_id=…` (1–100 graph edge ids, the `graph_edge_ids` of scene edges) returns each graph edge with its two nodes, its canonical source (relationship, citation or record) and up to 10 quotes: the span id, paper version, pages, kind and exact text (cut at 600 characters). Ids not in the current build or outside the caller's project come back in `missing`.
+
+**The semantic map.** `GET /graph/scene/semantic` places papers by the mean dense vector of the chunks of each paper's latest version in the chunk index, reduced to three principal components and scaled to [-1, 1] per axis (`app/application/graph/semantic.py`, numpy). It reports the embedder, the share of variance each axis keeps and, when no map can be drawn (fewer than three papers with indexed text, or an unreachable index), why. **Nearness on this map is nearness of vectors, never a finding.** With the built-in hashing embedder the `basis` is `lexical`: papers are close because they share words, not meaning, and the map says so.
+
 ## 10. Graph retrieval (configuration D)
 
 Search takes `use_graph`. The linker (`graph-leads-1`) finds the papers a question names (title, the name before the title's colon, identifiers) and the entities it names (name or alias, whole words; common words such as "model" never anchor alone; the longer of two overlapping names wins).
@@ -146,6 +160,7 @@ Graph retrieval is **off by default**, as ADR-008 requires until the curated ben
 | PostgreSQL | `kg_nodes`, `kg_edges`, `relationships`, `paper_citations` and the rest carry `tenant_id` and are under row-level security; composite foreign keys keep every reference inside one tenant and workspace | `test_another_tenant_cannot_reach_the_graph` |
 | API | Scope comes from the principal and the path. Another tenant's workspace answers `404`, and its node and paper ids name nothing in the caller's own workspace | same |
 | Project | A scoped query never returns a node or edge of a paper outside the project | `test_a_project_limits_what_the_graph_shows` |
+| Scene | The scene, its edge evidence and the semantic map follow the same scope; another tenant's workspace answers `404` | `test_a_project_limits_the_scene_and_its_evidence`, `test_another_tenant_cannot_draw_the_graph` |
 | Retrieval | Graph leads are limited to the papers the search may see before they are mapped to chunks | `test_graph_retrieval_reaches_citing_sentences_that_name_no_paper` |
 
 ## 12. API and commands
@@ -158,6 +173,9 @@ Graph retrieval is **off by default**, as ADR-008 requires until the curated ben
 | `GET /workspaces/{w}/graph/paths?source=&target=&max_depth=&limit=&predicate=&project_id=` | Shortest paths |
 | `GET /workspaces/{w}/papers/{id}/citation-graph?direction=cites\|cited_by&depth=&project_id=` | Citation walk |
 | `GET /workspaces/{w}/entities/{id}/papers?predicate=&project_id=` | Papers of an entity, with evidence |
+| `GET /workspaces/{w}/graph/scene?granularity=research\|records&include_rejected=&limit=&focus_node_id=&depth=&project_id=` | The graph shaped to be drawn (§9.1) |
+| `GET /workspaces/{w}/graph/edges/evidence?edge_id=…&project_id=` | Graph edges with their nodes and quoted evidence (§9.1) |
+| `GET /workspaces/{w}/graph/scene/semantic?project_id=` | Three coordinates per paper from its text vectors (§9.1) |
 | `GET /workspaces/{w}/paper-versions/{v}/relationships`, `.../citations` | Canonical relationships and citations of a version |
 | `GET /workspaces/{w}/relationships?review_status=&predicate=` | Relationships waiting for review, newest first (M8) |
 | `GET /workspaces/{w}/relationships/{id}`, `POST .../review` | A relationship with its evidence; review it |

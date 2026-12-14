@@ -97,6 +97,23 @@ class _Sentence:
         return " ".join(self.text.split())
 
 
+def experiment_name(label: str, caption: str, limit: int = 80) -> str:
+    """A table's label and the start of its caption, e.g. "Table 1: Video prediction on BAIR".
+
+    Captions usually begin with the label themselves ("Table 1: ..."); it is said once. A long
+    caption is cut at a word, not inside one.
+    """
+    text = " ".join(caption.split())
+    if text.casefold().startswith(label.casefold()):
+        text = text[len(label) :].lstrip(" .:-\u2013\u2014")
+    if not text:
+        return label
+    if len(text) > limit:
+        head = text[:limit].rsplit(" ", 1)[0] if " " in text[:limit] else text[:limit]
+        text = head.rstrip(" ,;:([{") + "\u2026"
+    return f"{label}: {text}"
+
+
 class BuiltinExtractor:
     """Deterministic, rule-based extraction (provider ``builtin``)."""
 
@@ -105,9 +122,9 @@ class BuiltinExtractor:
         return ExtractorIdentity(
             provider="builtin",
             model_name="builtin-rules",
-            model_version="1.1",
+            model_version="1.2",
             prompt_name="builtin-rules",
-            prompt_version="1.1",
+            prompt_version="1.2",
             prompt_template=PROMPT,
         )
 
@@ -269,7 +286,7 @@ def _table_results(table: ParsedTable, proposed: dict[str, _Sentence]) -> Iterat
             name.lower() in label.text.lower() for name in proposed
         )
         yield ExtractedResult(
-            experiment=f"{table.label}: {caption[:80]}" if caption else table.label,
+            experiment=experiment_name(table.label, caption),
             method=label.text,
             metric=term.name,
             dataset=dataset,

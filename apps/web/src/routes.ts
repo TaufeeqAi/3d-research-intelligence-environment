@@ -30,6 +30,9 @@ export const paths = {
   entities: (w: string, params: { type?: string; q?: string } = {}) =>
     `/w/${w}/entities${query(params)}`,
   entity: (w: string, entity: string) => `/w/${w}/entities/${entity}`,
+  /** The research map; the full set of its URL parameters is in features/map/urlState.ts. */
+  map: (w: string, params: { view?: string; node?: string; focus?: string } = {}) =>
+    `/w/${w}/map${query(params)}`,
   explore: (w: string, params: { node?: string; target?: string } = {}) =>
     `/w/${w}/explore${query(params)}`,
   themes: (w: string, params: { level?: number; q?: string } = {}) =>

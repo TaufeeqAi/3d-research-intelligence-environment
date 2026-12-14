@@ -1,5 +1,6 @@
-import { EmptyState } from "@research/ui";
+import { EmptyState, Spinner } from "@research/ui";
 import { Compass } from "lucide-react";
+import { lazy, Suspense } from "react";
 import { Link, Navigate, Route, Routes } from "react-router";
 
 import { AppShell, RequireSession } from "./components/AppShell";
@@ -12,6 +13,7 @@ import { HypothesisPage } from "./features/analysis/HypothesisPage";
 import { EntitiesPage } from "./features/entities/EntitiesPage";
 import { EntityPage } from "./features/entities/EntityPage";
 import { ExplorePage } from "./features/explore/ExplorePage";
+import { MapPage } from "./features/map/MapPage";
 import { HomePage } from "./features/home/HomePage";
 import { OverviewPage } from "./features/overview/OverviewPage";
 import { IngestionPage } from "./features/ingestion/IngestionPage";
@@ -33,6 +35,24 @@ import { ThemePage } from "./features/themes/ThemePage";
 import { ThemesPage } from "./features/themes/ThemesPage";
 import { paths } from "./routes";
 
+// A performance harness for the 3D scene; three.js loads only when it is opened.
+const SceneLab = lazy(() => import("./features/lab/SceneLab"));
+
+function SceneLabRoute() {
+  return (
+    <Suspense
+      fallback={
+        <p className="m-0 flex h-dvh items-center justify-center gap-2 text-sm text-fg-muted">
+          <Spinner />
+          Loading the scene lab…
+        </p>
+      }
+    >
+      <SceneLab />
+    </Suspense>
+  );
+}
+
 function NotFound() {
   return (
     <EmptyState title="Page not found" icon={Compass}>
@@ -51,6 +71,7 @@ function NotFound() {
 export function App() {
   return (
     <Routes>
+      <Route path="/lab/scene" element={<SceneLabRoute />} />
       <Route element={<AppShell />}>
         <Route path="/sign-in" element={<SignInPage />} />
         <Route path="/system" element={<SystemPage />} />
@@ -67,6 +88,7 @@ export function App() {
             <Route path="review" element={<ReviewPage />} />
             <Route path="entities" element={<EntitiesPage />} />
             <Route path="entities/:entityId" element={<EntityPage />} />
+            <Route path="map" element={<MapPage />} />
             <Route path="explore" element={<ExplorePage />} />
             <Route path="themes" element={<ThemesPage />} />
             <Route path="themes/:communityId" element={<ThemePage />} />

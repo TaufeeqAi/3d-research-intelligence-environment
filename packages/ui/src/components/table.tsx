@@ -88,6 +88,8 @@ export interface DataTableProps<T> {
   /** Shown in place of the body when there are no rows. */
   empty?: ReactNode;
   rowProps?: (row: T) => ComponentProps<"tr"> & Record<`data-${string}`, string | undefined>;
+  /** Shows at most this many rows, cut after sorting so a sort ranks every row. */
+  limit?: number;
   className?: string;
   frameClassName?: string;
 }
@@ -118,6 +120,7 @@ export function DataTable<T>({
   initialSort,
   empty,
   rowProps,
+  limit,
   className,
   frameClassName,
 }: DataTableProps<T>) {
@@ -130,7 +133,7 @@ export function DataTable<T>({
   const sorted = useMemo(() => {
     const column = sort ? columns.find((candidate) => candidate.id === sort.column) : undefined;
     const value = column?.sortValue;
-    if (!sort || !value) return rows;
+    if (!sort || !value) return limit === undefined ? rows : rows.slice(0, limit);
     const ordered = [...rows].sort((a, b) => {
       const result = compare(value(a), value(b));
       // Missing values stay last whichever way the column is sorted.
@@ -139,8 +142,8 @@ export function DataTable<T>({
       if (aMissing || bMissing) return result;
       return sort.descending ? -result : result;
     });
-    return ordered;
-  }, [columns, rows, sort]);
+    return limit === undefined ? ordered : ordered.slice(0, limit);
+  }, [columns, rows, sort, limit]);
 
   function toggle(column: Column<T>) {
     setSort((current) => {

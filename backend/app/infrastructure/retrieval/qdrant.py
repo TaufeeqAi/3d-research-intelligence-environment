@@ -220,6 +220,43 @@ class QdrantChunkIndex:
             if offset is None:
                 return found
 
+    def paper_vectors(
+        self, scope: IndexScope, paper_version_ids: Collection[UUID]
+    ) -> dict[UUID, tuple[float, ...]]:
+        if not paper_version_ids:
+            return {}
+        self.ensure()
+        where = IndexFilter(paper_version_ids=frozenset(paper_version_ids))
+        sums: dict[UUID, list[float]] = {}
+        counts: dict[UUID, int] = {}
+        offset: Any = None
+        while True:
+            records, offset = self._call(
+                self._client.scroll,
+                self._collection,
+                scroll_filter=self._filter(scope, where),
+                limit=_SCROLL_PAGE,
+                offset=offset,
+                with_payload=["paper_version_id"],
+                with_vectors=[DENSE],
+            )
+            for record in records:
+                vectors = record.vector if isinstance(record.vector, dict) else {}
+                dense = vectors.get(DENSE)
+                if not record.payload or not isinstance(dense, list) or not dense:
+                    continue
+                version = UUID(record.payload["paper_version_id"])
+                total = sums.setdefault(version, [0.0] * len(dense))
+                for position, value in enumerate(dense):
+                    total[position] += float(value)
+                counts[version] = counts.get(version, 0) + 1
+            if offset is None:
+                break
+        return {
+            version: tuple(value / counts[version] for value in total)
+            for version, total in sums.items()
+        }
+
     def search(self, scope: IndexScope, query: IndexQuery) -> list[IndexHit]:
         self.ensure()
         scoped = self._filter(scope, query.where)

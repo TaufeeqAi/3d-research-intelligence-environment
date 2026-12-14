@@ -16,6 +16,7 @@ from app.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
 from app.api.routes import api_router
 from app.application.claims.service import ClaimService
 from app.application.extraction.service import ExtractionReadService
+from app.application.graph.scene import SceneService
 from app.application.identity.service import IdentityService
 from app.application.ingestion.service import IngestionService
 from app.application.library.documents import DocumentService
@@ -94,6 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.hypotheses = analysis.hypotheses
     graph = graph_stack(units_of_work, stores)
     app.state.graph = graph.service
+    app.state.scenes = SceneService(units_of_work, stack.index, stack.indexing.embedder)
     app.state.graph_projector = graph.projector
     communities = graphrag_stack(settings, units_of_work, models=ai.models)
     app.state.graphrag = communities.service

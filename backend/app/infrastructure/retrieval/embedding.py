@@ -24,7 +24,7 @@ from typing import Any
 
 from app.domain.common.errors import InvalidInputError, UnavailableError
 from app.domain.retrieval.lexical import terms
-from app.domain.retrieval.models import EmbedderIdentity
+from app.domain.retrieval.models import HASHING_MODEL, HASHING_PROVIDER, EmbedderIdentity
 
 _PAIR_WEIGHT = 0.5
 _TRIGRAM_WEIGHT = 0.3
@@ -44,7 +44,7 @@ class HashingEmbedder:
 
     @property
     def identity(self) -> EmbedderIdentity:
-        return EmbedderIdentity("builtin", "feature-hashing", "1", self._dimensions)
+        return EmbedderIdentity(HASHING_PROVIDER, HASHING_MODEL, "1", self._dimensions)
 
     def embed_documents(self, texts: Sequence[str]) -> list[tuple[float, ...]]:
         return [self._embed(text) for text in texts]

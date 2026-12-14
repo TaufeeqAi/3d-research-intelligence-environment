@@ -964,6 +964,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/graph/scene": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Graph Scene
+         * @description The current graph build shaped to be drawn: nodes, folded edges and communities.
+         *
+         *     At ``research`` granularity the versions, experiments, results and claims of a paper are
+         *     anchored to the paper, and edges between the same two nodes with the same predicate are
+         *     folded into one; ``records`` keeps every node. Rejected statements are left out unless
+         *     ``include_rejected``. When there are more than ``limit`` nodes the best connected are kept
+         *     and ``truncated`` is set. Every edge names the graph edges it stands for.
+         */
+        get: operations["getGraphScene"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/graph/scene/semantic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Semantic Layout
+         * @description Three coordinates per paper from the vectors of its text (principal components).
+         *
+         *     Nearness on this map is nearness of vectors, not a finding: with ``lexical`` basis it means
+         *     shared wording. ``skipped`` says why no paper could be placed.
+         */
+        get: operations["getSemanticLayout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/graph/edges/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Graph Edge Evidence
+         * @description Graph edges with their two nodes and the quoted spans of their evidence.
+         *
+         *     Takes the ``graph_edge_ids`` of scene edges; ids not in the current build or outside the
+         *     caller's scope are listed in ``missing``.
+         */
+        get: operations["getGraphEdgeEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/papers/{paper_id}/citation-graph": {
         parameters: {
             query?: never;
@@ -3457,6 +3529,28 @@ export interface components {
             /** Checked At */
             checked_at: string | null;
         };
+        /** EvidenceQuote */
+        EvidenceQuote: {
+            /**
+             * Span Id
+             * Format: uuid
+             */
+            span_id: string;
+            /**
+             * Paper Version Id
+             * Format: uuid
+             */
+            paper_version_id: string;
+            /** Page Start */
+            page_start: number;
+            /** Page End */
+            page_end: number;
+            span_kind: components["schemas"]["SpanKind"];
+            /** Text */
+            text: string;
+            /** Truncated */
+            truncated: boolean;
+        };
         /**
          * EvidenceRole
          * @enum {string}
@@ -3902,6 +3996,23 @@ export interface components {
             /** Evidence Span Ids */
             evidence_span_ids: string[];
         };
+        /** GraphEdgeEvidence */
+        GraphEdgeEvidence: {
+            edge: components["schemas"]["GraphEdge"];
+            source: components["schemas"]["GraphNode"];
+            target: components["schemas"]["GraphNode"];
+            /** Quotes */
+            quotes: components["schemas"]["EvidenceQuote"][];
+        };
+        /** GraphEdgeEvidenceList */
+        GraphEdgeEvidenceList: {
+            /** Projection Version */
+            projection_version: number;
+            /** Items */
+            items: components["schemas"]["GraphEdgeEvidence"][];
+            /** Missing */
+            missing: string[];
+        };
         /**
          * GraphLeads
          * @description The papers and entities a query named, and what the graph connected to them.
@@ -4051,6 +4162,32 @@ export interface components {
          * @enum {string}
          */
         GraphRecordType: "paper_version" | "experiment" | "result" | "entity_mention";
+        /** GraphScene */
+        GraphScene: {
+            /** Projection Version */
+            projection_version: number;
+            /** Built At */
+            built_at: string | null;
+            granularity: components["schemas"]["SceneGranularity"];
+            /** Focus Node Id */
+            focus_node_id: string | null;
+            /** Nodes */
+            nodes: components["schemas"]["SceneNode"][];
+            /** Edges */
+            edges: components["schemas"]["SceneEdge"][];
+            /** Communities */
+            communities: components["schemas"]["SceneCommunity"][];
+            /** Community Index Version */
+            community_index_version: number | null;
+            /** Community Index Stale */
+            community_index_stale: boolean;
+            /** Truncated */
+            truncated: boolean;
+            /** Total Nodes */
+            total_nodes: number;
+            /** Total Edges */
+            total_edges: number;
+        };
         /** GraphStatus */
         GraphStatus: {
             /** Projection Version */
@@ -5346,6 +5483,100 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "running" | "succeeded" | "failed" | "cancelled";
+        /** SceneCommunity */
+        SceneCommunity: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Level */
+            level: number;
+            /** Title */
+            title: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Size */
+            size: number;
+        };
+        /**
+         * SceneEdge
+         * @description The graph edges between two nodes with one predicate, folded into one line.
+         *
+         *     ``graph_edge_ids`` names up to 50 of them (``weight`` says how many there are); the edge
+         *     evidence endpoint resolves each to its canonical record and quoted evidence.
+         */
+        SceneEdge: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Source
+             * Format: uuid
+             */
+            source: string;
+            /**
+             * Target
+             * Format: uuid
+             */
+            target: string;
+            /** Predicate */
+            predicate: string;
+            /** Structural */
+            structural: boolean;
+            /** Weight */
+            weight: number;
+            /** Evidence Count */
+            evidence_count: number;
+            /** Review Statuses */
+            review_statuses: {
+                [key: string]: number;
+            };
+            /** Graph Edge Ids */
+            graph_edge_ids: string[];
+        };
+        /**
+         * SceneGranularity
+         * @enum {string}
+         */
+        SceneGranularity: "research" | "records";
+        /**
+         * SceneNode
+         * @description A node to draw. At research granularity only papers and entities are nodes.
+         */
+        SceneNode: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            node_type: components["schemas"]["RefType"];
+            /**
+             * Canonical Id
+             * Format: uuid
+             */
+            canonical_id: string;
+            /** Label */
+            label: string;
+            /** Paper Id */
+            paper_id: string | null;
+            /** Year */
+            year: number | null;
+            /** First Year */
+            first_year: number | null;
+            /** Venue */
+            venue: string | null;
+            /** Retracted */
+            retracted: boolean;
+            /** Degree */
+            degree: number;
+            /** Community Ids */
+            community_ids: string[];
+        };
         /** SearchHit */
         SearchHit: {
             /** Rank */
@@ -5461,6 +5692,44 @@ export interface components {
          * @enum {string}
          */
         SectionKind: "abstract" | "introduction" | "related_work" | "method" | "experiments" | "results" | "discussion" | "limitations" | "conclusion" | "appendix" | "references" | "acknowledgements" | "other";
+        /**
+         * SemanticLayout
+         * @description Three coordinates per paper from its text vectors, each axis scaled to [-1, 1].
+         *
+         *     Nearness is nearness of vectors, never a finding. With ``lexical`` basis (the built-in
+         *     hashing embedder) it means shared wording, not shared meaning.
+         */
+        SemanticLayout: {
+            /** Embedder */
+            embedder: string;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "lexical" | "embedding";
+            /** Explained Variance */
+            explained_variance: number[];
+            /** Papers Total */
+            papers_total: number;
+            /** Points */
+            points: components["schemas"]["SemanticPoint"][];
+            /** Skipped */
+            skipped: string | null;
+        };
+        /** SemanticPoint */
+        SemanticPoint: {
+            /**
+             * Paper Id
+             * Format: uuid
+             */
+            paper_id: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Z */
+            z: number;
+        };
         /**
          * SpanKind
          * @enum {string}
@@ -9636,6 +9905,223 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphPathList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getGraphScene: {
+        parameters: {
+            query?: {
+                /** @description Limit the graph to the papers selected into this project. */
+                project_id?: string | null;
+                granularity?: components["schemas"]["SceneGranularity"];
+                include_rejected?: boolean;
+                limit?: number;
+                /** @description Keep only the nodes within ``depth`` hops of this node's anchor. */
+                focus_node_id?: string | null;
+                depth?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphScene"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSemanticLayout: {
+        parameters: {
+            query?: {
+                /** @description Limit the graph to the papers selected into this project. */
+                project_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemanticLayout"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getGraphEdgeEvidence: {
+        parameters: {
+            query: {
+                edge_id: string[];
+                /** @description Limit the graph to the papers selected into this project. */
+                project_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphEdgeEvidenceList"];
                 };
             };
             /** @description Not authenticated */

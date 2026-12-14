@@ -282,6 +282,27 @@ def test_the_operator_command_builds_the_index_at_once(
     assert _status(alpha)["current"]["id"] == forced["index_id"]
 
 
+def test_a_rebuilt_graph_with_the_same_communities_keeps_the_index_current(
+    alpha: Lab, shelf: MakeShelf, commands: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shelf(alpha, lanegen=PAPERS["lanegen"], traffictwin=PAPERS["traffictwin"])
+    scope = ["--tenant-id", str(alpha.tenant_id), "--workspace-id", str(alpha.workspace_id)]
+    assert cli.main(["build-graphrag-index", *scope]) == 0
+    first = json.loads(capsys.readouterr().out)
+
+    # A new projection version with the same content: the index reads as stale until a build
+    # finds the same community graph, and then it describes the new projection too.
+    assert cli.main(["rebuild-graph", *scope]) == 0
+    capsys.readouterr()
+    assert _status(alpha)["stale"] is True
+    assert cli.main(["build-graphrag-index", *scope]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "skipped"
+
+    status = _status(alpha)
+    assert status["stale"] is False
+    assert status["current"]["id"] == first["index_id"]
+
+
 def test_a_workspace_without_a_graph_gets_a_failed_build(
     alpha: Lab, commands: None, capsys: pytest.CaptureFixture[str]
 ) -> None:

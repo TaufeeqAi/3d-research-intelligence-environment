@@ -356,8 +356,19 @@ class GraphRagIndexer:
         if unchanged and not force and current is not None:
             with self._uow.begin(tenant_id) as uow:
                 uow.graphrag.lock(workspace_id)
-                if current.stale_since is not None:
-                    uow.graphrag.update_index(replace(current, stale_since=None))
+                # The same community graph was read from a newer projection: the current
+                # build describes that projection too, so it is no longer stale.
+                if (
+                    current.stale_since is not None
+                    or current.projection_version_id != index.projection_version_id
+                ):
+                    uow.graphrag.update_index(
+                        replace(
+                            current,
+                            stale_since=None,
+                            projection_version_id=index.projection_version_id,
+                        )
+                    )
                 return uow.graphrag.update_index(
                     index.finished(
                         IndexBuildStatus.SKIPPED,

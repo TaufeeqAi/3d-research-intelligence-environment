@@ -6,8 +6,13 @@ from uuid import UUID
 from fastapi import APIRouter, Query, status
 
 from app.api import schemas
-from app.api.dependencies import GraphDep, PrincipalDep
+from app.api.dependencies import GraphDep, PrincipalDep, SceneDep
 from app.api.errors import ERROR_RESPONSES
+from app.application.graph.scene import (
+    MAX_EVIDENCE_EDGES,
+    EdgeEvidence,
+    SceneView,
+)
 from app.application.graph.service import CitationDirection, EntityPaper, RelationshipRecord
 from app.domain.extraction.models import Entity
 from app.domain.graph.models import (
@@ -21,6 +26,14 @@ from app.domain.graph.models import (
     Subgraph,
     TraversalLimits,
 )
+from app.domain.graph.scene import (
+    DEFAULT_SCENE_NODES,
+    MAX_FOCUS_DEPTH,
+    MAX_SCENE_NODES,
+    SceneGranularity,
+    SceneOptions,
+)
+from app.domain.library.models import EvidenceSpan
 from app.domain.vocabulary import EntityType, Predicate, RefType, ReviewStatus
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["knowledge graph"])
@@ -124,6 +137,88 @@ def _entity_paper(item: EntityPaper) -> schemas.EntityPaper:
         predicates=list(item.predicates),
         evidence_span_ids=item.evidence_span_ids,
         edges=[_edge(edge) for edge in item.edges],
+    )
+
+
+QUOTE_CHARS = 600
+
+
+def _scene(view: SceneView) -> schemas.GraphScene:
+    scene = view.scene
+    return schemas.GraphScene(
+        projection_version=view.projection.version,
+        built_at=view.projection.built_at,
+        granularity=view.options.granularity,
+        focus_node_id=scene.focus_node_id,
+        nodes=[
+            schemas.SceneNode(
+                id=item.node.id,
+                kind=item.kind,
+                node_type=item.node.node_type,
+                canonical_id=item.node.canonical_id,
+                label=item.node.label,
+                paper_id=item.node.paper_id,
+                year=item.year,
+                first_year=item.first_year,
+                venue=item.venue,
+                retracted=item.retracted,
+                degree=item.degree,
+                community_ids=view.memberships.get(item.node.id, []),
+            )
+            for item in scene.nodes
+        ],
+        edges=[
+            schemas.SceneEdge(
+                id=edge.id,
+                source=edge.source,
+                target=edge.target,
+                predicate=edge.predicate,
+                structural=edge.structural,
+                weight=edge.weight,
+                evidence_count=edge.evidence_count,
+                review_statuses=dict(edge.review_statuses),
+                graph_edge_ids=list(edge.graph_edge_ids),
+            )
+            for edge in scene.edges
+        ],
+        communities=[
+            schemas.SceneCommunity(
+                id=item.community.id,
+                level=item.community.level,
+                title=item.community.title,
+                parent_id=item.community.parent_id,
+                size=item.size,
+            )
+            for item in view.communities
+        ],
+        community_index_version=view.community_index_version,
+        community_index_stale=view.community_index_stale,
+        truncated=scene.truncated,
+        total_nodes=scene.total_nodes,
+        total_edges=scene.total_edges,
+    )
+
+
+def _quote(span: EvidenceSpan) -> schemas.EvidenceQuote:
+    text = span.exact_text
+    cut = len(text) > QUOTE_CHARS
+    return schemas.EvidenceQuote(
+        span_id=span.id,
+        paper_version_id=span.paper_version_id,
+        page_start=span.page_start,
+        page_end=span.page_end,
+        span_kind=span.span_kind,
+        text=f"{text[: QUOTE_CHARS - 1].rstrip()}…" if cut else text,
+        truncated=cut,
+    )
+
+
+def _edge_evidence(item: EdgeEvidence) -> schemas.GraphEdgeEvidence:
+    return schemas.GraphEdgeEvidence(
+        edge=_edge(item.edge),
+        source=_node(item.source),
+        target=_node(item.target),
+        quotes=[_quote(span) for span in item.spans],
     )
 
 
@@ -231,6 +326,85 @@ def find_graph_paths(
             for path in found.paths
         ],
         truncated=found.truncated,
+    )
+
+
+@router.get("/graph/scene", operation_id="getGraphScene", responses=ERROR_RESPONSES)
+def get_graph_scene(
+    workspace_id: UUID,
+    principal: PrincipalDep,
+    scenes: SceneDep,
+    project_id: ProjectScope = None,
+    granularity: SceneGranularity = SceneGranularity.RESEARCH,
+    include_rejected: bool = False,
+    limit: Annotated[int, Query(ge=1, le=MAX_SCENE_NODES)] = DEFAULT_SCENE_NODES,
+    focus_node_id: Annotated[
+        UUID | None,
+        Query(description="Keep only the nodes within ``depth`` hops of this node's anchor."),
+    ] = None,
+    depth: Annotated[int, Query(ge=1, le=MAX_FOCUS_DEPTH)] = 2,
+) -> schemas.GraphScene:
+    """The current graph build shaped to be drawn: nodes, folded edges and communities.
+
+    At ``research`` granularity the versions, experiments, results and claims of a paper are
+    anchored to the paper, and edges between the same two nodes with the same predicate are
+    folded into one; ``records`` keeps every node. Rejected statements are left out unless
+    ``include_rejected``. When there are more than ``limit`` nodes the best connected are kept
+    and ``truncated`` is set. Every edge names the graph edges it stands for.
+    """
+    options = SceneOptions(
+        granularity=granularity,
+        include_rejected=include_rejected,
+        limit=limit,
+        focus_node_id=focus_node_id,
+        depth=depth,
+    )
+    return _scene(scenes.scene(principal, workspace_id, options, project_id=project_id))
+
+
+@router.get("/graph/scene/semantic", operation_id="getSemanticLayout", responses=ERROR_RESPONSES)
+def get_semantic_layout(
+    workspace_id: UUID,
+    principal: PrincipalDep,
+    scenes: SceneDep,
+    project_id: ProjectScope = None,
+) -> schemas.SemanticLayout:
+    """Three coordinates per paper from the vectors of its text (principal components).
+
+    Nearness on this map is nearness of vectors, not a finding: with ``lexical`` basis it means
+    shared wording. ``skipped`` says why no paper could be placed.
+    """
+    found = scenes.semantic_layout(principal, workspace_id, project_id=project_id)
+    return schemas.SemanticLayout(
+        embedder=f"{found.embedder.provider}/{found.embedder.model}@{found.embedder.version}",
+        basis="lexical" if found.embedder.lexical else "embedding",
+        explained_variance=found.explained_variance,
+        papers_total=found.papers_total,
+        points=[
+            schemas.SemanticPoint(paper_id=p.paper_id, x=p.x, y=p.y, z=p.z) for p in found.points
+        ],
+        skipped=found.skipped,
+    )
+
+
+@router.get("/graph/edges/evidence", operation_id="getGraphEdgeEvidence", responses=ERROR_RESPONSES)
+def get_graph_edge_evidence(
+    workspace_id: UUID,
+    principal: PrincipalDep,
+    scenes: SceneDep,
+    edge_id: Annotated[list[UUID], Query(min_length=1, max_length=MAX_EVIDENCE_EDGES)],
+    project_id: ProjectScope = None,
+) -> schemas.GraphEdgeEvidenceList:
+    """Graph edges with their two nodes and the quoted spans of their evidence.
+
+    Takes the ``graph_edge_ids`` of scene edges; ids not in the current build or outside the
+    caller's scope are listed in ``missing``.
+    """
+    found = scenes.edge_evidence(principal, workspace_id, edge_id, project_id=project_id)
+    return schemas.GraphEdgeEvidenceList(
+        projection_version=found.projection.version,
+        items=[_edge_evidence(item) for item in found.items],
+        missing=found.missing,
     )
 
 

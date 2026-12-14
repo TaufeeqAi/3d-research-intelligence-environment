@@ -8,6 +8,7 @@ import {
   Layers,
   Library,
   Network,
+  Orbit,
   type LucideIcon,
 } from "lucide-react";
 
@@ -79,6 +80,13 @@ export const WORKSPACE_GROUPS: SectionGroup[] = [
         icon: Boxes,
         to: (w) => paths.entities(w),
         keywords: ["methods", "datasets", "metrics", "tasks"],
+      },
+      {
+        segment: "map",
+        label: "Research map",
+        icon: Orbit,
+        to: (w) => paths.map(w),
+        keywords: ["3d", "galaxy", "graph", "visualization", "timeline", "semantic", "evidence"],
       },
       {
         segment: "explore",

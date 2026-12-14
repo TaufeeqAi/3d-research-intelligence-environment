@@ -10,6 +10,7 @@ import {
 } from "@research/ui";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Clock,
   FileText,
   FolderOpen,
   FolderPlus,
@@ -18,8 +19,13 @@ import {
   LayoutGrid,
   LogOut,
   Moon,
+  Network,
+  Orbit,
+  ScanSearch,
+  Shapes,
   Sun,
   Upload,
+  type LucideIcon,
 } from "lucide-react";
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
@@ -35,6 +41,40 @@ import { WORKSPACE_SECTIONS } from "./navigation";
 
 /** How many papers the palette loads to search by title. */
 const PAPER_LIMIT = 200;
+
+/** The views of the research map, each one command away. */
+const MAP_VIEWS: { view: string; label: string; icon: LucideIcon; keywords: string[] }[] = [
+  {
+    view: "galaxy",
+    label: "Open research map",
+    icon: Orbit,
+    keywords: ["3d", "galaxy", "communities"],
+  },
+  {
+    view: "relations",
+    label: "Map: relations around a node",
+    icon: Network,
+    keywords: ["neighbours", "links"],
+  },
+  {
+    view: "timeline",
+    label: "Map: research timeline",
+    icon: Clock,
+    keywords: ["years", "history"],
+  },
+  {
+    view: "semantic",
+    label: "Map: semantic map",
+    icon: Shapes,
+    keywords: ["similar", "words", "topics"],
+  },
+  {
+    view: "evidence",
+    label: "Map: evidence canvas",
+    icon: ScanSearch,
+    keywords: ["quotes", "passages", "spans"],
+  },
+];
 
 function WorkspaceCommands({ workspaceId, go }: { workspaceId: string; go: (to: string) => void }) {
   const api = useApi();
@@ -90,6 +130,21 @@ function WorkspaceCommands({ workspaceId, go }: { workspaceId: string; go: (to: 
           <FolderPlus />
           New project
         </CommandItem>
+      </CommandGroup>
+      <CommandGroup heading="Research map">
+        {MAP_VIEWS.map((item) => (
+          <CommandItem
+            key={item.view}
+            value={`research map ${item.label}`}
+            keywords={["visualization", "graph", ...item.keywords]}
+            onSelect={() =>
+              go(paths.map(workspaceId, item.view === "galaxy" ? {} : { view: item.view }))
+            }
+          >
+            <item.icon />
+            {item.label}
+          </CommandItem>
+        ))}
       </CommandGroup>
       {projects.data?.items.length ? (
         <CommandGroup heading="Projects">

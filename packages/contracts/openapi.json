@@ -6063,6 +6063,407 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/graph/scene": {
+      "get": {
+        "tags": [
+          "knowledge graph"
+        ],
+        "summary": "Get Graph Scene",
+        "description": "The current graph build shaped to be drawn: nodes, folded edges and communities.\n\nAt ``research`` granularity the versions, experiments, results and claims of a paper are\nanchored to the paper, and edges between the same two nodes with the same predicate are\nfolded into one; ``records`` keeps every node. Rejected statements are left out unless\n``include_rejected``. When there are more than ``limit`` nodes the best connected are kept\nand ``truncated`` is set. Every edge names the graph edges it stands for.",
+        "operationId": "getGraphScene",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Limit the graph to the papers selected into this project.",
+              "title": "Project Id"
+            },
+            "description": "Limit the graph to the papers selected into this project."
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SceneGranularity",
+              "default": "research"
+            }
+          },
+          {
+            "name": "include_rejected",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Rejected"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 1,
+              "default": 2000,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "focus_node_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep only the nodes within ``depth`` hops of this node's anchor.",
+              "title": "Focus Node Id"
+            },
+            "description": "Keep only the nodes within ``depth`` hops of this node's anchor."
+          },
+          {
+            "name": "depth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 3,
+              "minimum": 1,
+              "default": 2,
+              "title": "Depth"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphScene"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/graph/scene/semantic": {
+      "get": {
+        "tags": [
+          "knowledge graph"
+        ],
+        "summary": "Get Semantic Layout",
+        "description": "Three coordinates per paper from the vectors of its text (principal components).\n\nNearness on this map is nearness of vectors, not a finding: with ``lexical`` basis it means\nshared wording. ``skipped`` says why no paper could be placed.",
+        "operationId": "getSemanticLayout",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Limit the graph to the papers selected into this project.",
+              "title": "Project Id"
+            },
+            "description": "Limit the graph to the papers selected into this project."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticLayout"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/graph/edges/evidence": {
+      "get": {
+        "tags": [
+          "knowledge graph"
+        ],
+        "summary": "Get Graph Edge Evidence",
+        "description": "Graph edges with their two nodes and the quoted spans of their evidence.\n\nTakes the ``graph_edge_ids`` of scene edges; ids not in the current build or outside the\ncaller's scope are listed in ``missing``.",
+        "operationId": "getGraphEdgeEvidence",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "edge_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100,
+              "title": "Edge Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Limit the graph to the papers selected into this project.",
+              "title": "Project Id"
+            },
+            "description": "Limit the graph to the papers selected into this project."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphEdgeEvidenceList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/papers/{paper_id}/citation-graph": {
       "get": {
         "tags": [
@@ -16720,6 +17121,50 @@
         ],
         "title": "EvidenceLink"
       },
+      "EvidenceQuote": {
+        "properties": {
+          "span_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Span Id"
+          },
+          "paper_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Paper Version Id"
+          },
+          "page_start": {
+            "type": "integer",
+            "title": "Page Start"
+          },
+          "page_end": {
+            "type": "integer",
+            "title": "Page End"
+          },
+          "span_kind": {
+            "$ref": "#/components/schemas/SpanKind"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "span_id",
+          "paper_version_id",
+          "page_start",
+          "page_end",
+          "span_kind",
+          "text",
+          "truncated"
+        ],
+        "title": "EvidenceQuote"
+      },
       "EvidenceRole": {
         "type": "string",
         "enum": [
@@ -17975,6 +18420,64 @@
         ],
         "title": "GraphEdge"
       },
+      "GraphEdgeEvidence": {
+        "properties": {
+          "edge": {
+            "$ref": "#/components/schemas/GraphEdge"
+          },
+          "source": {
+            "$ref": "#/components/schemas/GraphNode"
+          },
+          "target": {
+            "$ref": "#/components/schemas/GraphNode"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceQuote"
+            },
+            "type": "array",
+            "title": "Quotes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "edge",
+          "source",
+          "target",
+          "quotes"
+        ],
+        "title": "GraphEdgeEvidence"
+      },
+      "GraphEdgeEvidenceList": {
+        "properties": {
+          "projection_version": {
+            "type": "integer",
+            "title": "Projection Version"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEdgeEvidence"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "missing": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projection_version",
+          "items",
+          "missing"
+        ],
+        "title": "GraphEdgeEvidenceList"
+      },
       "GraphLeads": {
         "properties": {
           "linker": {
@@ -18363,6 +18866,105 @@
         ],
         "title": "GraphRecordType",
         "description": "Canonical records a structural graph edge can stand for."
+      },
+      "GraphScene": {
+        "properties": {
+          "projection_version": {
+            "type": "integer",
+            "title": "Projection Version"
+          },
+          "built_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Built At"
+          },
+          "granularity": {
+            "$ref": "#/components/schemas/SceneGranularity"
+          },
+          "focus_node_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus Node Id"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/SceneNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/SceneEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          },
+          "communities": {
+            "items": {
+              "$ref": "#/components/schemas/SceneCommunity"
+            },
+            "type": "array",
+            "title": "Communities"
+          },
+          "community_index_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Community Index Version"
+          },
+          "community_index_stale": {
+            "type": "boolean",
+            "title": "Community Index Stale"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "total_nodes": {
+            "type": "integer",
+            "title": "Total Nodes"
+          },
+          "total_edges": {
+            "type": "integer",
+            "title": "Total Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projection_version",
+          "built_at",
+          "granularity",
+          "focus_node_id",
+          "nodes",
+          "edges",
+          "communities",
+          "community_index_version",
+          "community_index_stale",
+          "truncated",
+          "total_nodes",
+          "total_edges"
+        ],
+        "title": "GraphScene"
       },
       "GraphStatus": {
         "properties": {
@@ -22201,6 +22803,223 @@
         ],
         "title": "RunStatus"
       },
+      "SceneCommunity": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "level": {
+            "type": "integer",
+            "title": "Level"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "level",
+          "title",
+          "parent_id",
+          "size"
+        ],
+        "title": "SceneCommunity"
+      },
+      "SceneEdge": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target"
+          },
+          "predicate": {
+            "type": "string",
+            "title": "Predicate"
+          },
+          "structural": {
+            "type": "boolean",
+            "title": "Structural"
+          },
+          "weight": {
+            "type": "integer",
+            "title": "Weight"
+          },
+          "evidence_count": {
+            "type": "integer",
+            "title": "Evidence Count"
+          },
+          "review_statuses": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Review Statuses"
+          },
+          "graph_edge_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Graph Edge Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "target",
+          "predicate",
+          "structural",
+          "weight",
+          "evidence_count",
+          "review_statuses",
+          "graph_edge_ids"
+        ],
+        "title": "SceneEdge",
+        "description": "The graph edges between two nodes with one predicate, folded into one line.\n\n``graph_edge_ids`` names up to 50 of them (``weight`` says how many there are); the edge\nevidence endpoint resolves each to its canonical record and quoted evidence."
+      },
+      "SceneGranularity": {
+        "type": "string",
+        "enum": [
+          "research",
+          "records"
+        ],
+        "title": "SceneGranularity"
+      },
+      "SceneNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "node_type": {
+            "$ref": "#/components/schemas/RefType"
+          },
+          "canonical_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Canonical Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "paper_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Id"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "first_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Year"
+          },
+          "venue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue"
+          },
+          "retracted": {
+            "type": "boolean",
+            "title": "Retracted"
+          },
+          "degree": {
+            "type": "integer",
+            "title": "Degree"
+          },
+          "community_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Community Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "node_type",
+          "canonical_id",
+          "label",
+          "paper_id",
+          "year",
+          "first_year",
+          "venue",
+          "retracted",
+          "degree",
+          "community_ids"
+        ],
+        "title": "SceneNode",
+        "description": "A node to draw. At research granularity only papers and entities are nodes."
+      },
       "SearchHit": {
         "properties": {
           "rank": {
@@ -22617,6 +23436,91 @@
           "other"
         ],
         "title": "SectionKind"
+      },
+      "SemanticLayout": {
+        "properties": {
+          "embedder": {
+            "type": "string",
+            "title": "Embedder"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "lexical",
+              "embedding"
+            ],
+            "title": "Basis"
+          },
+          "explained_variance": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Explained Variance"
+          },
+          "papers_total": {
+            "type": "integer",
+            "title": "Papers Total"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/SemanticPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "embedder",
+          "basis",
+          "explained_variance",
+          "papers_total",
+          "points",
+          "skipped"
+        ],
+        "title": "SemanticLayout",
+        "description": "Three coordinates per paper from its text vectors, each axis scaled to [-1, 1].\n\nNearness is nearness of vectors, never a finding. With ``lexical`` basis (the built-in\nhashing embedder) it means shared wording, not shared meaning."
+      },
+      "SemanticPoint": {
+        "properties": {
+          "paper_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Paper Id"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "z": {
+            "type": "number",
+            "title": "Z"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paper_id",
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "SemanticPoint"
       },
       "SpanKind": {
         "type": "string",
