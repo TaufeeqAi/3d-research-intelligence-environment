@@ -38,4 +38,18 @@ export const paths = {
   project: (w: string, project: string, section = "") =>
     `/w/${w}/projects/${project}${section ? `/${section}` : ""}`,
   run: (w: string, project: string, run: string) => `/w/${w}/projects/${project}/runs/${run}`,
+  conflicts: (
+    w: string,
+    project: string,
+    params: { status?: string; type?: string; origin?: string } = {},
+  ) => `/w/${w}/projects/${project}/conflicts${query(params)}`,
+  conflict: (w: string, project: string, assessment: string) =>
+    `/w/${w}/projects/${project}/conflicts/${assessment}`,
+  gaps: (w: string, project: string) => `/w/${w}/projects/${project}/gaps`,
+  gapAnalysis: (w: string, project: string, run: string) =>
+    `/w/${w}/projects/${project}/gaps/${run}`,
+  hypotheses: (w: string, project: string, params: { status?: string } = {}) =>
+    `/w/${w}/projects/${project}/hypotheses${query(params)}`,
+  hypothesis: (w: string, project: string, hypothesis: string) =>
+    `/w/${w}/projects/${project}/hypotheses/${hypothesis}`,
 };

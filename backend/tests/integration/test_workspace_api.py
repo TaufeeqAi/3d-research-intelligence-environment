@@ -219,15 +219,19 @@ def test_a_streamed_question_reports_each_stage_then_the_run(corpus: Shelf) -> N
     assert response.headers["content-type"].startswith("text/event-stream")
     events = _events(response.text)
     assert [name for name, _ in events] == [
-        "started", "retrieved", "drafted", "checked", "completed",
+        "started", "retrieved", "drafted", "checked", "counterevidence", "completed",
     ]  # fmt: skip
-    started, retrieved = events[0][1], events[1][1]
+    started, retrieved, counter = events[0][1], events[1][1], events[4][1]
     assert started["papers_in_scope"] == 3
     assert retrieved["passages"] > 0
     run = events[-1][1]
     assert run["id"] == started["run_id"]
     assert run["status"] == "succeeded"
     assert run["answer"]["citations"]
+    # Every supported statement was searched against, found or not (rule C7).
+    assert counter["status"] == "completed"
+    assert counter["searched"] == len(run["answer"]["statements"])
+    assert run["answer"]["counterevidence"]["status"] == "completed"
     history = _get(corpus, f"/projects/{corpus.project_id}/research-runs")["items"]
     assert run["id"] in {item["id"] for item in history}
 

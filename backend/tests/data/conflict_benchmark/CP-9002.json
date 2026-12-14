@@ -1,0 +1,48 @@
+{
+  "pair_id": "CP-9002",
+  "benchmark_version": "0.1.0",
+  "split": "dev",
+  "side_a": {
+    "side_type": "result",
+    "paper_version": {
+      "corpus_paper_id": "FIX-WORLDSIM",
+      "version_label": "generated",
+      "content_hash": "sha256:1fa95f77eb7a1ccb90c743c89df8b009eb8cfd6f10d9b7a9bd38e27f26e255a3"
+    },
+    "page": 1,
+    "exact_text": "WorldSim 94.1 26.3",
+    "metric": "FVD",
+    "value": "94.1",
+    "subject": "WorldSim"
+  },
+  "side_b": {
+    "side_type": "result",
+    "paper_version": {
+      "corpus_paper_id": "FIX-BAIR_A",
+      "version_label": "generated",
+      "content_hash": "sha256:32cc1930bd5d6fa4f8a4938d51293f3bd05f59ffc8432dbfd6984d40a71a365c"
+    },
+    "page": 1,
+    "exact_text": "WorldSim 120.0",
+    "metric": "FVD",
+    "value": "120.0",
+    "subject": "WorldSim"
+  },
+  "conflict_type": "different_scope",
+  "matching_conditions": [],
+  "differing_conditions": [
+    {
+      "key": "dataset",
+      "a": "Kinetics-600",
+      "b": "BAIR Robot Pushing"
+    }
+  ],
+  "unknown_conditions": [],
+  "alternative_explanations": [],
+  "provenance": {
+    "annotator": "fixture",
+    "adjudicator": null,
+    "guideline_version": "1.0.0"
+  },
+  "notes": "Same method and metric on different datasets: the numbers look apart but measure different things."
+}

@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from app.domain.common.ids import new_id
-from app.domain.vocabulary import ProjectionStatus, RunStatus
+from app.domain.vocabulary import ProjectionStatus, ResearchWorkflow, RunStatus
 
 CHUNK_INDEX_PROJECTION = "chunk_index"
 
@@ -31,6 +31,8 @@ class RunRecord:
     finished_at: datetime | None
     created_at: datetime
     created_by: UUID | None
+    # What a research run did; retrieval runs have no workflow.
+    workflow: ResearchWorkflow = ResearchWorkflow.ANSWER
 
     @classmethod
     def start(
@@ -44,6 +46,7 @@ class RunRecord:
         versions: Mapping[str, Any],
         now: datetime,
         created_by: UUID | None,
+        workflow: ResearchWorkflow = ResearchWorkflow.ANSWER,
     ) -> RunRecord:
         return cls(
             id=new_id(),
@@ -60,6 +63,7 @@ class RunRecord:
             finished_at=None,
             created_at=now,
             created_by=created_by,
+            workflow=workflow,
         )
 
     def succeeded(self, outputs: Mapping[str, Any], now: datetime) -> RunRecord:

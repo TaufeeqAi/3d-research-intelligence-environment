@@ -11,6 +11,16 @@ from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
 
+from app.domain.analysis.models import (
+    ConflictAssessment,
+    ConflictEvidence,
+    CoverageRecord,
+    ExperimentBaseline,
+    ExperimentProposal,
+    FalsificationCriterion,
+    Hypothesis,
+    HypothesisEvidence,
+)
 from app.domain.claims.models import Claim, ClaimEvidence, ClaimReview
 from app.domain.documents.models import DocumentFigure, DocumentSection, DocumentTable
 from app.domain.documents.parsed import ParsedDocument
@@ -51,6 +61,7 @@ from app.domain.identity.models import Principal, Project, ProjectPaper, Workspa
 from app.domain.ingestion.models import IngestionJob
 from app.domain.library.identifiers import PaperIdentifier
 from app.domain.library.models import DocumentAsset, EvidenceSpan, Paper, PaperVersion, ParseRun
+from app.domain.research.counterevidence import CounterOutcome, JudgeIdentity
 from app.domain.research.models import (
     CitationRecord,
     Draft,
@@ -69,10 +80,16 @@ from app.domain.retrieval.models import (
 )
 from app.domain.retrieval.records import EvaluationRun, ProjectionVersion, RunRecord
 from app.domain.vocabulary import (
+    ConflictOrigin,
+    ConflictStatus,
+    ConflictType,
     EntityStatus,
     EntityType,
+    HypothesisStatus,
     IngestionState,
     RefType,
+    ResearchWorkflow,
+    ReviewableType,
     ReviewStatus,
     SpanKind,
 )
@@ -192,6 +209,23 @@ class ClaimRepository(Protocol):
         ...
 
     def mark_superseded(self, claim: Claim, successor_id: UUID) -> Claim | None: ...
+    def claims_in_scope(
+        self,
+        workspace_id: UUID,
+        project_id: UUID,
+        paper_version_ids: Collection[UUID],
+        *,
+        claim_ids: Collection[UUID] | None = None,
+        review_status: ReviewStatus | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[Claim]:
+        """The current claims of a project: those asserted in it and those of the given paper
+        versions, neither rejected nor superseded; only ``claim_ids`` when given. Oldest first;
+        all of them unless ``limit`` is given."""
+        ...
+
+    def evidence_of_claims(self, claim_ids: Collection[UUID]) -> list[ClaimEvidence]: ...
     def add_evidence(self, link: ClaimEvidence) -> None: ...
     def get_evidence(self, claim_id: UUID, link_id: UUID) -> ClaimEvidence | None: ...
     def list_evidence(self, claim_id: UUID) -> list[ClaimEvidence]: ...
@@ -270,6 +304,7 @@ class ExtractionRepository(Protocol):
     ) -> list[ResearchQuestion]: ...
     def list_results(self, workspace_id: UUID, paper_version_id: UUID) -> list[Result]: ...
     def list_experiments(self, workspace_id: UUID, paper_version_id: UUID) -> list[Experiment]: ...
+    def get_results(self, workspace_id: UUID, result_ids: Collection[UUID]) -> list[Result]: ...
     def results_of_versions(
         self, workspace_id: UUID, paper_version_ids: Collection[UUID]
     ) -> list[Result]: ...
@@ -347,10 +382,26 @@ class RetrievalRepository(Protocol):
         """Store the final state of a running run. A finished run is immutable afterwards."""
         ...
 
-    def get_run(self, kind: str, project_id: UUID, run_id: UUID) -> RunRecord | None: ...
+    def get_run(
+        self,
+        kind: str,
+        project_id: UUID,
+        run_id: UUID,
+        *,
+        workflow: ResearchWorkflow | None = None,
+    ) -> RunRecord | None: ...
     def list_runs(
-        self, kind: str, project_id: UUID, limit: int, offset: int
-    ) -> list[RunRecord]: ...
+        self,
+        kind: str,
+        project_id: UUID,
+        limit: int,
+        offset: int,
+        *,
+        workflow: ResearchWorkflow | None = None,
+    ) -> list[RunRecord]:
+        """Newest first. ``workflow`` narrows research runs to one kind of work."""
+        ...
+
     def add_citations(self, run: RunRecord, citations: Sequence[CitationRecord]) -> None: ...
     def list_citations(self, run_id: UUID) -> list[CitationRecord]: ...
     def add_evaluation_run(self, run: EvaluationRun) -> None: ...
@@ -592,7 +643,96 @@ class GraphRagRepository(Protocol):
         ...
 
 
+class AnalysisRepository(Protocol):
+    """Conflict assessments, coverage records, hypotheses and their parts (ontology §3.8)."""
+
+    # ------------------------------------------------------------- conflicts
+    def lock_conflicts(self, project_id: UUID) -> None:
+        """Serialize detection runs of one project until the transaction ends."""
+        ...
+
+    def add_conflict(self, assessment: ConflictAssessment) -> None: ...
+    def get_conflict(self, project_id: UUID, assessment_id: UUID) -> ConflictAssessment | None: ...
+    def current_conflict(self, project_id: UUID, pair_key: str) -> ConflictAssessment | None:
+        """The current assessment of a pair, if it has one."""
+        ...
+
+    def current_pair_keys(self, project_id: UUID) -> set[str]:
+        """Pairs that have a current assessment, decided or not."""
+        ...
+
+    def list_conflicts(
+        self,
+        project_id: UUID,
+        *,
+        status: ConflictStatus | None,
+        conflict_type: ConflictType | None,
+        origin: ConflictOrigin | None,
+        side_id: UUID | None,
+        limit: int,
+        offset: int,
+    ) -> list[ConflictAssessment]:
+        """Current assessments, newest first. ``conflict_type`` matches the decided type or,
+        before a decision, the proposed one."""
+        ...
+
+    def update_conflict(self, assessment: ConflictAssessment) -> ConflictAssessment | None:
+        """Store the assessment unless someone changed it since it was read."""
+        ...
+
+    def replace_conflict(self, assessment: ConflictAssessment) -> bool:
+        """Mark a current assessment as replaced unless someone changed it since it was read."""
+        ...
+
+    def conflict_history(self, project_id: UUID, assessment_id: UUID) -> list[ConflictAssessment]:
+        """Every assessment of the same pair, oldest first."""
+        ...
+
+    def add_conflict_evidence(self, links: Sequence[ConflictEvidence]) -> None: ...
+    def list_conflict_evidence(self, assessment_id: UUID) -> list[ConflictEvidence]: ...
+
+    # -------------------------------------------------------------- coverage
+    def add_coverage(self, record: CoverageRecord) -> None: ...
+    def get_coverage(self, project_id: UUID, record_id: UUID) -> CoverageRecord | None: ...
+
+    # ------------------------------------------------------------ hypotheses
+    def add_hypothesis(self, hypothesis: Hypothesis) -> None: ...
+    def get_hypothesis(self, project_id: UUID, hypothesis_id: UUID) -> Hypothesis | None: ...
+    def list_hypotheses(
+        self,
+        project_id: UUID,
+        *,
+        status: HypothesisStatus | None,
+        limit: int,
+        offset: int,
+    ) -> list[Hypothesis]: ...
+    def update_hypothesis(self, hypothesis: Hypothesis) -> Hypothesis | None:
+        """Store the hypothesis unless someone changed it since it was read."""
+        ...
+
+    def add_hypothesis_evidence(self, links: Sequence[HypothesisEvidence]) -> None: ...
+    def list_hypothesis_evidence(self, hypothesis_id: UUID) -> list[HypothesisEvidence]: ...
+    def delete_hypothesis_evidence(self, hypothesis_id: UUID, link_id: UUID) -> bool: ...
+    def add_criterion(self, criterion: FalsificationCriterion) -> None: ...
+    def list_criteria(self, hypothesis_id: UUID) -> list[FalsificationCriterion]: ...
+    def delete_criterion(self, hypothesis_id: UUID, criterion_id: UUID) -> bool: ...
+    def add_proposal(self, proposal: ExperimentProposal) -> None: ...
+    def list_proposals(self, hypothesis_id: UUID) -> list[ExperimentProposal]: ...
+    def delete_proposal(self, hypothesis_id: UUID, proposal_id: UUID) -> bool:
+        """Delete a proposal with its baselines; criteria that named it keep no proposal."""
+        ...
+
+    def add_baselines(self, baselines: Sequence[ExperimentBaseline]) -> None: ...
+    def list_baselines(self, proposal_ids: Collection[UUID]) -> list[ExperimentBaseline]: ...
+
+    # --------------------------------------------------------------- reviews
+    def add_review(self, review: HumanReview) -> None: ...
+    def list_reviews(self, object_type: ReviewableType, object_id: UUID) -> list[HumanReview]: ...
+
+
 class UnitOfWork(Protocol):
+    @property
+    def analysis(self) -> AnalysisRepository: ...
     @property
     def identity(self) -> IdentityRepository: ...
     @property
@@ -655,6 +795,19 @@ class SupportVerifier(Protocol):
     @property
     def identity(self) -> VerifierIdentity: ...
     def check(self, questions: Sequence[SupportQuestion]) -> list[SupportVerdict]: ...
+
+
+class CounterEvidenceJudge(Protocol):
+    """Reads passages against a statement and names those that may contradict or qualify it
+    (Evidence Policy rule C7). Every quote it returns is located by code before it is shown."""
+
+    @property
+    def identity(self) -> JudgeIdentity: ...
+    def judge(
+        self, statement: str, passages: Sequence[Passage], *, max_findings: int
+    ) -> CounterOutcome:
+        """Raises IngestionFailure with a failure class when a provider fails."""
+        ...
 
 
 class CommunityReporter(Protocol):

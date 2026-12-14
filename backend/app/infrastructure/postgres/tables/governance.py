@@ -6,6 +6,7 @@ from app.domain.vocabulary import (
     ActorKind,
     FailureClass,
     IngestionState,
+    ResearchWorkflow,
     RunStatus,
     VerificationStatus,
 )
@@ -99,7 +100,13 @@ def _run_columns() -> list[Item]:
 
 
 retrieval_runs = define("retrieval_runs", Scope.PROJECT, _run_columns())
-research_runs = define("research_runs", Scope.PROJECT, _run_columns())
+research_runs = define(
+    "research_runs",
+    Scope.PROJECT,
+    _run_columns(),
+    enum_column("workflow", ResearchWorkflow, default=ResearchWorkflow.ANSWER),
+    Index("ix_research_runs_workflow", "project_id", "workflow"),
+)
 # The evidence bundle of an answer (Evidence Policy §7): one row per citation of a statement,
 # pointing at the span it cites, with the verification layers it passed. Written once.
 research_run_citations = define(

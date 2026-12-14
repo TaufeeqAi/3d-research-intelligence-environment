@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Document | Retrieval and Baseline Question Answering |
-| Version | 1.1 |
+| Version | 1.2 |
 | Date | 2026-12-14 |
 | Owner | AI and evaluation |
-| Status | Implemented (milestone M4; routing and reported results M6) |
-| Related | [Ingestion and Extraction](ingestion.md), [Canonical Data Platform](data-platform.md), [Scientific Knowledge Graph](knowledge-graph.md), [GraphRAG and Corpus Intelligence](graphrag.md), [Evidence and Citation Policy](../research/evidence-and-citation-policy.md) §4, §6, §7, [Domain Specification](../research/domain-specification.md) §6, [Metric Definitions](../research/metric-definitions.md) §6, [Benchmark Specification](../research/benchmark-specification.md) §8, ADR-007, ADR-013, ADR-018, ADR-022, ADR-024 |
+| Status | Implemented (milestone M4; routing and reported results M6; counter-evidence M7) |
+| Related | [Ingestion and Extraction](ingestion.md), [Canonical Data Platform](data-platform.md), [Scientific Knowledge Graph](knowledge-graph.md), [GraphRAG and Corpus Intelligence](graphrag.md), [Evidence and Citation Policy](../research/evidence-and-citation-policy.md) §4, §6, §7, [Domain Specification](../research/domain-specification.md) §6, [Metric Definitions](../research/metric-definitions.md) §6, [Benchmark Specification](../research/benchmark-specification.md) §8, [Research Intelligence](research-intelligence.md) §4, ADR-007, ADR-013, ADR-018, ADR-022, ADR-024, ADR-025 |
 
 This document describes the search index and the baseline of workflow B: how a question about a project's papers is turned into retrieved passages, and how an answer is built whose every statement cites a place in a paper that can be opened and checked. Since M6 a question may also reach evidence through the reported results, the knowledge graph and the GraphRAG community index, chosen per question by rules (§5.1); every path ends in passages of the papers, checked the same way.
 
@@ -29,10 +29,13 @@ POST /workspaces/{w}/projects/{p}/research-runs          (one request)
   draft      statements, each with quotations from named passages                synthesizer
   check      V1 quotation found inside its passage → span; R1–R4 locator rules;
              V2 numbers; V3 support check when the statement is not a quotation  code (+ verifier)
+  counter    per supported statement: passages of the same papers that might
+             contradict or qualify it, the cited ones excluded; quotes located   judge + code
   answer     supported statements with numbered citations; the rest under
              `unsupported` with reasons; the reported results the question is about,
              with conditions and comparability; what was searched, by which paths
-             and why; run stored
+             and why; the counter-evidence found, or none found in the searched
+             scope; run stored
 ```
 
 Search alone (`POST .../search`) is the steps up to `read`.
@@ -195,6 +198,7 @@ The pipeline and its limits are in ADR-022. What decides whether a statement is 
 - The answer's status is `answered`, `partially_answered` (the synthesizer said what is missing) or `insufficient_evidence` (no statement survived; rule C6). It always states what was searched: papers in scope, papers indexed, the queries, the retrieval mode and the known limits of the search.
 - Each citation shows the paper's retraction status (policy §8).
 - Finished runs and their citations cannot be changed or deleted (database triggers).
+- Since M7 every answer carries a `counterevidence` section (Evidence Policy rule C7): for each supported statement, the passages of the same papers that a judge found might contradict or qualify it, with their located quotes, or "None found in the searched scope." The cited passages are excluded. A failed search is reported as `failed` and never fails the answer; without a judge (`RESEARCH_COUNTEREVIDENCE=none`) the section says `not_run`, and the coverage limitations say which. How the judges decide is in [Research Intelligence](research-intelligence.md) §4.
 
 | Synthesizer | Use | Support check |
 |---|---|---|
@@ -218,7 +222,7 @@ A run over the token budget (`RESEARCH_RESEARCH_TOKEN_BUDGET`) fails with `budge
 |---|---|
 | `POST /workspaces/{w}/projects/{p}/search` | Ranked passages for a query (`query`, optional `mode`, `top_k`, `paper_ids`, `paths`), with the plan, the routing, what was searched, and what each path found (`structured`, `graph`, `graphrag_local`, `graphrag_global`) |
 | `POST /workspaces/{w}/projects/{p}/research-runs` | Answer a question (`question`, optional `mode`, `top_k`, `paper_ids`, `paths`); returns the stored run with the answer, its citations, what was refused, the reported results it is about (`comparisons`), and in its coverage the paths that ran with their reasons and the communities consulted |
-| `POST /workspaces/{w}/projects/{p}/research-runs/stream` | The same, reporting each stage as a server-sent event (`started`, `retrieved`, `drafted`, `checked`, then `completed` with the run or `error` with a problem); the run is stored even if the client leaves (M8, ADR-022 amendment) |
+| `POST /workspaces/{w}/projects/{p}/research-runs/stream` | The same, reporting each stage as a server-sent event (`started`, `retrieved`, `drafted`, `checked`, `counterevidence`, then `completed` with the run or `error` with a problem); the run is stored even if the client leaves (M8, ADR-022 amendment) |
 | `GET /workspaces/{w}/projects/{p}/research-runs[/{id}]` | Stored runs, as they were given |
 | `GET /workspaces/{w}/search-index` | Whether the index holds a point for every chunk, and no more |
 | `GET /workspaces/{w}/spans/{id}/resolution` | Check a cited span against the paper again (M3) |
@@ -241,6 +245,7 @@ Asking and searching need read access to the workspace. When the index cannot be
 | `RESEARCH_ROUTED_PATHS` | `structured` | Comma-separated paths the router may add without being asked: `structured`, `graph`, `graphrag_local`, `graphrag_global` (§5.1). Graph and GraphRAG paths stay out until the benchmark shows they help |
 | `RESEARCH_SYNTHESIZER` | `builtin` | or `anthropic` (needs `RESEARCH_ANTHROPIC_API_KEY`) |
 | `RESEARCH_RESEARCH_TOP_K`, `_MAX_STATEMENTS`, `_TOKEN_BUDGET` | 8, 6, 60,000 | Limits of one answer |
+| `RESEARCH_COUNTEREVIDENCE`, `_MODEL`, `_TOP_K`, `_MAX_FINDINGS` | `builtin`, `claude-opus-5-5`, 8, 3 | The counter-evidence judge (`builtin`, `anthropic` or `none`), and passages read and findings kept per statement ([Research Intelligence](research-intelligence.md) §9) |
 
 ## 10. Evaluation
 

@@ -651,7 +651,9 @@ def test_the_evaluation_command_compares_the_configurations_it_is_given(
 ) -> None:
     # The command shares the API's index, as two processes share a server.
     state = client.app.state  # type: ignore[attr-defined]
-    stack = RetrievalStack(state.search_index, state.indexing, state.retrieval, state.research)
+    stack = RetrievalStack(
+        state.search_index, state.indexing, state.retrieval, state.research, None
+    )
     monkeypatch.setattr(cli, "retrieval_stack", lambda *arguments, **keywords: stack)
     scope = [
         "--tenant-id", str(themed.lab.tenant_id), "--workspace-id", str(themed.lab.workspace_id),

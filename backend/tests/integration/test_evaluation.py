@@ -225,7 +225,9 @@ def commands(
         storage_path=str(object_root),
     )
     state = client.app.state  # type: ignore[attr-defined]
-    stack = RetrievalStack(state.search_index, state.indexing, state.retrieval, state.research)
+    stack = RetrievalStack(
+        state.search_index, state.indexing, state.retrieval, state.research, None
+    )
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
     monkeypatch.setattr(cli, "retrieval_stack", lambda *arguments, **keywords: stack)
 

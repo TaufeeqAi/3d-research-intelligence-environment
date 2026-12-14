@@ -51,6 +51,7 @@ describe("journey C: asking and comparing", () => {
           },
           { event: "drafted", data: { statements: 2 } },
           { event: "checked", data: { supported: 1, unsupported: 1 } },
+          { event: "counterevidence", data: { status: "completed", searched: 1, found: 1 } },
           { event: "completed", data: answered },
         ]),
       "GET /api/v1/workspaces/:w/projects/:p/research-runs": { body: { items: [answered] } },
@@ -71,12 +72,18 @@ describe("journey C: asking and comparing", () => {
     expect(
       screen.getByText("Checked each statement against its sources: 1 supported, 1 left out."),
     ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Searched the same papers for counter-evidence to 1 statement: 1 passage may contradict or qualify them.",
+      ),
+    ).toBeTruthy();
 
     const answer = await screen.findByRole("article", { name: "Answer" });
     expect(within(answer).getByText("Partly answered")).toBeTruthy();
+    // Once in the answer, once as the statement the counter-evidence search was against.
     expect(
-      within(answer).getByText(/WorldSim reports an FVD of 95.1 on BAIR Robot Pushing\./),
-    ).toBeTruthy();
+      within(answer).getAllByText(/WorldSim reports an FVD of 95.1 on BAIR Robot Pushing\./),
+    ).toHaveLength(2);
     const mark = within(answer).getByRole("link", { name: "Source 1" });
     expect(mark.getAttribute("href")).toBe(`#source-${answered.id}-1`);
 

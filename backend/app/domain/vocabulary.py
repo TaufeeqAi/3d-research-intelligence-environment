@@ -195,6 +195,8 @@ class ConditionValueSource(StrEnum):
     STATED_ELSEWHERE = "stated_elsewhere"
     INFERRED = "inferred"
     NOT_REPORTED = "not_reported"
+    # A condition of an experiment someone plans (an experiment proposal), not of a paper.
+    PLANNED = "planned"
 
 
 # --------------------------------------------------------------- experiments
@@ -323,6 +325,22 @@ class ConflictStatus(StrEnum):
     ASSESSED = "assessed"
     DISMISSED = "dismissed"
 
+    @property
+    def is_final(self) -> bool:
+        return self in (ConflictStatus.ASSESSED, ConflictStatus.DISMISSED)
+
+
+class ConflictOrigin(StrEnum):
+    # A researcher chose the two sides.
+    HUMAN = "human"
+    # The detection rules proposed the pair.
+    SYSTEM_DETECTED = "system_detected"
+
+
+class ConflictSideType(StrEnum):
+    CLAIM = "claim"
+    RESULT = "result"
+
 
 class HypothesisOrigin(StrEnum):
     HUMAN = "human"
@@ -336,6 +354,11 @@ class HypothesisStatus(StrEnum):
     ACCEPTED = "accepted"
     REJECTED = "rejected"
     ARCHIVED = "archived"
+
+    @property
+    def is_editable(self) -> bool:
+        """Content may change only before review; a reviewed text is never edited."""
+        return self in (HypothesisStatus.DRAFT, HypothesisStatus.PROPOSED)
 
 
 class ProposalStatus(StrEnum):
@@ -382,6 +405,14 @@ class FailureClass(StrEnum):
     BUDGET_EXCEEDED = "budget_exceeded"
     TIMEOUT = "timeout"
     INTERNAL_ERROR = "internal_error"
+
+
+class ResearchWorkflow(StrEnum):
+    """What a research run did."""
+
+    ANSWER = "answer"
+    GAP_ANALYSIS = "gap_analysis"
+    HYPOTHESIS_DRAFT = "hypothesis_draft"
 
 
 class RunStatus(StrEnum):

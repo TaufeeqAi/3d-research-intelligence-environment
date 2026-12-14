@@ -73,6 +73,14 @@ def list_claims(
     claims: ClaimsDep,
     paper_version_id: UUID | None = None,
     project_id: UUID | None = None,
+    include_papers: Annotated[
+        bool,
+        Query(
+            description="With project_id, also the current claims of the project's papers "
+            "(latest versions, without superseded or rejected claims): the claims a conflict "
+            "assessment or a hypothesis of the project can use."
+        ),
+    ] = False,
     review_status: ReviewStatus | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -83,6 +91,7 @@ def list_claims(
         workspace_id,
         paper_version_id=paper_version_id,
         project_id=project_id,
+        include_papers=include_papers,
         review_status=review_status,
         limit=limit,
         offset=offset,

@@ -785,8 +785,10 @@ export interface paths {
          *     The answer consists of statements that each cite evidence spans. A statement is included
          *     only after its quotations were found in the cited passages, its numbers were compared with
          *     them, and its support was established; the rest is returned under ``unsupported`` with the
-         *     reason. When the papers do not contain the answer the status says so, with what was
-         *     searched. A run whose model provider failed is returned with status ``failed``.
+         *     reason. Each supported statement is searched against in the same papers, and what was
+         *     found, or that nothing was, is returned under ``counterevidence``. When the papers do not
+         *     contain the answer the status says so, with what was searched. A run whose model provider
+         *     failed is returned with status ``failed``.
          */
         post: operations["askResearchQuestion"];
         delete?: never;
@@ -1268,6 +1270,510 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/conflicts/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discover Conflicts
+         * @description Write a candidate assessment for every pair of results or claims the rules find that
+         *     has no current assessment. Running it again adds only new pairs.
+         */
+        post: operations["discoverConflicts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Conflict Assessments
+         * @description Current assessments, newest first. ``conflict_type`` matches the decided type or,
+         *     before a decision, the proposed one.
+         */
+        get: operations["listConflictAssessments"];
+        put?: never;
+        /**
+         * Open Conflict Assessment
+         * @description Open an assessment of two claims or results (requirement D1), with the matching,
+         *     differing and unknown conditions, the evidence of each side, the alternative explanations
+         *     and a proposed type. A pair that already has a current assessment returns it (200).
+         */
+        post: operations["openConflictAssessment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/conflicts/{assessment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Conflict Assessment */
+        get: operations["getConflictAssessment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/conflicts/{assessment_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Conflict History
+         * @description Every assessment of the same pair, oldest first, decided ones unchanged (D4).
+         */
+        get: operations["listConflictHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/conflicts/{assessment_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Conflict Assessment
+         * @description Analyse an open assessment again from the records as they are now.
+         */
+        post: operations["refreshConflictAssessment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/conflicts/{assessment_id}/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revise Conflict Assessment
+         * @description Assess a decided pair again. The new candidate replaces the decided assessment, which
+         *     stays unchanged in the history.
+         */
+        post: operations["reviseConflictAssessment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/conflicts/{assessment_id}/start-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Conflict Review */
+        post: operations["startConflictReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/conflicts/{assessment_id}/assess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assess Conflict
+         * @description Record the reviewer's decision: the conflict type and the conclusion (D4). The
+         *     assessment is final afterwards; revise it to assess the pair again.
+         */
+        post: operations["assessConflict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/conflicts/{assessment_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss Conflict */
+        post: operations["dismissConflict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/gap-analyses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Gap Analyses */
+        get: operations["listGapAnalyses"];
+        put?: never;
+        /**
+         * Run Gap Analysis
+         * @description Candidate gaps in the extracted results of the project's papers, each checked against
+         *     their text, with what was searched and what that leaves out (requirement E2).
+         */
+        post: operations["runGapAnalysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/gap-analyses/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Gap Analysis */
+        get: operations["getGapAnalysis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/drafts/from-gap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft Hypothesis From Gap
+         * @description Draft a hypothesis from a candidate gap. The draft is proposed and waits for a person
+         *     (requirement E4); its counter-evidence search runs as part of drafting.
+         */
+        post: operations["draftHypothesisFromGap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/drafts/from-conflict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft Hypothesis From Conflict
+         * @description Draft a hypothesis that one condition explains a conflict between two results.
+         */
+        post: operations["draftHypothesisFromConflict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Hypotheses */
+        get: operations["listHypotheses"];
+        put?: never;
+        /** Create Hypothesis */
+        post: operations["createHypothesis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Hypothesis */
+        get: operations["getHypothesis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Hypothesis
+         * @description Change a draft or proposed hypothesis; only the fields given change.
+         */
+        patch: operations["updateHypothesis"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Hypothesis Evidence */
+        post: operations["addHypothesisEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/evidence/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Hypothesis Evidence */
+        delete: operations["removeHypothesisEvidence"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/criteria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Falsification Criterion */
+        post: operations["addFalsificationCriterion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/criteria/{criterion_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Falsification Criterion */
+        delete: operations["removeFalsificationCriterion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Experiment Proposal
+         * @description An experiment proposal: datasets, metrics with their protocols, planned conditions and
+         *     baselines, each baseline with its comparability against the plan (requirement E3).
+         */
+        post: operations["addExperimentProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Experiment Proposal */
+        delete: operations["removeExperimentProposal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/counterevidence-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Hypothesis Counterevidence
+         * @description Search the project's papers for evidence against the statement and the prediction.
+         *     What was searched is recorded, and what was found is linked as evidence; when nothing is
+         *     found the record says so for the searched scope only (rule C7, invariant I8).
+         */
+        post: operations["searchHypothesisCounterevidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Propose Hypothesis */
+        post: operations["proposeHypothesis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Hypothesis
+         * @description Send a proposal to review. It needs a null hypothesis, a prediction, a falsification
+         *     criterion, a coverage record and a counter-evidence search (requirement E1).
+         */
+        post: operations["submitHypothesis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Hypothesis
+         * @description A reviewer's decision, kept as a human review: approved accepts the hypothesis,
+         *     rejected rejects it, changes_requested sends it back to proposed (requirement E4).
+         */
+        post: operations["reviewHypothesis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive Hypothesis */
+        post: operations["archiveHypothesis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1282,6 +1788,20 @@ export interface components {
          * @enum {string}
          */
         ActorKind: "user" | "system";
+        /** AlternativeExplanation */
+        AlternativeExplanation: {
+            /** Kind */
+            kind: string;
+            /** Text */
+            text: string;
+            /** Key */
+            key?: string | null;
+            /**
+             * Evidence Span Ids
+             * @default []
+             */
+            evidence_span_ids: string[];
+        };
         /** Answer */
         Answer: {
             status: components["schemas"]["AnswerStatus"];
@@ -1300,6 +1820,14 @@ export interface components {
              * @default []
              */
             comparisons: components["schemas"]["ResultComparison"][];
+            /**
+             * @default {
+             *       "status": "not_run",
+             *       "reason": "this answer was given before counter-evidence was searched",
+             *       "searches": []
+             *     }
+             */
+            counterevidence: components["schemas"]["CounterEvidence"];
             coverage: components["schemas"]["AnswerCoverage"];
             usage: components["schemas"]["AnswerUsage"];
         };
@@ -1461,6 +1989,18 @@ export interface components {
          * @enum {string}
          */
         AssetKind: "primary_pdf" | "supplementary_pdf" | "latex_source" | "html_rendering" | "dataset_card" | "code_archive" | "other";
+        /** BaselineIn */
+        BaselineIn: {
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Reported Result Id */
+            reported_result_id?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
         /** Body_uploadPaper */
         Body_uploadPaper: {
             /**
@@ -1497,6 +2037,37 @@ export interface components {
             x1: number;
             /** Y1 */
             y1: number;
+        };
+        /** CandidateGap */
+        CandidateGap: {
+            /** Index */
+            index: number;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            /** Subject */
+            subject: string;
+            /** Setting */
+            setting: string;
+            /**
+             * Metric Id
+             * Format: uuid
+             */
+            metric_id: string;
+            /** Metric */
+            metric: string;
+            /** Subject Settings */
+            subject_settings: string[];
+            /** Subject Result Ids */
+            subject_result_ids: string[];
+            /** Other Subjects */
+            other_subjects: string[];
+            /** Setting Result Ids */
+            setting_result_ids: string[];
+            best: components["schemas"]["GapBest"] | null;
+            text_check: components["schemas"]["GapTextCheck"];
         };
         /** CellRef */
         CellRef: {
@@ -1982,10 +2553,249 @@ export interface components {
             inference_basis: string | null;
         };
         /**
+         * ConditionRow
+         * @description One condition of the pair, as each side reports it.
+         */
+        ConditionRow: {
+            /** Key */
+            key: string;
+            /** Key Condition */
+            key_condition: boolean;
+            a: components["schemas"]["ConditionValue"] | null;
+            b: components["schemas"]["ConditionValue"] | null;
+            /** Confirmed */
+            confirmed?: boolean | null;
+            /** Inferred Difference */
+            inferred_difference?: boolean | null;
+        };
+        /** ConditionValue */
+        ConditionValue: {
+            /** Value */
+            value: string | null;
+            /** Unit */
+            unit: string | null;
+            source: components["schemas"]["ConditionValueSource"];
+            /** Evidence Span Id */
+            evidence_span_id?: string | null;
+        };
+        /**
          * ConditionValueSource
          * @enum {string}
          */
-        ConditionValueSource: "stated" | "stated_elsewhere" | "inferred" | "not_reported";
+        ConditionValueSource: "stated" | "stated_elsewhere" | "inferred" | "not_reported" | "planned";
+        /** ConflictAssessRequest */
+        ConflictAssessRequest: {
+            /** Expected Version */
+            expected_version?: number | null;
+            conflict_type: components["schemas"]["ConflictType"];
+            /** Decision */
+            decision: string;
+            /** Rationale */
+            rationale?: string | null;
+        };
+        /** ConflictAssessment */
+        ConflictAssessment: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            side_a: components["schemas"]["ConflictSide"];
+            side_b: components["schemas"]["ConflictSide"];
+            origin: components["schemas"]["ConflictOrigin"];
+            proposed_type: components["schemas"]["ConflictType"] | null;
+            conflict_type: components["schemas"]["ConflictType"] | null;
+            /** Matching Conditions */
+            matching_conditions: components["schemas"]["ConditionRow"][];
+            /** Differing Conditions */
+            differing_conditions: components["schemas"]["ConditionRow"][];
+            /** Unknown Conditions */
+            unknown_conditions: components["schemas"]["ConditionRow"][];
+            /** Alternative Explanations */
+            alternative_explanations: components["schemas"]["AlternativeExplanation"][];
+            /** Analysis */
+            analysis: {
+                [key: string]: unknown;
+            };
+            status: components["schemas"]["ConflictStatus"];
+            /** Decision */
+            decision: string | null;
+            /** Decision Rationale */
+            decision_rationale: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Supersedes Id */
+            supersedes_id: string | null;
+            /** Is Current */
+            is_current: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Row Version */
+            row_version: number;
+        };
+        /** ConflictAssessmentDetail */
+        ConflictAssessmentDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            side_a: components["schemas"]["ConflictSide"];
+            side_b: components["schemas"]["ConflictSide"];
+            origin: components["schemas"]["ConflictOrigin"];
+            proposed_type: components["schemas"]["ConflictType"] | null;
+            conflict_type: components["schemas"]["ConflictType"] | null;
+            /** Matching Conditions */
+            matching_conditions: components["schemas"]["ConditionRow"][];
+            /** Differing Conditions */
+            differing_conditions: components["schemas"]["ConditionRow"][];
+            /** Unknown Conditions */
+            unknown_conditions: components["schemas"]["ConditionRow"][];
+            /** Alternative Explanations */
+            alternative_explanations: components["schemas"]["AlternativeExplanation"][];
+            /** Analysis */
+            analysis: {
+                [key: string]: unknown;
+            };
+            status: components["schemas"]["ConflictStatus"];
+            /** Decision */
+            decision: string | null;
+            /** Decision Rationale */
+            decision_rationale: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Supersedes Id */
+            supersedes_id: string | null;
+            /** Is Current */
+            is_current: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Row Version */
+            row_version: number;
+            /** Evidence */
+            evidence: components["schemas"]["ConflictEvidence"][];
+            /** Revisions */
+            revisions: number;
+        };
+        /** ConflictAssessmentList */
+        ConflictAssessmentList: {
+            /** Items */
+            items: components["schemas"]["ConflictAssessment"][];
+        };
+        /** ConflictDiscovery */
+        ConflictDiscovery: {
+            /** Rules */
+            rules: string;
+            /** Results Considered */
+            results_considered: number;
+            /** Claims Considered */
+            claims_considered: number;
+            /** Pairs Found */
+            pairs_found: number;
+            /** Already Assessed */
+            already_assessed: number;
+            /** Truncated */
+            truncated: boolean;
+            /** Created */
+            created: components["schemas"]["ConflictAssessment"][];
+        };
+        /** ConflictDismissRequest */
+        ConflictDismissRequest: {
+            /** Expected Version */
+            expected_version?: number | null;
+            /** Rationale */
+            rationale: string;
+        };
+        /** ConflictEvidence */
+        ConflictEvidence: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Side */
+            side: string;
+            evidence_role: components["schemas"]["EvidenceRole"];
+            /**
+             * Span Id
+             * Format: uuid
+             */
+            span_id: string;
+            /** Paper Id */
+            paper_id: string | null;
+            /** Paper Title */
+            paper_title: string | null;
+            /** Version Label */
+            version_label: string | null;
+            /** Page Start */
+            page_start: number | null;
+            /** Page End */
+            page_end: number | null;
+            /** Exact Text */
+            exact_text: string | null;
+        };
+        /** ConflictOpenRequest */
+        ConflictOpenRequest: {
+            side_a: components["schemas"]["ConflictSide"];
+            side_b: components["schemas"]["ConflictSide"];
+        };
+        /**
+         * ConflictOrigin
+         * @enum {string}
+         */
+        ConflictOrigin: "human" | "system_detected";
+        /** ConflictSide */
+        ConflictSide: {
+            type: components["schemas"]["ConflictSideType"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /**
+         * ConflictSideType
+         * @enum {string}
+         */
+        ConflictSideType: "claim" | "result";
+        /**
+         * ConflictStatus
+         * @enum {string}
+         */
+        ConflictStatus: "candidate" | "under_review" | "assessed" | "dismissed";
+        /**
+         * ConflictType
+         * @enum {string}
+         */
+        ConflictType: "direct_empirical" | "conditional" | "methodological" | "terminological" | "different_scope" | "statistical_uncertainty" | "extraction_artifact" | "insufficient_evidence" | "no_conflict";
         /** ConsultedCommunity */
         ConsultedCommunity: {
             /**
@@ -2006,6 +2816,90 @@ export interface components {
             anchors: string[];
         };
         /**
+         * CounterEvidence
+         * @description The counter-evidence section of an answer (requirement C4).
+         */
+        CounterEvidence: {
+            /** Status */
+            status: string;
+            /** Reason */
+            reason?: string | null;
+            /** Judge */
+            judge?: {
+                [key: string]: unknown;
+            } | null;
+            /** Scope */
+            scope?: string | null;
+            /** Papers Searched */
+            papers_searched?: number | null;
+            /** Summary */
+            summary?: string | null;
+            /**
+             * Searches
+             * @default []
+             */
+            searches: components["schemas"]["CounterSearchOutcome"][];
+            usage?: components["schemas"]["AnswerUsage"] | null;
+        };
+        /**
+         * CounterFinding
+         * @description A located passage that may contradict or qualify a statement (rule C7).
+         */
+        CounterFinding: {
+            relation: components["schemas"]["Relation"];
+            /** Reason */
+            reason: string;
+            /**
+             * Span Id
+             * Format: uuid
+             */
+            span_id: string;
+            /** Passage */
+            passage: string;
+            /**
+             * Paper Id
+             * Format: uuid
+             */
+            paper_id: string;
+            /** Paper Title */
+            paper_title: string;
+            /**
+             * Paper Version Id
+             * Format: uuid
+             */
+            paper_version_id: string;
+            /** Version Label */
+            version_label: string;
+            retraction_status: components["schemas"]["RetractionStatus"];
+            /** Section */
+            section: string | null;
+            /** Page Start */
+            page_start: number;
+            /** Page End */
+            page_end: number;
+            /** Exact Text */
+            exact_text: string;
+            /** Display Text */
+            display_text: string;
+        };
+        /** CounterSearchOutcome */
+        CounterSearchOutcome: {
+            /** Key */
+            key: string;
+            /** Statement */
+            statement: string;
+            /** Status */
+            status: string;
+            /** Note */
+            note: string | null;
+            /** Passages Considered */
+            passages_considered: number;
+            /** Findings */
+            findings: components["schemas"]["CounterFinding"][];
+            /** Unlocated */
+            unlocated: number;
+        };
+        /**
          * Coverage
          * @description What was searched (Evidence Policy §7, rule C6).
          */
@@ -2018,6 +2912,47 @@ export interface components {
             papers_indexed: number;
             /** Paper Versions Indexed */
             paper_versions_indexed: number;
+        };
+        /**
+         * CoverageRecord
+         * @description What was searched (invariant I8): scope, queries, modes, and what it leaves out.
+         */
+        CoverageRecord: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Corpus Snapshot Id */
+            corpus_snapshot_id: string;
+            /** Queries */
+            queries: string[];
+            /** Retrieval Modes */
+            retrieval_modes: string[];
+            /** External Sources */
+            external_sources: {
+                [key: string]: unknown;
+            }[];
+            /** Papers Considered */
+            papers_considered: number;
+            /** Limitations */
+            limitations: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** CriterionRequest */
+        CriterionRequest: {
+            /** Expected Version */
+            expected_version?: number | null;
+            /** Observable Outcome */
+            observable_outcome: string;
+            /** Decision Rule */
+            decision_rule: string;
+            /** Experiment Proposal Id */
+            experiment_proposal_id?: string | null;
         };
         /** DocumentAsset */
         DocumentAsset: {
@@ -2112,6 +3047,24 @@ export interface components {
             cells: {
                 [key: string]: unknown;
             }[];
+        };
+        /** DraftFromConflictRequest */
+        DraftFromConflictRequest: {
+            /**
+             * Assessment Id
+             * Format: uuid
+             */
+            assessment_id: string;
+        };
+        /** DraftFromGapRequest */
+        DraftFromGapRequest: {
+            /**
+             * Gap Run Id
+             * Format: uuid
+             */
+            gap_run_id: string;
+            /** Candidate Index */
+            candidate_index: number;
         };
         /** Entity */
         Entity: {
@@ -2374,6 +3327,65 @@ export interface components {
             /** Conditions */
             conditions: components["schemas"]["Condition"][];
         };
+        /** ExperimentBaseline */
+        ExperimentBaseline: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Baseline Entity Id
+             * Format: uuid
+             */
+            baseline_entity_id: string;
+            /** Entity Name */
+            entity_name: string | null;
+            /** Reported Result Id */
+            reported_result_id: string | null;
+            /** Result Label */
+            result_label: string | null;
+            comparability: components["schemas"]["ComparabilityLevel"] | null;
+            comparison: components["schemas"]["Comparability"] | null;
+            /** Notes */
+            notes: string | null;
+        };
+        /** ExperimentProposal */
+        ExperimentProposal: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Design Summary */
+            design_summary: string;
+            /** Datasets */
+            datasets: {
+                [key: string]: unknown;
+            }[];
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            }[];
+            /** Controls */
+            controls: string[];
+            /** Seeds */
+            seeds: number[];
+            /** Compute Estimate */
+            compute_estimate: {
+                [key: string]: unknown;
+            };
+            status: components["schemas"]["ProposalStatus"];
+            /** Planned Conditions */
+            planned_conditions: components["schemas"]["PlannedCondition"][];
+            /** Baselines */
+            baselines: components["schemas"]["ExperimentBaseline"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** ExtractionRun */
         ExtractionRun: {
             /**
@@ -2442,6 +3454,171 @@ export interface components {
          * @enum {string}
          */
         FailureClass: "invalid_input" | "parser_error" | "extraction_schema_violation" | "provider_error" | "budget_exceeded" | "timeout" | "internal_error";
+        /** FalsificationCriterion */
+        FalsificationCriterion: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Observable Outcome */
+            observable_outcome: string;
+            /** Decision Rule */
+            decision_rule: string;
+            /** Experiment Proposal Id */
+            experiment_proposal_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** GapAnalysis */
+        GapAnalysis: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            status: components["schemas"]["RunStatus"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            outputs: components["schemas"]["GapAnalysisOutputs"] | null;
+            error: components["schemas"]["RunFailure"] | null;
+            /** Versions */
+            versions: {
+                [key: string]: unknown;
+            };
+        };
+        /** GapAnalysisList */
+        GapAnalysisList: {
+            /** Items */
+            items: components["schemas"]["GapAnalysis"][];
+        };
+        /** GapAnalysisOutputs */
+        GapAnalysisOutputs: {
+            /** Rules */
+            rules: string;
+            /** Metric */
+            metric: {
+                [key: string]: unknown;
+            } | null;
+            counts: components["schemas"]["GapCounts"];
+            /** Results Unplaced */
+            results_unplaced: number;
+            /** Candidates */
+            candidates: components["schemas"]["CandidateGap"][];
+            /** Note */
+            note: string | null;
+            /**
+             * Coverage Record Id
+             * Format: uuid
+             */
+            coverage_record_id: string;
+            scope: components["schemas"]["GapScope"];
+            /** Limitations */
+            limitations: string[];
+        };
+        /** GapAnalysisRequest */
+        GapAnalysisRequest: {
+            /** Metric Id */
+            metric_id?: string | null;
+        };
+        /** GapBest */
+        GapBest: {
+            /**
+             * Result Id
+             * Format: uuid
+             */
+            result_id: string;
+            /** Subject */
+            subject: string;
+            /** Value Text */
+            value_text: string;
+            direction: components["schemas"]["MetricDirection"];
+        };
+        /** GapCounts */
+        GapCounts: {
+            /** Subjects */
+            subjects: number;
+            /** Settings */
+            settings: number;
+            /** Metrics */
+            metrics: number;
+            /** Results */
+            results: number;
+            /** Papers With Results */
+            papers_with_results: number;
+            /** Filled Cells */
+            filled_cells: number;
+            /** Candidates */
+            candidates: number;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** GapMention */
+        GapMention: {
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /**
+             * Paper Id
+             * Format: uuid
+             */
+            paper_id: string;
+            /** Paper Title */
+            paper_title: string;
+            /** Version Label */
+            version_label: string;
+            /** Section */
+            section: string | null;
+            /** Page Start */
+            page_start: number;
+            /** Page End */
+            page_end: number;
+            /** Excerpt */
+            excerpt: string;
+        };
+        /** GapScope */
+        GapScope: {
+            /** Corpus Snapshot Id */
+            corpus_snapshot_id: string;
+            /** Papers In Scope */
+            papers_in_scope: number;
+            /** Papers Indexed */
+            papers_indexed: number;
+            /** Paper Versions Indexed */
+            paper_versions_indexed: number;
+            /** Papers With Results */
+            papers_with_results: number;
+            /** External Sources */
+            external_sources: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** GapTextCheck */
+        GapTextCheck: {
+            /** Query */
+            query: string;
+            /** Status */
+            status: string;
+            /** Passages Searched */
+            passages_searched: number;
+            /** Mentions */
+            mentions: components["schemas"]["GapMention"][];
+        };
         /** GraphAnchor */
         GraphAnchor: {
             /** Type */
@@ -2675,6 +3852,261 @@ export interface components {
             /** Environment */
             environment: string;
         };
+        /** HumanReview */
+        HumanReview: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Reviewer Id
+             * Format: uuid
+             */
+            reviewer_id: string;
+            decision: components["schemas"]["ReviewDecision"];
+            /** Rationale */
+            rationale: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** Hypothesis */
+        Hypothesis: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            origin: components["schemas"]["HypothesisOrigin"];
+            /** Generating Run Id */
+            generating_run_id: string | null;
+            /** Statement */
+            statement: string;
+            /** Motivation */
+            motivation: string | null;
+            /** Null Hypothesis */
+            null_hypothesis: string | null;
+            /** Null Not Applicable Reason */
+            null_not_applicable_reason: string | null;
+            /** Assumptions */
+            assumptions: string[];
+            /** Predicted Observation */
+            predicted_observation: string | null;
+            /** Coverage Record Id */
+            coverage_record_id: string | null;
+            /** Counterevidence Searched At */
+            counterevidence_searched_at: string | null;
+            /** Feasibility */
+            feasibility: {
+                [key: string]: unknown;
+            };
+            /** Basis */
+            basis: {
+                [key: string]: unknown;
+            };
+            status: components["schemas"]["HypothesisStatus"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Row Version */
+            row_version: number;
+        };
+        /** HypothesisCreate */
+        HypothesisCreate: {
+            /** Statement */
+            statement: string;
+            /** Motivation */
+            motivation?: string | null;
+            /** Null Hypothesis */
+            null_hypothesis?: string | null;
+            /** Null Not Applicable Reason */
+            null_not_applicable_reason?: string | null;
+            /**
+             * Assumptions
+             * @default []
+             */
+            assumptions: string[];
+            /** Predicted Observation */
+            predicted_observation?: string | null;
+            /**
+             * Feasibility
+             * @default {}
+             */
+            feasibility: {
+                [key: string]: unknown;
+            };
+        };
+        /** HypothesisDetail */
+        HypothesisDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            origin: components["schemas"]["HypothesisOrigin"];
+            /** Generating Run Id */
+            generating_run_id: string | null;
+            /** Statement */
+            statement: string;
+            /** Motivation */
+            motivation: string | null;
+            /** Null Hypothesis */
+            null_hypothesis: string | null;
+            /** Null Not Applicable Reason */
+            null_not_applicable_reason: string | null;
+            /** Assumptions */
+            assumptions: string[];
+            /** Predicted Observation */
+            predicted_observation: string | null;
+            /** Coverage Record Id */
+            coverage_record_id: string | null;
+            /** Counterevidence Searched At */
+            counterevidence_searched_at: string | null;
+            /** Feasibility */
+            feasibility: {
+                [key: string]: unknown;
+            };
+            /** Basis */
+            basis: {
+                [key: string]: unknown;
+            };
+            status: components["schemas"]["HypothesisStatus"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Row Version */
+            row_version: number;
+            /** Evidence */
+            evidence: components["schemas"]["HypothesisEvidence"][];
+            /** Criteria */
+            criteria: components["schemas"]["FalsificationCriterion"][];
+            /** Proposals */
+            proposals: components["schemas"]["ExperimentProposal"][];
+            coverage: components["schemas"]["CoverageRecord"] | null;
+            /** Reviews */
+            reviews: components["schemas"]["HumanReview"][];
+            /** Missing For Review */
+            missing_for_review: components["schemas"]["ReviewRequirement"][];
+        };
+        /** HypothesisEvidence */
+        HypothesisEvidence: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            evidence_role: components["schemas"]["EvidenceRole"];
+            /** Evidence Span Id */
+            evidence_span_id: string | null;
+            /** Claim Id */
+            claim_id: string | null;
+            /** Result Id */
+            result_id: string | null;
+            /** Note */
+            note: string | null;
+            /** Label */
+            label: string | null;
+            /** Paper Title */
+            paper_title: string | null;
+            /** Version Label */
+            version_label: string | null;
+            /** Page Start */
+            page_start: number | null;
+            /** Page End */
+            page_end: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** HypothesisEvidenceRequest */
+        HypothesisEvidenceRequest: {
+            /** Expected Version */
+            expected_version?: number | null;
+            evidence_role: components["schemas"]["EvidenceRole"];
+            /** Evidence Span Id */
+            evidence_span_id?: string | null;
+            /** Claim Id */
+            claim_id?: string | null;
+            /** Result Id */
+            result_id?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** HypothesisList */
+        HypothesisList: {
+            /** Items */
+            items: components["schemas"]["Hypothesis"][];
+        };
+        /**
+         * HypothesisOrigin
+         * @enum {string}
+         */
+        HypothesisOrigin: "human" | "system_generated";
+        /** HypothesisReviewRequest */
+        HypothesisReviewRequest: {
+            /** Expected Version */
+            expected_version?: number | null;
+            decision: components["schemas"]["ReviewDecision"];
+            /** Rationale */
+            rationale?: string | null;
+        };
+        /**
+         * HypothesisStatus
+         * @enum {string}
+         */
+        HypothesisStatus: "draft" | "proposed" | "under_review" | "accepted" | "rejected" | "archived";
+        /**
+         * HypothesisUpdate
+         * @description Only the fields given change. Changing the statement or the prediction clears the
+         *     counter-evidence search, which then has to be run again.
+         */
+        HypothesisUpdate: {
+            /** Expected Version */
+            expected_version?: number | null;
+            /** Statement */
+            statement?: string | null;
+            /** Motivation */
+            motivation?: string | null;
+            /** Null Hypothesis */
+            null_hypothesis?: string | null;
+            /** Null Not Applicable Reason */
+            null_not_applicable_reason?: string | null;
+            /** Assumptions */
+            assumptions?: string[] | null;
+            /** Predicted Observation */
+            predicted_observation?: string | null;
+            /** Feasibility */
+            feasibility?: {
+                [key: string]: unknown;
+            } | null;
+        };
         /**
          * IndexBuildStatus
          * @description States of one build of the GraphRAG community index.
@@ -2797,6 +4229,15 @@ export interface components {
             metric: components["schemas"]["EntityRef"];
             /** Result Count */
             result_count: number;
+        };
+        /** NamedItem */
+        NamedItem: {
+            /** Name */
+            name: string;
+            /** Version */
+            version?: string | null;
+            /** Protocol */
+            protocol?: string | null;
         };
         /**
          * Origin
@@ -3044,6 +4485,25 @@ export interface components {
          * @enum {string}
          */
         Permission: "read" | "manage_workspaces" | "manage_projects" | "write_library" | "write_claims" | "review";
+        /** PlannedCondition */
+        PlannedCondition: {
+            /** Key */
+            key: string;
+            /** Value Text */
+            value_text: string | null;
+            /** Unit */
+            unit: string | null;
+            value_source: components["schemas"]["ConditionValueSource"];
+        };
+        /** PlannedConditionIn */
+        PlannedConditionIn: {
+            /** Key */
+            key: string;
+            /** Value Text */
+            value_text: string;
+            /** Unit */
+            unit?: string | null;
+        };
         /** PlannedQuery */
         PlannedQuery: {
             /** Text */
@@ -3171,6 +4631,55 @@ export interface components {
          * @enum {string}
          */
         ProjectionStatus: "building" | "current" | "stale" | "failed";
+        /** ProposalRequest */
+        ProposalRequest: {
+            /** Expected Version */
+            expected_version?: number | null;
+            /** Design Summary */
+            design_summary: string;
+            /**
+             * Datasets
+             * @default []
+             */
+            datasets: components["schemas"]["NamedItem"][];
+            /**
+             * Metrics
+             * @default []
+             */
+            metrics: components["schemas"]["NamedItem"][];
+            /**
+             * Controls
+             * @default []
+             */
+            controls: string[];
+            /**
+             * Seeds
+             * @default []
+             */
+            seeds: number[];
+            /**
+             * Compute Estimate
+             * @default {}
+             */
+            compute_estimate: {
+                [key: string]: unknown;
+            };
+            /**
+             * Planned Conditions
+             * @default []
+             */
+            planned_conditions: components["schemas"]["PlannedConditionIn"][];
+            /**
+             * Baselines
+             * @default []
+             */
+            baselines: components["schemas"]["BaselineIn"][];
+        };
+        /**
+         * ProposalStatus
+         * @enum {string}
+         */
+        ProposalStatus: "draft" | "proposed" | "accepted" | "rejected" | "archived";
         /**
          * PublicationType
          * @enum {string}
@@ -3218,6 +4727,11 @@ export interface components {
          * @enum {string}
          */
         RefType: "paper" | "paper_version" | "entity" | "claim" | "experiment" | "result";
+        /**
+         * Relation
+         * @enum {string}
+         */
+        Relation: "contradicts" | "qualifies";
         /** Relationship */
         Relationship: {
             /**
@@ -3439,6 +4953,18 @@ export interface components {
          * @enum {string}
          */
         RetrievalPath: "text" | "structured" | "graph" | "graphrag_local" | "graphrag_global";
+        /**
+         * ReviewDecision
+         * @enum {string}
+         */
+        ReviewDecision: "approved" | "rejected" | "changes_requested";
+        /** ReviewRequirement */
+        ReviewRequirement: {
+            /** Key */
+            key: string;
+            /** Description */
+            description: string;
+        };
         /**
          * ReviewStatus
          * @enum {string}
@@ -3718,6 +5244,11 @@ export interface components {
          * @enum {string}
          */
         VersionSource: "arxiv" | "publisher" | "user_upload" | "institutional_repository" | "other";
+        /** VersionedRequest */
+        VersionedRequest: {
+            /** Expected Version */
+            expected_version?: number | null;
+        };
         /** Workspace */
         Workspace: {
             /**
@@ -5278,6 +6809,8 @@ export interface operations {
             query?: {
                 paper_version_id?: string | null;
                 project_id?: string | null;
+                /** @description With project_id, also the current claims of the project's papers (latest versions, without superseded or rejected claims): the claims a conflict assessment or a hypothesis of the project can use. */
+                include_papers?: boolean;
                 review_status?: components["schemas"]["ReviewStatus"] | null;
                 limit?: number;
                 offset?: number;
@@ -7145,7 +8678,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Server-sent events: started, retrieved, drafted, checked, then completed (the run, as returned by askResearchQuestion) or error (a problem). */
+            /** @description Server-sent events: started, retrieved, drafted, checked, counterevidence (when a counter-evidence judge is configured), then completed (the run, as returned by askResearchQuestion) or error (a problem). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8650,6 +10183,2209 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommunityDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    discoverConflicts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictDiscovery"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listConflictAssessments: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ConflictStatus"] | null;
+                conflict_type?: components["schemas"]["ConflictType"] | null;
+                origin?: components["schemas"]["ConflictOrigin"] | null;
+                side_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictAssessmentList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    openConflictAssessment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConflictOpenRequest"];
+            };
+        };
+        responses: {
+            /** @description The pair already has an assessment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictAssessmentDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getConflictAssessment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                assessment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictAssessmentDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listConflictHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                assessment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictAssessmentList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refreshConflictAssessment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                assessment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictAssessmentDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reviseConflictAssessment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                assessment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictAssessmentDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startConflictReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                assessment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictAssessmentDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    assessConflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                assessment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConflictAssessRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictAssessmentDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    dismissConflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                assessment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConflictDismissRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictAssessmentDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listGapAnalyses: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapAnalysisList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    runGapAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GapAnalysisRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapAnalysis"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getGapAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapAnalysis"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    draftHypothesisFromGap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftFromGapRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    draftHypothesisFromConflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftFromConflictRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listHypotheses: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["HypothesisStatus"] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createHypothesis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HypothesisCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getHypothesis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateHypothesis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HypothesisUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addHypothesisEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HypothesisEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeHypothesisEvidence: {
+        parameters: {
+            query?: {
+                expected_version?: number | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addFalsificationCriterion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CriterionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeFalsificationCriterion: {
+        parameters: {
+            query?: {
+                expected_version?: number | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+                criterion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addExperimentProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeExperimentProposal: {
+        parameters: {
+            query?: {
+                expected_version?: number | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    searchHypothesisCounterevidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    proposeHypothesis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submitHypothesis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reviewHypothesis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HypothesisReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    archiveHypothesis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                hypothesis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HypothesisDetail"];
                 };
             };
             /** @description Not authenticated */

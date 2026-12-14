@@ -239,6 +239,16 @@ class PostgresExtractionRepository:
         )
         return [to_model(Experiment, row) for row in rows]
 
+    def get_results(self, workspace_id: UUID, result_ids: Collection[UUID]) -> list[Result]:
+        if not result_ids:
+            return []
+        rows = self._connection.execute(
+            select(results)
+            .where(results.c.workspace_id == workspace_id, results.c.id.in_(list(result_ids)))
+            .order_by(results.c.id)
+        )
+        return [to_model(Result, row) for row in rows]
+
     def results_of_versions(
         self, workspace_id: UUID, paper_version_ids: Collection[UUID]
     ) -> list[Result]:

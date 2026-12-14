@@ -41,6 +41,13 @@ function stageText(stage: string, data: Data): string | null {
       return `Drafted ${plural(count(data, "statements"), "statement")} citing those passages.`;
     case "checked":
       return `Checked each statement against its sources: ${count(data, "supported")} supported, ${count(data, "unsupported")} left out.`;
+    case "counterevidence": {
+      if (data.status === "failed")
+        return "The search for counter-evidence failed; none is reported.";
+      if (data.status !== "completed") return "No statement to search counter-evidence for.";
+      const found = count(data, "found");
+      return `Searched the same papers for counter-evidence to ${plural(count(data, "searched"), "statement")}: ${found > 0 ? `${plural(found, "passage")} may contradict or qualify them` : "none found in the searched scope"}.`;
+    }
     default:
       return null;
   }

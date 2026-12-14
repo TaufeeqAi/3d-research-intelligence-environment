@@ -71,7 +71,8 @@ set `RESEARCH_STORAGE_BACKEND=s3` and the `RESEARCH_S3_*` values from `.env.exam
 is created on first use.
 
 Extraction uses deterministic rules unless `RESEARCH_EXTRACTOR=anthropic` and
-`ANTHROPIC_API_KEY` are set. Without a key nothing is sent to any provider.
+`ANTHROPIC_API_KEY` are set, and counter-evidence uses the built-in cue judge unless
+`RESEARCH_COUNTEREVIDENCE=anthropic`. Without a key nothing is sent to any provider.
 
 When the job is `COMPLETED` the paper is in the search index. To ask about it, put it
 in a project and ask (`<w>`, `<p>` and `<paper>` are the workspace, project and paper ids):
@@ -119,6 +120,8 @@ The first desktop build compiles the Rust dependencies and takes several minutes
 | Run the ingestion worker (until stopped / until the queue is empty) | `pnpm api:worker` / `pnpm api:worker -- --drain` |
 | Bring the search index in line with the stored papers of a workspace | `pnpm api:cli reindex --tenant-id … --workspace-id …` (add `--rebuild` to write every point again) |
 | Compare retrieval configurations on gold questions | `pnpm api:cli evaluate-retrieval --tenant-id … --workspace-id … --project-id … --questions <folder>` (A to D by default; `--configurations C,D,E,R` adds GraphRAG and routing, after a theme index build) |
+| Score conflict detection and assessment on gold contradiction pairs | `pnpm api:cli evaluate-conflicts --tenant-id … --workspace-id … --project-id … --pairs <folder>` (no search index needed) |
+| Check the structure and coverage disclosure of a project's hypotheses and gap analyses | `pnpm api:cli evaluate-hypotheses --tenant-id … --workspace-id … --project-id …` |
 | Build a workspace's knowledge graph again from its canonical records | `pnpm api:cli rebuild-graph --tenant-id … --workspace-id …` (add `--derive` for papers ingested before the graph existed) |
 | Check the knowledge graph against its records | `pnpm api:cli check-graph --tenant-id … --workspace-id …` |
 | Build the theme index (GraphRAG communities) of a workspace at once | `pnpm api:cli build-graphrag-index --tenant-id … --workspace-id …` (add `--force` to build when nothing changed); the web app's Themes page asks the worker for the same |

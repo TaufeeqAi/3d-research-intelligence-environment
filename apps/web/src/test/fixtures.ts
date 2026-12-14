@@ -5,15 +5,21 @@ import type {
   CommunityDetail,
   Comparability,
   ComparedResult,
+  ConflictAssessmentDetail,
+  CounterFinding,
   EvidenceLink,
+  GapAnalysis,
   GraphEdge,
   GraphNode,
   GraphRagBuild,
   GraphRagStatus,
+  Hypothesis,
+  HypothesisDetail,
   IngestionJob,
   Me,
   Paper,
   PaperVersion,
+  PaperVersionSummary,
   Project,
   ProjectResult,
   ProjectResultTable,
@@ -21,6 +27,8 @@ import type {
   ResearchRun,
   Workspace,
 } from "@research/api-client";
+
+import type { FakeReply, FakeRequest } from "./fakeApi";
 
 /** A stable, readable UUID: id(7) → "00000000-0000-4000-8000-000000000007". */
 export function id(n: number): string {
@@ -297,7 +305,53 @@ export function run(overrides: Partial<ResearchRun> = {}): ResearchRun {
       },
       comparisons: [],
       usage: { input_tokens: 1200, output_tokens: 300, cost_estimate_usd: null },
+      counterevidence: {
+        status: "completed",
+        reason: null,
+        judge: {
+          provider: "builtin",
+          model: "cue-rules",
+          prompt_name: "cues",
+          prompt_version: "1",
+        },
+        scope:
+          "Only the indexed papers of this project were searched for counter-evidence; no other literature was searched.",
+        papers_searched: 3,
+        summary: "1 passage may contradict or qualify what was searched for.",
+        searches: [
+          {
+            key: "0",
+            statement: "WorldSim reports an FVD of 95.1 on BAIR Robot Pushing.",
+            status: "found",
+            note: null,
+            passages_considered: 8,
+            findings: [counterFinding()],
+            unlocated: 0,
+          },
+        ],
+        usage: null,
+      },
     },
+    ...overrides,
+  };
+}
+
+export function counterFinding(overrides: Partial<CounterFinding> = {}): CounterFinding {
+  return {
+    relation: "qualifies",
+    reason: "The passage says the number does not hold on long rollouts.",
+    span_id: id(65),
+    passage: "p7",
+    paper_id: id(16),
+    paper_title: "Long Rollouts of Latent Video Models",
+    paper_version_id: id(17),
+    version_label: "v1",
+    retraction_status: "none",
+    section: "1 Analysis",
+    page_start: 1,
+    page_end: 1,
+    exact_text: "However, WorldSim drifts after sixty-four frames.",
+    display_text: "However, WorldSim drifts after sixty-four frames.",
     ...overrides,
   };
 }
@@ -520,5 +574,390 @@ export function comparedResult(overrides: Partial<ComparedResult> = {}): Compare
     reference: true,
     comparability: null,
     ...overrides,
+  };
+}
+
+// ------------------------------------------------------------ research intelligence
+export const ASSESSMENT = id(300);
+
+export function assessment(
+  overrides: Partial<ConflictAssessmentDetail> = {},
+): ConflictAssessmentDetail {
+  return {
+    id: ASSESSMENT,
+    project_id: P,
+    side_a: { type: "result", id: id(120) },
+    side_b: { type: "result", id: id(160) },
+    origin: "system_detected",
+    proposed_type: "insufficient_evidence",
+    conflict_type: null,
+    matching_conditions: [
+      {
+        key: "task",
+        key_condition: true,
+        a: { value: "video prediction", unit: null, source: "stated" },
+        b: { value: "video prediction", unit: null, source: "stated" },
+        confirmed: false,
+      },
+    ],
+    differing_conditions: [
+      {
+        key: "resolution",
+        key_condition: true,
+        a: { value: "256", unit: "px", source: "stated" },
+        b: { value: "64", unit: "px", source: "stated" },
+        confirmed: false,
+      },
+    ],
+    unknown_conditions: [
+      {
+        key: "dataset",
+        key_condition: true,
+        a: { value: "BAIR Robot Pushing", unit: null, source: "stated" },
+        b: { value: "BAIR", unit: null, source: "inferred" },
+        inferred_difference: true,
+      },
+    ],
+    alternative_explanations: [
+      {
+        kind: "unreviewed_value",
+        text: "The value in paper B has not been reviewed; it may have been read wrongly from the paper (an extraction artifact).",
+        evidence_span_ids: [],
+      },
+    ],
+    analysis: {
+      rules: "conflict-rules-1",
+      sides: {
+        a: {
+          type: "result",
+          id: id(120),
+          label: "WorldSim: FVD 95.1",
+          paper_id: id(10),
+          paper_title: "WorldSim: Long-Horizon Video World Models",
+          paper_version_id: id(11),
+          version_label: "v1",
+          metric: "FVD",
+          subject: "WorldSim",
+          value_text: "95.1",
+          unit: null,
+          value_origin: "own_measurement",
+          review_status: "machine_verified",
+        },
+        b: {
+          type: "result",
+          id: id(160),
+          label: "WorldSim: FVD 120.0",
+          paper_id: id(18),
+          paper_title: "Revisiting WorldSim for Robot Pushing",
+          paper_version_id: id(19),
+          version_label: "v2",
+          metric: "FVD",
+          subject: "WorldSim",
+          value_text: "120.0",
+          unit: null,
+          value_origin: "own_measurement",
+          review_status: "proposed",
+        },
+      },
+    },
+    status: "candidate",
+    decision: null,
+    decision_rationale: null,
+    decided_by: null,
+    decided_at: null,
+    supersedes_id: null,
+    is_current: true,
+    created_at: CREATED,
+    created_by: null,
+    updated_at: null,
+    row_version: 1,
+    evidence: [
+      {
+        id: id(310),
+        side: "a",
+        evidence_role: "support",
+        span_id: id(61),
+        paper_id: id(10),
+        paper_title: "WorldSim: Long-Horizon Video World Models",
+        version_label: "v1",
+        page_start: 6,
+        page_end: 6,
+        exact_text: "WorldSim 95.1",
+      },
+      {
+        id: id(311),
+        side: "b",
+        evidence_role: "support",
+        span_id: id(62),
+        paper_id: id(18),
+        paper_title: "Revisiting WorldSim for Robot Pushing",
+        version_label: "v2",
+        page_start: 3,
+        page_end: 3,
+        exact_text: "WorldSim 120.0",
+      },
+    ],
+    revisions: 1,
+    ...overrides,
+  };
+}
+
+export const GAP_RUN = id(400);
+
+export function gapRun(overrides: Partial<GapAnalysis> = {}): GapAnalysis {
+  return {
+    id: GAP_RUN,
+    project_id: P,
+    status: "succeeded",
+    created_at: CREATED,
+    finished_at: CREATED,
+    error: null,
+    versions: { gap_rules: "gaps-1" },
+    outputs: {
+      rules: "gaps-1",
+      metric: null,
+      counts: {
+        subjects: 2,
+        settings: 2,
+        metrics: 1,
+        results: 3,
+        papers_with_results: 2,
+        filled_cells: 3,
+        candidates: 1,
+        truncated: false,
+      },
+      results_unplaced: 0,
+      candidates: [
+        {
+          index: 0,
+          subject_id: id(131),
+          subject: "PushSim",
+          setting: "Kinetics-600",
+          metric_id: id(110),
+          metric: "FVD",
+          subject_settings: ["BAIR Robot Pushing"],
+          subject_result_ids: [id(140)],
+          other_subjects: ["WorldSim"],
+          setting_result_ids: [id(150)],
+          best: {
+            result_id: id(150),
+            subject: "WorldSim",
+            value_text: "94.1",
+            direction: "lower_is_better",
+          },
+          text_check: {
+            query: "PushSim Kinetics-600",
+            status: "no_mention_found",
+            passages_searched: 5,
+            mentions: [],
+          },
+        },
+      ],
+      note: null,
+      coverage_record_id: id(410),
+      scope: {
+        corpus_snapshot_id: "snapshot-1",
+        papers_in_scope: 3,
+        papers_indexed: 3,
+        paper_versions_indexed: 3,
+        papers_with_results: 2,
+        external_sources: [],
+      },
+      limitations: [
+        "Only the papers of this project were searched.",
+        "A missing result is a place to look, not evidence that nobody has done the work.",
+      ],
+    },
+    ...overrides,
+  };
+}
+
+export const HYPOTHESIS = id(500);
+
+export function hypothesisDetail(overrides: Partial<HypothesisDetail> = {}): HypothesisDetail {
+  return {
+    id: HYPOTHESIS,
+    project_id: P,
+    origin: "system_generated",
+    generating_run_id: id(501),
+    statement: "PushSim reaches an FVD below 94.1 on Kinetics-600.",
+    motivation: "PushSim reports FVD on BAIR Robot Pushing only.",
+    null_hypothesis: "PushSim's FVD on Kinetics-600 is not lower than 94.1.",
+    null_not_applicable_reason: null,
+    assumptions: ["FVD is computed on 16-frame clips."],
+    predicted_observation: "An FVD below 94.1 on Kinetics-600.",
+    coverage_record_id: id(410),
+    counterevidence_searched_at: CREATED,
+    feasibility: {},
+    basis: { kind: "gap", gap_run_id: GAP_RUN },
+    status: "proposed",
+    created_at: CREATED,
+    created_by: null,
+    updated_at: null,
+    row_version: 1,
+    evidence: [
+      {
+        id: id(510),
+        evidence_role: "support",
+        evidence_span_id: id(61),
+        claim_id: null,
+        result_id: id(150),
+        note: "The best result reported on Kinetics-600.",
+        label: "WorldSim: FVD 94.1",
+        paper_title: "WorldSim: Long-Horizon Video World Models",
+        version_label: "v1",
+        page_start: 6,
+        page_end: 6,
+        created_at: CREATED,
+      },
+      {
+        id: id(511),
+        evidence_role: "context",
+        evidence_span_id: id(65),
+        claim_id: null,
+        result_id: null,
+        note: "Counter-evidence (qualifies): the number does not hold on long rollouts.",
+        label: "However, WorldSim drifts after sixty-four frames.",
+        paper_title: "Long Rollouts of Latent Video Models",
+        version_label: "v1",
+        page_start: 1,
+        page_end: 1,
+        created_at: CREATED,
+      },
+    ],
+    criteria: [
+      {
+        id: id(530),
+        observable_outcome: "PushSim's FVD on Kinetics-600 under the planned conditions",
+        decision_rule: "Refuted if the FVD is 94.1 or higher, averaged over three seeds.",
+        experiment_proposal_id: id(540),
+        created_at: CREATED,
+      },
+    ],
+    proposals: [
+      {
+        id: id(540),
+        design_summary: "Train PushSim on Kinetics-600 and evaluate it as WorldSim was.",
+        datasets: [{ name: "Kinetics-600" }],
+        metrics: [{ name: "FVD", protocol: "16 frames at 64 px" }],
+        controls: ["The same compute budget as WorldSim"],
+        seeds: [1, 2, 3],
+        compute_estimate: {},
+        status: "draft",
+        planned_conditions: [
+          { key: "dataset", value_text: "Kinetics-600", unit: null, value_source: "planned" },
+        ],
+        baselines: [
+          {
+            id: id(550),
+            baseline_entity_id: id(130),
+            entity_name: "WorldSim",
+            reported_result_id: id(150),
+            result_label: "WorldSim: FVD 94.1",
+            comparability: "comparable_with_caveats",
+            comparison: {
+              level: "comparable_with_caveats",
+              metric_family: "distributional",
+              same_metric: true,
+              differing: [],
+              unconfirmed: ["resolution"],
+              non_key_differences: [],
+              inferred_differences: [],
+              flags: [],
+            },
+            notes: null,
+          },
+        ],
+        created_at: CREATED,
+      },
+    ],
+    coverage: {
+      id: id(410),
+      corpus_snapshot_id: "snapshot-1",
+      queries: ["PushSim reaches an FVD below 94.1 on Kinetics-600."],
+      retrieval_modes: ["hybrid"],
+      external_sources: [],
+      papers_considered: 3,
+      limitations:
+        "Only the indexed papers of this project were searched for counter-evidence; no other literature was searched.",
+      created_at: CREATED,
+    },
+    reviews: [],
+    missing_for_review: [],
+    ...overrides,
+  };
+}
+
+/** The list form of a hypothesis. */
+export function hypothesis(overrides: Partial<Hypothesis> = {}): Hypothesis {
+  const detail = hypothesisDetail();
+  const summary: Hypothesis = {
+    id: detail.id,
+    project_id: detail.project_id,
+    origin: detail.origin,
+    generating_run_id: detail.generating_run_id,
+    statement: detail.statement,
+    motivation: detail.motivation,
+    null_hypothesis: detail.null_hypothesis,
+    null_not_applicable_reason: detail.null_not_applicable_reason,
+    assumptions: detail.assumptions,
+    predicted_observation: detail.predicted_observation,
+    coverage_record_id: detail.coverage_record_id,
+    counterevidence_searched_at: detail.counterevidence_searched_at,
+    feasibility: detail.feasibility,
+    basis: detail.basis,
+    status: detail.status,
+    created_at: detail.created_at,
+    created_by: detail.created_by,
+    updated_at: detail.updated_at,
+    row_version: detail.row_version,
+  };
+  return { ...summary, ...overrides };
+}
+
+/** A claim asserted in the project itself, not read from a paper; claim() is one from a paper. */
+export function projectClaim(overrides: Partial<ClaimSummary> = {}): ClaimSummary {
+  return claim({
+    id: id(31),
+    project_id: P,
+    paper_version_id: null,
+    proposition: "Latent rollouts drift less when trained on longer clips.",
+    origin: "human_created",
+    review_status: "proposed",
+    accepted: false,
+    ...overrides,
+  });
+}
+
+/** The paper version of claim(), as GET paper-versions?ids= names it. */
+export function versionSummary(overrides: Partial<PaperVersionSummary> = {}): PaperVersionSummary {
+  return {
+    id: id(11),
+    paper_id: id(10),
+    paper_title: "WorldSim: Long-Horizon Video World Models",
+    version_label: "v1",
+    version_kind: "preprint",
+    retraction_status: "none",
+    created_at: CREATED,
+    ...overrides,
+  };
+}
+
+/**
+ * GET claims as the API answers it for a project: the claims asserted in the project and, with
+ * include_papers, the claims of its papers too, paged by limit and offset.
+ */
+export function claimsInScope(claims: ClaimSummary[]) {
+  return ({ url }: FakeRequest): FakeReply => {
+    const projectId = url.searchParams.get("project_id");
+    const withPapers = url.searchParams.get("include_papers") === "true";
+    const inScope = claims.filter(
+      (item) =>
+        (projectId !== null && item.project_id === projectId) ||
+        (withPapers && item.paper_version_id !== null),
+    );
+    const offset = Number(url.searchParams.get("offset") ?? "0");
+    const limit = Number(url.searchParams.get("limit") ?? "50");
+    return { body: { items: inScope.slice(offset, offset + limit) } };
   };
 }

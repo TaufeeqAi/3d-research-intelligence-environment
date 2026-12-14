@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://research-intelligence.local/schemas/evaluations/contradiction-pair.schema.json",
+  "title": "Gold contradiction pair",
+  "description": "Two claims or results with an adjudicated conflict type and condition comparison (set C4). See docs/research/annotation-guideline.md section 7.2 and docs/research/metric-definitions.md section 8.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "pair_id",
+    "benchmark_version",
+    "split",
+    "side_a",
+    "side_b",
+    "conflict_type",
+    "matching_conditions",
+    "differing_conditions",
+    "unknown_conditions",
+    "alternative_explanations",
+    "provenance"
+  ],
+  "properties": {
+    "pair_id": {
+      "type": "string",
+      "pattern": "^CP-[0-9]{4}$",
+      "description": "Stable identifier, e.g. CP-0001."
+    },
+    "benchmark_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "split": {
+      "enum": ["dev", "test", "retired"]
+    },
+    "side_a": { "$ref": "#/$defs/side" },
+    "side_b": { "$ref": "#/$defs/side" },
+    "conflict_type": {
+      "description": "Scientific Ontology section 3.8.",
+      "enum": [
+        "direct_empirical",
+        "conditional",
+        "methodological",
+        "terminological",
+        "different_scope",
+        "statistical_uncertainty",
+        "extraction_artifact",
+        "insufficient_evidence",
+        "no_conflict"
+      ]
+    },
+    "matching_conditions": {
+      "type": "array",
+      "description": "Condition keys whose values match on both sides.",
+      "items": { "$ref": "#/$defs/condition" }
+    },
+    "differing_conditions": {
+      "type": "array",
+      "description": "Condition keys whose values differ, with both values.",
+      "items": {
+        "allOf": [
+          { "$ref": "#/$defs/condition" },
+          {
+            "required": ["a", "b"],
+            "properties": {
+              "a": { "type": "string", "minLength": 1 },
+              "b": { "type": "string", "minLength": 1 }
+            }
+          }
+        ]
+      }
+    },
+    "unknown_conditions": {
+      "type": "array",
+      "description": "Condition keys not reported on at least one side.",
+      "items": { "$ref": "#/$defs/condition" }
+    },
+    "alternative_explanations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string", "minLength": 5 },
+          "kind": { "type": ["string", "null"] },
+          "span_ids": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Who annotated and adjudicated the pair, under which guideline version.",
+      "required": ["annotator", "guideline_version"],
+      "properties": {
+        "annotator": { "type": "string" },
+        "adjudicator": { "type": ["string", "null"] },
+        "guideline_version": { "type": "string" }
+      }
+    },
+    "notes": { "type": ["string", "null"] }
+  },
+  "$defs": {
+    "paper_version_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["corpus_paper_id", "version_label", "content_hash"],
+      "properties": {
+        "corpus_paper_id": {
+          "type": "string",
+          "description": "ID of the paper in the corpus manifest."
+        },
+        "version_label": {
+          "type": "string",
+          "description": "e.g. 'arXiv v2'."
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 of the document file."
+        }
+      }
+    },
+    "side": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["side_type", "paper_version", "page", "exact_text"],
+      "properties": {
+        "side_type": { "enum": ["result", "claim"] },
+        "paper_version": { "$ref": "#/$defs/paper_version_ref" },
+        "page": { "type": "integer", "minimum": 1 },
+        "exact_text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The sentence (claim) or table row (result) the side rests on, verbatim."
+        },
+        "metric": { "type": "string", "minLength": 1 },
+        "value": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+          "description": "The reported number, as printed."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The method or model; needed when the paper reports the metric more than once."
+        },
+        "dataset": { "type": "string", "minLength": 1 }
+      },
+      "if": { "properties": { "side_type": { "const": "result" } } },
+      "then": { "required": ["metric", "value"] },
+      "else": {
+        "not": {
+          "anyOf": [
+            { "required": ["metric"] },
+            { "required": ["value"] },
+            { "required": ["subject"] },
+            { "required": ["dataset"] }
+          ]
+        }
+      }
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "A condition key of the Scientific Ontology."
+        },
+        "a": { "type": ["string", "null"] },
+        "b": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

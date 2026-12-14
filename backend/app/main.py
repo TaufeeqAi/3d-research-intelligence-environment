@@ -21,7 +21,13 @@ from app.application.ingestion.service import IngestionService
 from app.application.library.documents import DocumentService
 from app.application.library.service import LibraryService
 from app.application.system.readiness import CallableProbe, ReadinessService
-from app.composition import blob_store_factory, graph_stack, graphrag_stack, retrieval_stack
+from app.composition import (
+    analysis_stack,
+    blob_store_factory,
+    graph_stack,
+    graphrag_stack,
+    retrieval_stack,
+)
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
 from app.core.telemetry import configure_tracing, instrument_app, shutdown_tracing
@@ -79,6 +85,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.indexing = stack.indexing
     app.state.retrieval = stack.retrieval
     app.state.research = stack.research
+    analysis = analysis_stack(units_of_work, stack)
+    app.state.conflicts = analysis.conflicts
+    app.state.gaps = analysis.gaps
+    app.state.hypotheses = analysis.hypotheses
     graph = graph_stack(units_of_work, stores)
     app.state.graph = graph.service
     app.state.graph_projector = graph.projector

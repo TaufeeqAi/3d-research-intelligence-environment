@@ -1017,6 +1017,23 @@ ol.item-list.hits {
   font-size: 0.9375rem;
 }
 
+/* ------------------------------------------------------------------ conflicts and hypotheses */
+
+.section details > summary,
+details.card > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.section details[open] > summary,
+details.card[open] > summary {
+  margin-bottom: 8px;
+}
+
+.item[aria-current="true"] {
+  border-color: var(--ri-accent);
+}
+
 /* ------------------------------------------------------------------ utilities */
 
 .muted {

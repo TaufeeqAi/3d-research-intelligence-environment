@@ -11,7 +11,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.domain.analysis.hypotheses import REVIEW_REQUIREMENTS
 from app.domain.identity.policy import Permission
+from app.domain.research.counterevidence import Relation
 from app.domain.research.models import AnswerStatus, SupportBasis
 from app.domain.research.planning import Intent
 from app.domain.research.routing import RetrievalPath
@@ -24,12 +26,18 @@ from app.domain.vocabulary import (
     ClaimType,
     ComparabilityLevel,
     ConditionValueSource,
+    ConflictOrigin,
+    ConflictSideType,
+    ConflictStatus,
+    ConflictType,
     EntityStatus,
     EntityType,
     EpistemicStatus,
     EvidenceRole,
     FailureClass,
     GraphRecordType,
+    HypothesisOrigin,
+    HypothesisStatus,
     IndexBuildStatus,
     IngestionState,
     MetricDirection,
@@ -38,6 +46,7 @@ from app.domain.vocabulary import (
     ParseStatus,
     Predicate,
     ProjectionStatus,
+    ProposalStatus,
     PublicationType,
     QuestionKind,
     RecordStatus,
@@ -45,6 +54,7 @@ from app.domain.vocabulary import (
     RelationshipBasis,
     ReportKind,
     RetractionStatus,
+    ReviewDecision,
     ReviewStatus,
     Role,
     RunStatus,
@@ -897,6 +907,52 @@ class AnswerUsage(BaseModel):
     cost_estimate_usd: str | None
 
 
+class CounterFinding(BaseModel):
+    """A located passage that may contradict or qualify a statement (rule C7)."""
+
+    relation: Relation
+    reason: str
+    span_id: UUID
+    passage: str
+    paper_id: UUID
+    paper_title: str
+    paper_version_id: UUID
+    version_label: str
+    retraction_status: RetractionStatus
+    section: str | None
+    page_start: int
+    page_end: int
+    exact_text: str
+    display_text: str
+
+
+class CounterSearchOutcome(BaseModel):
+    # The statement's ordinal in an answer; "statement" or "prediction" for a hypothesis.
+    key: str
+    statement: str
+    # found or none_found; none_found carries the note that it covers the searched scope only.
+    status: str
+    note: str | None
+    passages_considered: int
+    findings: list[CounterFinding]
+    # Findings dropped because their quote was not found in the passage named.
+    unlocated: int
+
+
+class CounterEvidence(BaseModel):
+    """The counter-evidence section of an answer (requirement C4)."""
+
+    # completed, failed, nothing_to_search or not_run
+    status: str
+    reason: str | None = None
+    judge: dict[str, Any] | None = None
+    scope: str | None = None
+    papers_searched: int | None = None
+    summary: str | None = None
+    searches: list[CounterSearchOutcome] = []
+    usage: AnswerUsage | None = None
+
+
 class Answer(BaseModel):
     status: AnswerStatus
     # The supported statements with their citation numbers, as one text.
@@ -907,6 +963,10 @@ class Answer(BaseModel):
     note: str | None
     # Reported results the question is about, with conditions and comparability.
     comparisons: list[ResultComparison] = []
+    # Passages of the same papers that may contradict or qualify a supported statement.
+    counterevidence: CounterEvidence = CounterEvidence(
+        status="not_run", reason="this answer was given before counter-evidence was searched"
+    )
     coverage: AnswerCoverage
     usage: AnswerUsage
 
@@ -1231,3 +1291,418 @@ class CommunityDetail(Community):
     members: list[CommunityMember]
     parent: CommunityRef | None
     children: list[CommunityRef]
+
+
+# ------------------------------------------------------------------- conflict assessments
+class VersionedRequest(Request):
+    # The row version the change was made from; a newer one refuses the change (409).
+    expected_version: int | None = Field(default=None, ge=1)
+
+
+class ConflictSide(Request):
+    type: ConflictSideType
+    id: UUID
+
+
+class ConflictOpenRequest(Request):
+    side_a: ConflictSide
+    side_b: ConflictSide
+
+
+class ConflictAssessRequest(VersionedRequest):
+    conflict_type: ConflictType
+    decision: LongText
+    rationale: LongText | None = None
+
+
+class ConflictDismissRequest(VersionedRequest):
+    rationale: LongText
+
+
+class ConditionValue(BaseModel):
+    value: str | None
+    unit: str | None
+    source: ConditionValueSource
+    evidence_span_id: UUID | None = None
+
+
+class ConditionRow(BaseModel):
+    """One condition of the pair, as each side reports it."""
+
+    key: str
+    key_condition: bool
+    a: ConditionValue | None
+    b: ConditionValue | None
+    # Matching rows: both sides were reviewed, so the match is confirmed.
+    confirmed: bool | None = None
+    # Unknown rows: both values were only inferred, and they differ.
+    inferred_difference: bool | None = None
+
+
+class AlternativeExplanation(BaseModel):
+    kind: str
+    text: str
+    key: str | None = None
+    evidence_span_ids: list[UUID] = []
+
+
+class ConflictEvidence(BaseModel):
+    id: UUID
+    side: str
+    evidence_role: EvidenceRole
+    span_id: UUID
+    paper_id: UUID | None
+    paper_title: str | None
+    version_label: str | None
+    page_start: int | None
+    page_end: int | None
+    exact_text: str | None
+
+
+class ConflictAssessment(BaseModel):
+    id: UUID
+    project_id: UUID
+    side_a: ConflictSide
+    side_b: ConflictSide
+    origin: ConflictOrigin
+    # What the rules propose; conflict_type is the reviewer's decision.
+    proposed_type: ConflictType | None
+    conflict_type: ConflictType | None
+    matching_conditions: list[ConditionRow]
+    differing_conditions: list[ConditionRow]
+    unknown_conditions: list[ConditionRow]
+    alternative_explanations: list[AlternativeExplanation]
+    # The sides as they were analysed, the comparability and the rules that decided.
+    analysis: dict[str, Any]
+    status: ConflictStatus
+    decision: str | None
+    decision_rationale: str | None
+    decided_by: UUID | None
+    decided_at: datetime | None
+    supersedes_id: UUID | None
+    is_current: bool
+    created_at: datetime
+    created_by: UUID | None
+    updated_at: datetime | None
+    row_version: int
+
+
+class ConflictAssessmentDetail(ConflictAssessment):
+    evidence: list[ConflictEvidence]
+    # Assessments of the same pair, this one included.
+    revisions: int
+
+
+class ConflictAssessmentList(BaseModel):
+    items: list[ConflictAssessment]
+
+
+class ConflictDiscovery(BaseModel):
+    rules: str
+    results_considered: int
+    claims_considered: int
+    pairs_found: int
+    already_assessed: int
+    # More new pairs were found than one run writes; run discovery again for the rest.
+    truncated: bool
+    created: list[ConflictAssessment]
+
+
+# --------------------------------------------------------------------------- gap analysis
+class GapAnalysisRequest(Request):
+    metric_id: UUID | None = None
+
+
+class GapMention(BaseModel):
+    chunk_id: UUID
+    paper_id: UUID
+    paper_title: str
+    version_label: str
+    section: str | None
+    page_start: int
+    page_end: int
+    excerpt: str
+
+
+class GapTextCheck(BaseModel):
+    query: str
+    # no_mention_found, or mentioned_without_result when a passage names both
+    status: str
+    passages_searched: int
+    mentions: list[GapMention]
+
+
+class GapBest(BaseModel):
+    result_id: UUID
+    subject: str
+    value_text: str
+    direction: MetricDirection
+
+
+class CandidateGap(BaseModel):
+    index: int
+    subject_id: UUID
+    subject: str
+    setting: str
+    metric_id: UUID
+    metric: str
+    subject_settings: list[str]
+    subject_result_ids: list[UUID]
+    other_subjects: list[str]
+    setting_result_ids: list[UUID]
+    best: GapBest | None
+    text_check: GapTextCheck
+
+
+class GapCounts(BaseModel):
+    subjects: int
+    settings: int
+    metrics: int
+    results: int
+    papers_with_results: int
+    filled_cells: int
+    candidates: int
+    truncated: bool
+
+
+class GapScope(Coverage):
+    papers_with_results: int
+    external_sources: list[dict[str, Any]]
+
+
+class GapAnalysisOutputs(BaseModel):
+    rules: str
+    metric: dict[str, Any] | None
+    counts: GapCounts
+    results_unplaced: int
+    candidates: list[CandidateGap]
+    note: str | None
+    coverage_record_id: UUID
+    scope: GapScope
+    limitations: list[str]
+
+
+class GapAnalysis(BaseModel):
+    id: UUID
+    project_id: UUID
+    status: RunStatus
+    created_at: datetime
+    finished_at: datetime | None
+    outputs: GapAnalysisOutputs | None
+    error: RunFailure | None
+    versions: dict[str, Any]
+
+
+class GapAnalysisList(BaseModel):
+    items: list[GapAnalysis]
+
+
+# ----------------------------------------------------------------------------- hypotheses
+Assumption = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class HypothesisCreate(Request):
+    statement: LongText
+    motivation: LongText | None = None
+    null_hypothesis: LongText | None = None
+    # Why no null hypothesis applies, when none does.
+    null_not_applicable_reason: LongText | None = None
+    assumptions: list[Assumption] = Field(default=[], max_length=20)
+    predicted_observation: LongText | None = None
+    feasibility: dict[str, Any] = {}
+
+
+class HypothesisUpdate(VersionedRequest):
+    """Only the fields given change. Changing the statement or the prediction clears the
+    counter-evidence search, which then has to be run again."""
+
+    statement: LongText | None = None
+    motivation: LongText | None = None
+    null_hypothesis: LongText | None = None
+    null_not_applicable_reason: LongText | None = None
+    assumptions: list[Assumption] | None = Field(default=None, max_length=20)
+    predicted_observation: LongText | None = None
+    feasibility: dict[str, Any] | None = None
+
+
+class HypothesisEvidenceRequest(VersionedRequest):
+    evidence_role: EvidenceRole
+    # Exactly one of the three.
+    evidence_span_id: UUID | None = None
+    claim_id: UUID | None = None
+    result_id: UUID | None = None
+    note: LongText | None = None
+
+
+class CriterionRequest(VersionedRequest):
+    observable_outcome: LongText
+    decision_rule: LongText
+    experiment_proposal_id: UUID | None = None
+
+
+class NamedItem(Request):
+    name: Name
+    version: ShortText | None = None
+    protocol: ShortText | None = None
+
+
+class PlannedConditionIn(Request):
+    key: Annotated[str, StringConstraints(pattern=r"^(custom:)?[a-z][a-z0-9_]*$", max_length=80)]
+    value_text: ShortText
+    unit: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] | None = None
+
+
+class BaselineIn(Request):
+    entity_id: UUID
+    reported_result_id: UUID | None = None
+    notes: LongText | None = None
+
+
+class ProposalRequest(VersionedRequest):
+    design_summary: LongText
+    datasets: list[NamedItem] = Field(default=[], max_length=20)
+    metrics: list[NamedItem] = Field(default=[], max_length=20)
+    controls: list[Assumption] = Field(default=[], max_length=20)
+    seeds: list[Annotated[int, Field(ge=0, le=2**31 - 1)]] = Field(default=[], max_length=50)
+    compute_estimate: dict[str, Any] = {}
+    planned_conditions: list[PlannedConditionIn] = Field(default=[], max_length=20)
+    baselines: list[BaselineIn] = Field(default=[], max_length=20)
+
+
+class HypothesisReviewRequest(VersionedRequest):
+    # approved accepts, rejected rejects, changes_requested sends it back to proposed.
+    decision: ReviewDecision
+    rationale: LongText | None = None
+
+
+class DraftFromGapRequest(Request):
+    gap_run_id: UUID
+    candidate_index: int = Field(ge=0)
+
+
+class DraftFromConflictRequest(Request):
+    assessment_id: UUID
+
+
+class Hypothesis(BaseModel):
+    id: UUID
+    project_id: UUID
+    origin: HypothesisOrigin
+    generating_run_id: UUID | None
+    statement: str
+    motivation: str | None
+    null_hypothesis: str | None
+    null_not_applicable_reason: str | None
+    assumptions: list[str]
+    predicted_observation: str | None
+    coverage_record_id: UUID | None
+    counterevidence_searched_at: datetime | None
+    feasibility: dict[str, Any]
+    # What a drafted hypothesis was drafted from.
+    basis: dict[str, Any]
+    status: HypothesisStatus
+    created_at: datetime
+    created_by: UUID | None
+    updated_at: datetime | None
+    row_version: int
+
+
+class HypothesisList(BaseModel):
+    items: list[Hypothesis]
+
+
+class HypothesisEvidence(BaseModel):
+    id: UUID
+    evidence_role: EvidenceRole
+    evidence_span_id: UUID | None
+    claim_id: UUID | None
+    result_id: UUID | None
+    note: str | None
+    # The span's text, the claim's proposition or the result, as a reader sees it.
+    label: str | None
+    paper_title: str | None
+    version_label: str | None
+    page_start: int | None
+    page_end: int | None
+    created_at: datetime
+
+
+class FalsificationCriterion(Response):
+    id: UUID
+    observable_outcome: str
+    decision_rule: str
+    experiment_proposal_id: UUID | None
+    created_at: datetime
+
+
+class PlannedCondition(Response):
+    key: str
+    value_text: str | None
+    unit: str | None
+    value_source: ConditionValueSource
+
+
+class ExperimentBaseline(BaseModel):
+    id: UUID
+    baseline_entity_id: UUID
+    entity_name: str | None
+    reported_result_id: UUID | None
+    result_label: str | None
+    # As computed when the baseline was added.
+    comparability: ComparabilityLevel | None
+    # Against the planned conditions, as the records stand now (requirement E3).
+    comparison: Comparability | None
+    notes: str | None
+
+
+class ExperimentProposal(BaseModel):
+    id: UUID
+    design_summary: str
+    datasets: list[dict[str, Any]]
+    metrics: list[dict[str, Any]]
+    controls: list[str]
+    seeds: list[int]
+    compute_estimate: dict[str, Any]
+    status: ProposalStatus
+    planned_conditions: list[PlannedCondition]
+    baselines: list[ExperimentBaseline]
+    created_at: datetime
+
+
+class CoverageRecord(Response):
+    """What was searched (invariant I8): scope, queries, modes, and what it leaves out."""
+
+    id: UUID
+    corpus_snapshot_id: str
+    queries: list[str]
+    retrieval_modes: list[str]
+    external_sources: list[dict[str, Any]]
+    papers_considered: int
+    limitations: str
+    created_at: datetime
+
+
+class HumanReview(Response):
+    id: UUID
+    reviewer_id: UUID
+    decision: ReviewDecision
+    rationale: str | None
+    created_at: datetime
+
+
+class ReviewRequirement(BaseModel):
+    key: str
+    description: str
+
+
+class HypothesisDetail(Hypothesis):
+    evidence: list[HypothesisEvidence]
+    criteria: list[FalsificationCriterion]
+    proposals: list[ExperimentProposal]
+    coverage: CoverageRecord | None
+    reviews: list[HumanReview]
+    # What review still needs; empty when the hypothesis can be submitted.
+    missing_for_review: list[ReviewRequirement]
+
+
+REVIEW_REQUIREMENT_TEXT = dict(REVIEW_REQUIREMENTS)

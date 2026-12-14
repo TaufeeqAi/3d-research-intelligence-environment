@@ -143,8 +143,10 @@ def ask_research_question(
     The answer consists of statements that each cite evidence spans. A statement is included
     only after its quotations were found in the cited passages, its numbers were compared with
     them, and its support was established; the rest is returned under ``unsupported`` with the
-    reason. When the papers do not contain the answer the status says so, with what was
-    searched. A run whose model provider failed is returned with status ``failed``.
+    reason. Each supported statement is searched against in the same papers, and what was
+    found, or that nothing was, is returned under ``counterevidence``. When the papers do not
+    contain the answer the status says so, with what was searched. A run whose model provider
+    failed is returned with status ``failed``.
     """
     run = research.ask(
         principal,
@@ -171,8 +173,9 @@ def _event(name: str, data: Mapping[str, Any]) -> str:
         **SEARCH_ERROR_RESPONSES,
         200: {
             "content": {"text/event-stream": {}},
-            "description": "Server-sent events: started, retrieved, drafted, checked, then "
-            "completed (the run, as returned by askResearchQuestion) or error (a problem).",
+            "description": "Server-sent events: started, retrieved, drafted, checked, "
+            "counterevidence (when a counter-evidence judge is configured), then completed "
+            "(the run, as returned by askResearchQuestion) or error (a problem).",
         },
     },
 )

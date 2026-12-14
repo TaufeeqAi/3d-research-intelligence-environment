@@ -1,0 +1,46 @@
+{
+  "pair_id": "CP-9003",
+  "benchmark_version": "0.1.0",
+  "split": "dev",
+  "side_a": {
+    "side_type": "result",
+    "paper_version": {
+      "corpus_paper_id": "FIX-PUSHSIM",
+      "version_label": "generated",
+      "content_hash": "sha256:49173d9e7fc0716ff99697d34c7ed45e77aebdadf3155f34a6a0fc8d0474bda2"
+    },
+    "page": 1,
+    "exact_text": "PushSim 88.2",
+    "metric": "FVD",
+    "value": "88.2",
+    "subject": "PushSim"
+  },
+  "side_b": {
+    "side_type": "result",
+    "paper_version": {
+      "corpus_paper_id": "FIX-BAIR_B",
+      "version_label": "generated",
+      "content_hash": "sha256:133bd28b12e3d510741f78ba9b801a683cd06f83eb470a54b27a541857733a95"
+    },
+    "page": 1,
+    "exact_text": "WorldSim 131.5",
+    "metric": "FVD",
+    "value": "131.5",
+    "subject": "WorldSim"
+  },
+  "conflict_type": "no_conflict",
+  "matching_conditions": [
+    {
+      "key": "dataset"
+    }
+  ],
+  "differing_conditions": [],
+  "unknown_conditions": [],
+  "alternative_explanations": [],
+  "provenance": {
+    "annotator": "fixture",
+    "adjudicator": null,
+    "guideline_version": "1.0.0"
+  },
+  "notes": "Different methods on the same dataset: a comparison, not a disagreement."
+}

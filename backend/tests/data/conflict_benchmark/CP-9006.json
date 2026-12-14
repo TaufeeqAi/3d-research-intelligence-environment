@@ -1,0 +1,48 @@
+{
+  "pair_id": "CP-9006",
+  "benchmark_version": "0.1.0",
+  "split": "dev",
+  "side_a": {
+    "side_type": "result",
+    "paper_version": {
+      "corpus_paper_id": "FIX-DREAMFLOW",
+      "version_label": "generated",
+      "content_hash": "sha256:8327815cc7afc41bad53e94be187120208283333554fd331191d5b2d0b4c0ec0"
+    },
+    "page": 1,
+    "exact_text": "DreamFlow achieves an FVD of 142.7 on nuScenes",
+    "metric": "FVD",
+    "value": "142.7",
+    "subject": "DreamFlow"
+  },
+  "side_b": {
+    "side_type": "result",
+    "paper_version": {
+      "corpus_paper_id": "FIX-WORLDSIM",
+      "version_label": "generated",
+      "content_hash": "sha256:1fa95f77eb7a1ccb90c743c89df8b009eb8cfd6f10d9b7a9bd38e27f26e255a3"
+    },
+    "page": 1,
+    "exact_text": "WorldSim 94.1 26.3",
+    "metric": "FVD",
+    "value": "94.1",
+    "subject": "WorldSim"
+  },
+  "conflict_type": "no_conflict",
+  "matching_conditions": [],
+  "differing_conditions": [
+    {
+      "key": "dataset",
+      "a": "nuScenes",
+      "b": "Kinetics-600"
+    }
+  ],
+  "unknown_conditions": [],
+  "alternative_explanations": [],
+  "provenance": {
+    "annotator": "fixture",
+    "adjudicator": null,
+    "guideline_version": "1.0.0"
+  },
+  "notes": "Names a paper outside the evaluated project."
+}

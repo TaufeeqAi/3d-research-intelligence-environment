@@ -18,8 +18,10 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 from app.domain.common.ids import new_id
 from app.infrastructure.postgres.tables import metadata
 from app.infrastructure.postgres.tables.analysis import (
+    conflict_assessments,
     coverage_records,
     falsification_criteria,
+    human_reviews,
     hypotheses,
 )
 from app.infrastructure.postgres.tables.entities import (
@@ -59,6 +61,14 @@ def add(connection: Connection, table: Table, lab: Lab, **values: Any) -> UUID:
 def scalar(engine: Engine, sql: str, **parameters: Any) -> Any:
     with engine.connect() as connection:
         return connection.execute(text(sql), parameters).scalar()
+
+
+def user_id(engine: Engine, lab: Lab, role: str) -> UUID:
+    with work(engine, lab) as connection:
+        return connection.execute(  # type: ignore[no-any-return]
+            text("SELECT id FROM users WHERE external_subject = :subject"),
+            {"subject": f"{lab.slug}-{role}"},
+        ).scalar_one()
 
 
 # --------------------------------------------------------------------------- shape
@@ -573,8 +583,14 @@ def test_a_relationship_needs_the_basis_it_claims(alpha: Lab, app_engine: Engine
 def test_a_hypothesis_is_accepted_only_when_it_can_be_falsified(
     alpha: Lab, app_engine: Engine
 ) -> None:
-    """Invariant I8."""
+    """Invariant I8 and requirements E1 and E4, with plain SQL."""
     project = alpha.researcher.post(f"{alpha.base}/projects", {"name": "Drift"})["id"]
+    with (
+        pytest.raises(IntegrityError, match="starts as a draft or proposed"),
+        work(app_engine, alpha) as connection,
+    ):
+        add(connection, hypotheses, alpha, project_id=project, origin="human",
+            statement="Accepted at once.", status="accepted")  # fmt: skip
     with work(app_engine, alpha) as connection:
         hypothesis = add(
             connection,
@@ -585,19 +601,32 @@ def test_a_hypothesis_is_accepted_only_when_it_can_be_falsified(
             statement="Latent rollouts drift more slowly than pixel rollouts.",
         )
 
-    def move_to(status: str, **values: Any) -> None:
-        assignments = ", ".join(f"{column} = :{column}" for column in ("status", *values))
+    def update(**values: Any) -> None:
+        assignments = ", ".join(f"{column} = :{column}" for column in values)
         with work(app_engine, alpha) as connection:
             connection.execute(
                 text(f"UPDATE hypotheses SET {assignments} WHERE id = :id"),
-                {"id": hypothesis, "status": status, **values},
+                {"id": hypothesis, **values},
             )
 
     with pytest.raises(IntegrityError, match="null_hypothesis_addressed"):
-        move_to("proposed")
-    with pytest.raises(IntegrityError, match="accepted_has_coverage"):
-        move_to("accepted", null_hypothesis="No difference in drift.")
+        update(status="proposed")
+    with pytest.raises(IntegrityError, match="cannot move from draft to accepted"):
+        update(status="accepted", null_hypothesis="No difference in drift.")
+    update(status="proposed", null_hypothesis="No difference in drift.")
+    update(status="under_review")
+    with pytest.raises(IntegrityError, match="content cannot change"):
+        update(statement="Latent rollouts drift faster.")
+    with pytest.raises(IntegrityError, match="requirement E1"):
+        update(status="accepted")
 
+    update(status="proposed")  # a reviewer asked for changes
+    update(predicted_observation="Latent models keep FVD lower at 100 frames.")
+    update(status="under_review")
+    with pytest.raises(IntegrityError, match="accepted_has_coverage"):
+        update(status="accepted")
+
+    update(status="proposed")
     with work(app_engine, alpha) as connection:
         coverage = add(
             connection,
@@ -608,25 +637,121 @@ def test_a_hypothesis_is_accepted_only_when_it_can_be_falsified(
             papers_considered=43,
             limitations="Only papers in the workspace were searched.",
         )
-    complete = {
-        "null_hypothesis": "No difference in drift.",
-        "coverage_record_id": coverage,
-        "counterevidence_searched_at": "2026-12-08T00:00:00+00:00",
-    }
-    with pytest.raises(IntegrityError, match="invariant I8"):
-        move_to("accepted", **complete)
+    update(coverage_record_id=coverage, counterevidence_searched_at="2026-12-08T00:00:00+00:00")
+    update(status="under_review")
 
+    # Requirement E4: only a person's approving review accepts a hypothesis.
+    with pytest.raises(IntegrityError, match="requirement E4"):
+        update(status="accepted")
+    reviewer = user_id(app_engine, alpha, "reviewer")
     with work(app_engine, alpha) as connection:
         add(
             connection,
-            falsification_criteria,
+            human_reviews,
             alpha,
             project_id=project,
-            hypothesis_id=hypothesis,
-            observable_outcome="FVD at 100 frames",
-            decision_rule="Rejected if the latent model is not at least 10% better.",
+            object_type="hypothesis",
+            object_id=hypothesis,
+            reviewer_id=reviewer,
+            decision="approved",
         )
-    move_to("accepted", **complete)
+    with pytest.raises(IntegrityError, match="invariant I8"):
+        update(status="accepted")
 
-    with pytest.raises(DBAPIError, match="invariant I8"), work(app_engine, alpha) as connection:
+    # Criteria change only while the hypothesis may change.
+    criterion = {
+        "project_id": project,
+        "hypothesis_id": hypothesis,
+        "observable_outcome": "FVD at 100 frames",
+        "decision_rule": "Rejected if the latent model is not at least 10% better.",
+    }
+    with pytest.raises(IntegrityError, match="is under_review"), work(app_engine, alpha) as c:
+        add(c, falsification_criteria, alpha, **criterion)
+    update(status="proposed")
+    with work(app_engine, alpha) as connection:
+        add(connection, falsification_criteria, alpha, **criterion)
+    update(status="under_review")
+    update(status="accepted")
+
+    with pytest.raises(DBAPIError, match="is accepted"), work(app_engine, alpha) as connection:
         connection.execute(text("DELETE FROM falsification_criteria"))
+    with pytest.raises(DBAPIError, match="never deleted"), work(app_engine, alpha) as connection:
+        connection.execute(text("DELETE FROM hypotheses WHERE id = :id"), {"id": hypothesis})
+    with pytest.raises(IntegrityError, match="cannot move from accepted to proposed"):
+        update(status="proposed")
+    update(status="archived")
+
+
+def test_a_conflict_assessment_keeps_its_pair_its_decision_and_its_history(
+    alpha: Lab, app_engine: Engine
+) -> None:
+    """Invariant I9 and requirement D4, with plain SQL."""
+    project = alpha.researcher.post(f"{alpha.base}/projects", {"name": "Disagreement"})["id"]
+    body = {"claim_type": "empirical_finding", "epistemic_status": "human_asserted",
+            "project_id": project}  # fmt: skip
+    first = alpha.researcher.post(
+        f"{alpha.base}/claims", {**body, "proposition": "Attention improves long rollouts."}
+    )["id"]
+    second = alpha.researcher.post(
+        f"{alpha.base}/claims", {**body, "proposition": "Attention does not help long rollouts."}
+    )["id"]
+    low, high = sorted([f"claim:{first}", f"claim:{second}"])
+    pair = {
+        "project_id": project,
+        "side_a_type": "claim",
+        "side_a_id": second,
+        "side_b_type": "claim",
+        "side_b_id": first,
+    }
+    with (
+        pytest.raises(IntegrityError, match="pair_key_matches_sides"),
+        work(app_engine, alpha) as c,
+    ):
+        add(c, conflict_assessments, alpha, **pair, pair_key=f"{high}|{low}")
+    with work(app_engine, alpha) as connection:
+        assessment = add(connection, conflict_assessments, alpha, **pair, pair_key=f"{low}|{high}")
+    with (
+        pytest.raises(IntegrityError, match="uq_conflict_assessments_current_pair"),
+        work(app_engine, alpha) as connection,
+    ):
+        add(connection, conflict_assessments, alpha, **pair, pair_key=f"{low}|{high}")
+
+    def update(**values: Any) -> None:
+        assignments = ", ".join(f"{column} = :{column}" for column in values)
+        with work(app_engine, alpha) as connection:
+            connection.execute(
+                text(f"UPDATE conflict_assessments SET {assignments} WHERE id = :id"),
+                {"id": assessment, **values},
+            )
+
+    reviewer = user_id(app_engine, alpha, "reviewer")
+    decided = {"decided_by": reviewer, "decided_at": "2026-12-15T00:00:00+00:00"}
+    with pytest.raises(IntegrityError, match="cannot change"):
+        update(side_b_id=second)
+    with pytest.raises(IntegrityError, match="cannot move from candidate to assessed"):
+        update(status="assessed", conflict_type="conditional", decision="conflict", **decided)
+    with pytest.raises(IntegrityError, match="needs a reason"):
+        update(status="dismissed", **decided)
+    update(status="under_review")
+    update(status="assessed", conflict_type="conditional", decision="conflict", **decided)
+    with pytest.raises(IntegrityError, match="revise it as a new assessment"):
+        update(decision="no conflict")
+    with pytest.raises(DBAPIError, match="never deleted"), work(app_engine, alpha) as connection:
+        connection.execute(text("DELETE FROM conflict_assessments"))
+
+    # A revision is a new row that replaces the old one; the old one stays as history.
+    with work(app_engine, alpha) as connection:
+        connection.execute(
+            text("UPDATE conflict_assessments SET is_current = false WHERE id = :id"),
+            {"id": assessment},
+        )
+        add(connection, conflict_assessments, alpha, **pair, pair_key=f"{low}|{high}",
+            supersedes_id=assessment)  # fmt: skip
+    with pytest.raises(IntegrityError, match="cannot become current again"):
+        update(is_current=True)
+    with (
+        pytest.raises(IntegrityError, match="uq_conflict_assessments_one_successor"),
+        work(app_engine, alpha) as connection,
+    ):
+        add(connection, conflict_assessments, alpha, **pair, pair_key=f"{low}|{high}",
+            supersedes_id=assessment, is_current=False)  # fmt: skip

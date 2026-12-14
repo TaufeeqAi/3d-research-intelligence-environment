@@ -1,0 +1,48 @@
+{
+  "pair_id": "CP-9004",
+  "benchmark_version": "0.1.0",
+  "split": "dev",
+  "side_a": {
+    "side_type": "claim",
+    "paper_version": {
+      "corpus_paper_id": "FIX-WORLDSIM",
+      "version_label": "generated",
+      "content_hash": "sha256:1fa95f77eb7a1ccb90c743c89df8b009eb8cfd6f10d9b7a9bd38e27f26e255a3"
+    },
+    "page": 1,
+    "exact_text": "WorldSim reaches an FVD of 94.1 on Kinetics-600."
+  },
+  "side_b": {
+    "side_type": "claim",
+    "paper_version": {
+      "corpus_paper_id": "FIX-CRITIQUE",
+      "version_label": "generated",
+      "content_hash": "sha256:e3228a8a531f9a9365912061ad8be5cdee9ddfb78e62252db566fac6d3667749"
+    },
+    "page": 1,
+    "exact_text": "However, WorldSim drifts on Kinetics-600 after sixty-four frames, which raises its FVD well above the reported value."
+  },
+  "conflict_type": "conditional",
+  "matching_conditions": [
+    {
+      "key": "dataset"
+    }
+  ],
+  "differing_conditions": [],
+  "unknown_conditions": [
+    {
+      "key": "prediction_horizon"
+    }
+  ],
+  "alternative_explanations": [
+    {
+      "text": "The critique measures long rollouts; the reported number does not state its horizon."
+    }
+  ],
+  "provenance": {
+    "annotator": "fixture",
+    "adjudicator": null,
+    "guideline_version": "1.0.0"
+  },
+  "notes": "The disagreement depends on the rollout length, which only the critique states."
+}

@@ -12,7 +12,13 @@ const PROJECT_SECTIONS = [
   { path: "search", label: "Search" },
   { path: "results", label: "Compare results" },
   { path: "runs", label: "Saved answers" },
+  { path: "conflicts", label: "Conflicts" },
+  { path: "gaps", label: "Gaps" },
+  { path: "hypotheses", label: "Hypotheses" },
 ] as const;
+
+/** Sections with pages under them stay marked while one of those pages is open. */
+const NESTED: ReadonlySet<string> = new Set(["runs", "conflicts", "gaps", "hypotheses"]);
 
 export function ProjectLayout() {
   const { workspaceId = "", projectId = "" } = useParams();
@@ -44,7 +50,7 @@ export function ProjectLayout() {
                   key={section.path}
                   to={paths.project(workspaceId, project.id, section.path)}
                   className="tabs__tab"
-                  end={section.path !== "runs"}
+                  end={!NESTED.has(section.path)}
                 >
                   {section.label}
                 </NavLink>

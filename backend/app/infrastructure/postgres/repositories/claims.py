@@ -1,8 +1,8 @@
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, func, insert, select, update
+from sqlalchemy import Connection, and_, func, insert, or_, select, update
 
 from app.domain.claims.models import Claim, ClaimEvidence, ClaimReview
 from app.domain.common.ids import new_id
@@ -55,6 +55,44 @@ class PostgresClaimRepository:
         )
         return [to_model(Claim, row) for row in rows]
 
+    def claims_in_scope(
+        self,
+        workspace_id: UUID,
+        project_id: UUID,
+        paper_version_ids: Collection[UUID],
+        *,
+        claim_ids: Collection[UUID] | None = None,
+        review_status: ReviewStatus | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[Claim]:
+        in_scope = claims.c.project_id == project_id
+        if paper_version_ids:
+            in_scope = or_(
+                in_scope,
+                and_(
+                    claims.c.project_id.is_(None),
+                    claims.c.paper_version_id.in_(list(paper_version_ids)),
+                ),
+            )
+        statement = select(claims).where(
+            claims.c.workspace_id == workspace_id,
+            in_scope,
+            claims.c.superseded_by_id.is_(None),
+            claims.c.review_status != ReviewStatus.REJECTED.value,
+        )
+        if claim_ids is not None:
+            if not claim_ids:
+                return []
+            statement = statement.where(claims.c.id.in_(list(claim_ids)))
+        if review_status is not None:
+            statement = statement.where(claims.c.review_status == review_status.value)
+        statement = statement.order_by(claims.c.id).offset(offset)
+        if limit is not None:
+            statement = statement.limit(limit)
+        rows = self._connection.execute(statement)
+        return [to_model(Claim, row) for row in rows]
+
     def update_review_status(self, claim: Claim, status: ReviewStatus) -> Claim | None:
         return self._update_if_unchanged(claim, review_status=status.value)
 
@@ -87,6 +125,16 @@ class PostgresClaimRepository:
             select(claim_evidence)
             .where(claim_evidence.c.claim_id == claim_id)
             .order_by(claim_evidence.c.id)
+        )
+        return [to_model(ClaimEvidence, row) for row in rows]
+
+    def evidence_of_claims(self, claim_ids: Collection[UUID]) -> list[ClaimEvidence]:
+        if not claim_ids:
+            return []
+        rows = self._connection.execute(
+            select(claim_evidence)
+            .where(claim_evidence.c.claim_id.in_(list(claim_ids)))
+            .order_by(claim_evidence.c.claim_id, claim_evidence.c.id)
         )
         return [to_model(ClaimEvidence, row) for row in rows]
 

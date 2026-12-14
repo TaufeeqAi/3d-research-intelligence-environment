@@ -6,6 +6,9 @@ from functools import cache
 from pathlib import Path
 from uuid import UUID
 
+from app.application.analysis.conflicts import ConflictService
+from app.application.analysis.gaps import GapService
+from app.application.analysis.hypotheses import HypothesisService
 from app.application.graph.projection import GraphProjector
 from app.application.graph.relations import RelationshipService
 from app.application.graph.service import GraphService
@@ -16,6 +19,7 @@ from app.application.ports import (
     BlobStore,
     ChunkIndex,
     CommunityReporter,
+    CounterEvidenceJudge,
     DocumentParser,
     Embedder,
     Extractor,
@@ -24,6 +28,7 @@ from app.application.ports import (
     Synthesizer,
     UnitOfWorkFactory,
 )
+from app.application.research.counterevidence import CounterEvidenceSearch, CounterSettings
 from app.application.research.service import ResearchService, ResearchSettings
 from app.application.retrieval.indexing import IndexingService
 from app.application.retrieval.service import RetrievalService, RetrievalSettings
@@ -121,6 +126,8 @@ class RetrievalStack:
     indexing: IndexingService
     retrieval: RetrievalService
     research: ResearchService
+    # None when counter-evidence is turned off.
+    counter: CounterEvidenceSearch | None
 
 
 def embedder(settings: Settings) -> Embedder:
@@ -184,6 +191,21 @@ def answer_adapters(settings: Settings) -> tuple[Synthesizer, SupportVerifier | 
     return ExtractiveSynthesizer(), None
 
 
+def counterevidence_judge(settings: Settings) -> CounterEvidenceJudge | None:
+    if settings.counterevidence == "none":
+        return None
+    if settings.counterevidence == "anthropic":
+        import anthropic
+
+        from app.infrastructure.synthesis.counterevidence import ClaudeCounterEvidenceJudge
+
+        client = anthropic.Anthropic(api_key=_secret(settings.anthropic_api_key), max_retries=3)
+        return ClaudeCounterEvidenceJudge(client, model=settings.counterevidence_model)
+    from app.domain.research.counterevidence import CueJudge
+
+    return CueJudge()
+
+
 def retrieval_stack(
     settings: Settings,
     uow: UnitOfWorkFactory,
@@ -219,19 +241,53 @@ def retrieval_stack(
         versions=indexing.versions(),
     )
     synthesizer, verifier = answer_adapters(settings)
+    judge = counterevidence_judge(settings)
+    counter = (
+        CounterEvidenceSearch(
+            uow,
+            stores,
+            retrieval,
+            judge,
+            settings=CounterSettings(
+                top_k=settings.counterevidence_top_k,
+                max_findings=settings.counterevidence_max_findings,
+            ),
+        )
+        if judge is not None
+        else None
+    )
     research = ResearchService(
         uow,
         stores,
         retrieval,
         synthesizer,
         verifier,
+        counter=counter,
         settings=ResearchSettings(
             top_k=settings.research_top_k,
             max_statements=settings.research_max_statements,
             token_budget=settings.research_token_budget,
         ),
     )
-    return RetrievalStack(index, indexing, retrieval, research)
+    return RetrievalStack(index, indexing, retrieval, research, counter)
+
+
+# ------------------------------------------------------------------- research intelligence
+@dataclass(frozen=True, slots=True)
+class AnalysisStack:
+    """Conflict assessments, gap analyses and the hypothesis workbench."""
+
+    conflicts: ConflictService
+    gaps: GapService
+    hypotheses: HypothesisService
+
+
+def analysis_stack(uow: UnitOfWorkFactory, retrieval: RetrievalStack) -> AnalysisStack:
+    return AnalysisStack(
+        ConflictService(uow),
+        GapService(uow, retrieval.retrieval),
+        HypothesisService(uow, retrieval.retrieval, retrieval.counter),
+    )
 
 
 # ----------------------------------------------------------------------- knowledge graph

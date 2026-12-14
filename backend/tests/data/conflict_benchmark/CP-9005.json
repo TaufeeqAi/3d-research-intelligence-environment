@@ -1,0 +1,46 @@
+{
+  "pair_id": "CP-9005",
+  "benchmark_version": "0.1.0",
+  "split": "dev",
+  "side_a": {
+    "side_type": "result",
+    "paper_version": {
+      "corpus_paper_id": "FIX-BAIR_A",
+      "version_label": "generated",
+      "content_hash": "sha256:32cc1930bd5d6fa4f8a4938d51293f3bd05f59ffc8432dbfd6984d40a71a365c"
+    },
+    "page": 1,
+    "exact_text": "WorldSim 120.0",
+    "metric": "FVD",
+    "value": "120.0",
+    "subject": "WorldSim"
+  },
+  "side_b": {
+    "side_type": "result",
+    "paper_version": {
+      "corpus_paper_id": "FIX-BAIR_B",
+      "version_label": "generated",
+      "content_hash": "sha256:133bd28b12e3d510741f78ba9b801a683cd06f83eb470a54b27a541857733a95"
+    },
+    "page": 1,
+    "exact_text": "WorldSim 125.0",
+    "metric": "FVD",
+    "value": "125.0",
+    "subject": "WorldSim"
+  },
+  "conflict_type": "direct_empirical",
+  "matching_conditions": [
+    {
+      "key": "dataset"
+    }
+  ],
+  "differing_conditions": [],
+  "unknown_conditions": [],
+  "alternative_explanations": [],
+  "provenance": {
+    "annotator": "fixture",
+    "adjudicator": null,
+    "guideline_version": "1.0.0"
+  },
+  "notes": "Names a value the second paper does not report: the side cannot be found and the pair counts as missed."
+}

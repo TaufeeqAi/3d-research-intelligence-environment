@@ -2,6 +2,11 @@ import { Link, Navigate, Route, Routes } from "react-router";
 
 import { AppShell, RequireSession } from "./components/AppShell";
 import { WorkspaceLayout } from "./components/WorkspaceLayout";
+import { ConflictPage } from "./features/analysis/ConflictPage";
+import { ConflictsPage } from "./features/analysis/ConflictsPage";
+import { GapAnalysisPage, GapsPage } from "./features/analysis/GapsPage";
+import { HypothesesPage } from "./features/analysis/HypothesesPage";
+import { HypothesisPage } from "./features/analysis/HypothesisPage";
 import { EntitiesPage } from "./features/entities/EntitiesPage";
 import { EntityPage } from "./features/entities/EntityPage";
 import { ExplorePage } from "./features/explore/ExplorePage";
@@ -69,6 +74,12 @@ export function App() {
               <Route path="results" element={<ResultsTable />} />
               <Route path="runs" element={<RunHistory />} />
               <Route path="runs/:runId" element={<RunView />} />
+              <Route path="conflicts" element={<ConflictsPage />} />
+              <Route path="conflicts/:assessmentId" element={<ConflictPage />} />
+              <Route path="gaps" element={<GapsPage />} />
+              <Route path="gaps/:runId" element={<GapAnalysisPage />} />
+              <Route path="hypotheses" element={<HypothesesPage />} />
+              <Route path="hypotheses/:hypothesisId" element={<HypothesisPage />} />
             </Route>
           </Route>
           <Route path="*" element={<NotFound />} />

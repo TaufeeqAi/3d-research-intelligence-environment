@@ -1,9 +1,10 @@
 """Research analysis owned by a project (ontology §3.8, decision OQ-2)."""
 
-from sqlalchemy import CheckConstraint, Column, Integer, Text, Uuid
+from sqlalchemy import Boolean, CheckConstraint, Column, Index, Integer, Text, Uuid, text
 
 from app.domain.vocabulary import (
     ComparabilityLevel,
+    ConflictOrigin,
     ConflictStatus,
     ConflictType,
     EvidenceRole,
@@ -25,6 +26,12 @@ from app.infrastructure.postgres.schema import (
     user_ref,
 )
 
+_SIDE_A = "(side_a_type || ':' || side_a_id::text) COLLATE \"C\""
+_SIDE_B = "(side_b_type || ':' || side_b_id::text) COLLATE \"C\""
+# Byte order, so that the database and the application (domain.analysis.conflicts.pair_key)
+# put the two sides in the same order under any collation.
+PAIR_KEY_RULE = f"pair_key = LEAST({_SIDE_A}, {_SIDE_B}) || '|' || GREATEST({_SIDE_A}, {_SIDE_B})"
+
 coverage_records = define(
     "coverage_records",
     Scope.PROJECT,
@@ -44,11 +51,18 @@ conflict_assessments = define(
     Column("side_a_id", Uuid, nullable=False),
     Column("side_b_type", Text, nullable=False),
     Column("side_b_id", Uuid, nullable=False),
+    # The two sides in a fixed order, so that a pair is found whichever side was named first.
+    Column("pair_key", Text, nullable=False),
+    enum_column("origin", ConflictOrigin, default=ConflictOrigin.HUMAN),
+    # What the rules propose; the reviewer's decision is conflict_type.
+    enum_column("proposed_type", ConflictType, nullable=True),
     enum_column("conflict_type", ConflictType, nullable=True),
     jsonb("matching_conditions", default="[]"),
     jsonb("differing_conditions", default="[]"),
     jsonb("unknown_conditions", default="[]"),
     jsonb("alternative_explanations", default="[]"),
+    # The sides as they were analysed, the comparability, and the rules that decided.
+    jsonb("analysis", default="{}"),
     enum_column("status", ConflictStatus, default=ConflictStatus.CANDIDATE),
     Column("decision", Text),
     Column("decision_rationale", Text),
@@ -56,6 +70,8 @@ conflict_assessments = define(
     timestamp("decided_at"),
     # History: a revised assessment is a new row that points at the one it replaces.
     ref("supersedes_id", SELF, Scope.PROJECT, nullable=True),
+    # False once a revision replaced this assessment.
+    Column("is_current", Boolean, nullable=False, server_default=text("true")),
     # Invariant I9: conflicts are assessed between claims or results, never between papers.
     CheckConstraint(
         "side_a_type IN ('claim', 'result') AND side_b_type IN ('claim', 'result')",
@@ -69,6 +85,25 @@ conflict_assessments = define(
         "AND decided_by IS NOT NULL AND decided_at IS NOT NULL)",
         name="assessed_has_decision",
     ),
+    CheckConstraint(PAIR_KEY_RULE, name="pair_key_matches_sides"),
+    # One current assessment per pair; a history is a line, never a tree.
+    Index(
+        "uq_conflict_assessments_current_pair",
+        "tenant_id",
+        "project_id",
+        "pair_key",
+        unique=True,
+        postgresql_where=text("is_current"),
+    ),
+    Index(
+        "uq_conflict_assessments_one_successor",
+        "supersedes_id",
+        unique=True,
+        postgresql_where=text("supersedes_id IS NOT NULL"),
+    ),
+    # Triggers (migration 0007): an assessment starts as a candidate, moves candidate ->
+    # under_review -> assessed | dismissed, a dismissal needs a reason, a decided assessment is
+    # final, and nothing is deleted.
     mutable=True,
 )
 
@@ -98,6 +133,8 @@ hypotheses = define(
     # When counterevidence was searched for, even if nothing was found (invariant I8).
     timestamp("counterevidence_searched_at"),
     jsonb("feasibility", default="{}"),
+    # What a drafted hypothesis was drafted from: a candidate gap or a conflict assessment.
+    jsonb("basis", default="{}"),
     enum_column("status", HypothesisStatus, default=HypothesisStatus.DRAFT),
     CheckConstraint("length(btrim(statement)) > 0", name="statement_not_blank"),
     CheckConstraint(
@@ -114,6 +151,9 @@ hypotheses = define(
         "AND counterevidence_searched_at IS NOT NULL)",
         name="accepted_has_coverage_and_counterevidence_search",
     ),
+    # Triggers (migrations 0002 and 0007): a hypothesis starts as a draft or proposed, follows
+    # ontology §5.4, is accepted only with a prediction (E1), a falsification criterion (I8)
+    # and a person's approving review (E4), cannot be edited under review, and is never deleted.
     mutable=True,
 )
 

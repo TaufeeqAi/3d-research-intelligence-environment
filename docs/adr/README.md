@@ -80,6 +80,7 @@ All ADRs below are `Proposed`, dated 2026-12-08, and await approval as part of t
 | [ADR-022](0022-bounded-pipeline-for-baseline-answering.md) | A bounded in-process pipeline for baseline question answering | Proposed | An answer needs more than one retrieval round, a human decision, a tool, or more time than a request should take |
 | [ADR-023](0023-pdf-rendering-in-the-client.md) | Uploaded PDFs are drawn in the client with pdf.js | Proposed | A supported client cannot run pdf.js, or highlight placement errors exceed 1% of spans on the curated corpus |
 | [ADR-024](0024-rule-based-routing-between-retrieval-paths.md) | Rule-based routing between retrieval paths | Proposed | The curated benchmark shows rules misroute a material share of questions |
+| [ADR-025](0025-rules-propose-people-decide-in-research-intelligence.md) | Rules propose and people decide in research intelligence | Proposed | The contradiction set shows a model judge beats the rules at no loss of precision, or a workflow needs a loop, a tool or a human interrupt inside one run |
 
 Section references (§) in the table refer to the master implementation plan's "Reversible decisions" table.
 

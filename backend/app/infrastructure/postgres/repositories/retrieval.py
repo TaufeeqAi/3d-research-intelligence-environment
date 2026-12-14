@@ -10,7 +10,13 @@ from app.domain.library.models import EvidenceSpan, ParseRun
 from app.domain.research.models import CitationRecord
 from app.domain.retrieval.models import DocumentChunk
 from app.domain.retrieval.records import EvaluationRun, ProjectionVersion, RunRecord
-from app.domain.vocabulary import ParseStatus, ProjectionStatus, SpanKind, VerificationStatus
+from app.domain.vocabulary import (
+    ParseStatus,
+    ProjectionStatus,
+    ResearchWorkflow,
+    SpanKind,
+    VerificationStatus,
+)
 from app.infrastructure.postgres.mapping import to_model, to_values
 from app.infrastructure.postgres.tables.evidence import source_spans
 from app.infrastructure.postgres.tables.governance import (
@@ -238,21 +244,36 @@ class PostgresRetrievalRepository:
             )
         )
 
-    def get_run(self, kind: str, project_id: UUID, run_id: UUID) -> RunRecord | None:
+    def get_run(
+        self,
+        kind: str,
+        project_id: UUID,
+        run_id: UUID,
+        *,
+        workflow: ResearchWorkflow | None = None,
+    ) -> RunRecord | None:
         table = _RUN_TABLES[kind]
-        row = self._connection.execute(
-            select(table).where(table.c.project_id == project_id, table.c.id == run_id)
-        ).one_or_none()
+        query = select(table).where(table.c.project_id == project_id, table.c.id == run_id)
+        if workflow is not None:
+            query = query.where(table.c.workflow == workflow.value)
+        row = self._connection.execute(query).one_or_none()
         return to_model(RunRecord, row) if row else None
 
-    def list_runs(self, kind: str, project_id: UUID, limit: int, offset: int) -> list[RunRecord]:
+    def list_runs(
+        self,
+        kind: str,
+        project_id: UUID,
+        limit: int,
+        offset: int,
+        *,
+        workflow: ResearchWorkflow | None = None,
+    ) -> list[RunRecord]:
         table = _RUN_TABLES[kind]
+        query = select(table).where(table.c.project_id == project_id)
+        if workflow is not None:
+            query = query.where(table.c.workflow == workflow.value)
         rows = self._connection.execute(
-            select(table)
-            .where(table.c.project_id == project_id)
-            .order_by(table.c.id.desc())
-            .limit(limit)
-            .offset(offset)
+            query.order_by(table.c.id.desc()).limit(limit).offset(offset)
         )
         return [to_model(RunRecord, row) for row in rows]
 

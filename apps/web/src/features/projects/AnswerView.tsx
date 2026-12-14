@@ -3,6 +3,8 @@ import type {
   AnswerCitation,
   AnswerStatement,
   ComparedResult,
+  CounterEvidence,
+  CounterFinding,
   ResearchRun,
 } from "@research/api-client";
 import { Notice, StatusBadge, type StatusTone } from "@research/ui";
@@ -10,7 +12,13 @@ import { Link } from "react-router";
 
 import { RetractionTag } from "../../components/Badges";
 import { EvidenceLink } from "../../components/EvidenceLink";
-import { answerToMarkdown, downloadText, fileStem } from "../../lib/export";
+import {
+  answerToMarkdown,
+  counterJudgeText,
+  downloadText,
+  fileStem,
+  NONE_FOUND,
+} from "../../lib/export";
 import { RETRIEVAL_PATH, VERIFICATION, formatDate, humanize, plural } from "../../lib/format";
 import { paths } from "../../routes";
 import { resultAnchor } from "./anchors";
@@ -96,6 +104,122 @@ function SourceList({
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+const RELATION: Record<CounterFinding["relation"], string> = {
+  contradicts: "May contradict",
+  qualifies: "Qualifies",
+};
+
+function findingPages(finding: CounterFinding): string {
+  return finding.page_start === finding.page_end
+    ? `page ${finding.page_start}`
+    : `pages ${finding.page_start}–${finding.page_end}`;
+}
+
+/**
+ * What speaks against the answer (requirement C4): for each supported statement, the passages
+ * of the same papers that may contradict or qualify it, or "none found in the searched scope".
+ * A search that failed or did not run says so; silence is never shown as agreement.
+ */
+function CounterEvidenceSection({
+  workspaceId,
+  run,
+  counter,
+}: {
+  workspaceId: string;
+  run: ResearchRun;
+  counter: CounterEvidence;
+}) {
+  const heading = `counter-${run.id}`;
+  let body;
+  if (counter.status === "failed") {
+    body = (
+      <Notice tone="warning" title="The search for counter-evidence failed">
+        {counter.reason ? `${counter.reason}. ` : ""}None is reported, so this answer has not been
+        checked against what speaks against it.
+      </Notice>
+    );
+  } else if (counter.status === "not_run") {
+    body = (
+      <p className="muted">
+        Not searched{counter.reason ? `: ${counter.reason}` : ""}. This answer has not been checked
+        against what speaks against it.
+      </p>
+    );
+  } else if (counter.status === "nothing_to_search") {
+    body = (
+      <p className="muted">No statement was supported, so no counter-evidence was searched for.</p>
+    );
+  } else {
+    body = (
+      <>
+        {counter.summary ? <p className="no-margin">{counter.summary}</p> : null}
+        <p className="muted small">
+          {counter.scope}
+          {counter.judge ? ` Judged by ${counterJudgeText(counter.judge)}.` : ""}
+        </p>
+        <ul className="item-list">
+          {counter.searches.map((search) => (
+            <li key={search.key} className="item">
+              <p className="no-margin">
+                <span className="muted small">Against: </span>
+                {search.statement}
+              </p>
+              {search.findings.length === 0 ? (
+                <p className="muted small no-margin">{search.note ?? NONE_FOUND}</p>
+              ) : (
+                <ul className="evidence-list">
+                  {search.findings.map((finding) => (
+                    <li key={finding.span_id} className="evidence-card">
+                      <p className="no-margin">
+                        <span className="tag tag--warning">{RELATION[finding.relation]}</span>{" "}
+                        {finding.reason}
+                      </p>
+                      <blockquote className="source__passage">
+                        {finding.display_text || finding.exact_text}
+                      </blockquote>
+                      <div className="source__foot">
+                        <span className="muted small">
+                          <Link
+                            to={paths.paper(workspaceId, finding.paper_id, {
+                              version: finding.paper_version_id,
+                            })}
+                          >
+                            {finding.paper_title}
+                          </Link>
+                          <RetractionTag status={finding.retraction_status} /> ·{" "}
+                          {finding.version_label}
+                          {finding.section ? ` · ${finding.section}` : ""} · {findingPages(finding)}
+                        </span>
+                        <EvidenceLink
+                          workspaceId={workspaceId}
+                          spanId={finding.span_id}
+                          versionId={finding.paper_version_id}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {search.unlocated > 0 ? (
+                <p className="muted small no-margin">
+                  {plural(search.unlocated, "passage")} the judge named could not be found in the
+                  papers and {search.unlocated === 1 ? "is" : "are"} not shown.
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </>
+    );
+  }
+  return (
+    <section aria-labelledby={heading} className="section">
+      <h3 id={heading}>Counter-evidence</h3>
+      {body}
     </section>
   );
 }
@@ -334,6 +458,11 @@ export function AnswerView({ workspaceId, run, projectName, linkToRun = false }:
       {answer.citations.length > 0 ? (
         <SourceList workspaceId={workspaceId} run={run} citations={answer.citations} />
       ) : null}
+      <CounterEvidenceSection
+        workspaceId={workspaceId}
+        run={run}
+        counter={answer.counterevidence}
+      />
       {answer.unsupported.length > 0 ? (
         <details className="unsupported">
           <summary>

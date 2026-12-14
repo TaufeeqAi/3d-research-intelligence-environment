@@ -125,6 +125,13 @@ class Settings(BaseSettings):
     # graph, graphrag_local, graphrag_global. GraphRAG stays off until it shows a benefit on
     # the evaluation (see docs/architecture/graphrag.md).
     research_routed_paths: str = "structured"
+    # Counter-evidence for answers and hypotheses (Evidence Policy rule C7). "builtin" finds
+    # sentences that share words with a statement and contain a contrast cue, and marks them
+    # as qualifying; "anthropic" asks Claude to judge each passage; "none" turns it off.
+    counterevidence: Literal["builtin", "anthropic", "none"] = "builtin"
+    counterevidence_model: str = "claude-opus-5-5"
+    counterevidence_top_k: int = Field(default=8, ge=1, le=30)
+    counterevidence_max_findings: int = Field(default=3, ge=1, le=10)
 
     # GraphRAG community index. "builtin" writes extractive reports from the graph and needs
     # no provider; "anthropic" writes them with Claude under a token budget per build.
@@ -168,6 +175,8 @@ class Settings(BaseSettings):
             raise ValueError("RESEARCH_EXTRACTOR=anthropic needs ANTHROPIC_API_KEY")
         if self.synthesizer == "anthropic" and not has_key:
             raise ValueError("RESEARCH_SYNTHESIZER=anthropic needs ANTHROPIC_API_KEY")
+        if self.counterevidence == "anthropic" and not has_key:
+            raise ValueError("RESEARCH_COUNTEREVIDENCE=anthropic needs ANTHROPIC_API_KEY")
         if self.graphrag_reporter == "anthropic" and not has_key:
             raise ValueError("RESEARCH_GRAPHRAG_REPORTER=anthropic needs ANTHROPIC_API_KEY")
         try:

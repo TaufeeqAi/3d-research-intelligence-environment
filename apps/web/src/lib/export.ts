@@ -1,4 +1,4 @@
-import type { ProjectResultTable, ResearchRun } from "@research/api-client";
+import type { CounterEvidence, ProjectResultTable, ResearchRun } from "@research/api-client";
 
 import { RETRIEVAL_PATH, conditionText, humanize } from "./format";
 
@@ -22,6 +22,67 @@ function quoted(text: string): string {
     .split(/\r?\n/)
     .map((line) => `> ${line}`)
     .join("\n");
+}
+
+/** " (retracted)" after a paper title when the paper is flagged, otherwise nothing. */
+function retractionMark(status: string): string {
+  return status !== "none" && status !== "unknown" ? ` (${humanize(status)})` : "";
+}
+
+/** What an answer says when a search for counter-evidence found nothing (rule C7). */
+export const NONE_FOUND = "None found in the searched scope.";
+
+/** The judge that read the passages, as a phrase: "the built-in cue judge". */
+export function counterJudgeText(judge: Record<string, unknown>): string {
+  const provider = typeof judge["provider"] === "string" ? judge["provider"] : "";
+  const model = typeof judge["model"] === "string" ? judge["model"] : "";
+  if (provider === "builtin") return "the built-in cue judge";
+  return [provider, model].filter(Boolean).join(" ") || "an unnamed judge";
+}
+
+/** The counter-evidence section of an answer as Markdown lines. */
+function counterLines(counter: CounterEvidence): string[] {
+  const lines = ["## Counter-evidence", ""];
+  if (counter.status === "failed") {
+    lines.push(
+      `The search for counter-evidence failed${counter.reason ? ` (${counter.reason})` : ""}; none is reported.`,
+      "",
+    );
+    return lines;
+  }
+  if (counter.status === "not_run") {
+    lines.push(`Not searched${counter.reason ? `: ${counter.reason}` : ""}.`, "");
+    return lines;
+  }
+  if (counter.status === "nothing_to_search") {
+    lines.push("No statement was supported, so no counter-evidence was searched for.", "");
+    return lines;
+  }
+  if (counter.summary) lines.push(counter.summary, "");
+  const scope = [
+    counter.scope,
+    counter.judge ? `Judged by ${counterJudgeText(counter.judge)}.` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (scope) lines.push(scope, "");
+  for (const search of counter.searches) {
+    lines.push(`- Against: ${search.statement}`);
+    if (search.findings.length === 0) {
+      lines.push(`  - ${search.note ?? NONE_FOUND}`);
+    }
+    for (const finding of search.findings) {
+      const where = [finding.section, pages(finding.page_start, finding.page_end)]
+        .filter(Boolean)
+        .join(", ");
+      lines.push(
+        `  - ${finding.relation === "contradicts" ? "May contradict" : "Qualifies"}: ${finding.reason} (${finding.paper_title}${retractionMark(finding.retraction_status)}, ${finding.version_label}, ${where}. Evidence span ${finding.span_id}.)`,
+        `    > ${(finding.display_text || finding.exact_text).replace(/\r?\n/g, " ")}`,
+      );
+    }
+  }
+  lines.push("");
+  return lines;
 }
 
 /**
@@ -54,12 +115,8 @@ export function answerToMarkdown(run: ResearchRun, project?: string): string {
       const where = [citation.section, pages(citation.page_start, citation.page_end)]
         .filter(Boolean)
         .join(", ");
-      const retracted =
-        citation.retraction_status !== "none" && citation.retraction_status !== "unknown"
-          ? ` (${humanize(citation.retraction_status)})`
-          : "";
       lines.push(
-        `[${citation.number}] ${citation.paper_title}${retracted}, ${citation.version_label}, ${where}. Evidence span ${citation.span_id}.`,
+        `[${citation.number}] ${citation.paper_title}${retractionMark(citation.retraction_status)}, ${citation.version_label}, ${where}. Evidence span ${citation.span_id}.`,
         "",
         quoted(citation.display_text || citation.exact_text),
         "",
@@ -92,6 +149,7 @@ export function answerToMarkdown(run: ResearchRun, project?: string): string {
       lines.push("");
     }
   }
+  lines.push(...counterLines(answer.counterevidence));
   if (answer.unsupported.length > 0) {
     lines.push(
       "## Left out",

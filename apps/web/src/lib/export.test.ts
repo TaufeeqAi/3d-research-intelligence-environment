@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { comparedResult, id, resultTable, run } from "../test/fixtures";
-import { answerToMarkdown, fileStem, resultRows, toCsv, toLatex } from "./export";
+import { comparedResult, counterFinding, id, resultTable, run } from "../test/fixtures";
+import { NONE_FOUND, answerToMarkdown, fileStem, resultRows, toCsv, toLatex } from "./export";
 
 describe("answerToMarkdown", () => {
   it("keeps each statement's citations and quotes each source", () => {
@@ -81,6 +81,72 @@ describe("answerToMarkdown", () => {
     });
     expect(answerToMarkdown(retracted)).toContain(
       "WorldSim: Long-Horizon Video World Models (retracted), v1",
+    );
+  });
+});
+
+describe("counter-evidence in the answer export", () => {
+  it("writes each search with what may contradict or qualify it, before what was left out", () => {
+    const base = run();
+    const answer = base.answer!;
+    const counter = answer.counterevidence;
+    const text = answerToMarkdown(
+      run({
+        answer: {
+          ...answer,
+          counterevidence: {
+            ...counter,
+            searches: [
+              {
+                ...counter.searches[0]!,
+                findings: [
+                  counterFinding(),
+                  counterFinding({ relation: "contradicts", retraction_status: "retracted" }),
+                ],
+              },
+              {
+                key: "1",
+                statement: "WorldSim was trained on BAIR.",
+                status: "none_found",
+                note: null,
+                passages_considered: 6,
+                findings: [],
+                unlocated: 0,
+              },
+            ],
+          },
+        },
+      }),
+    );
+    expect(text).toContain("## Counter-evidence");
+    expect(text).toContain("1 passage may contradict or qualify what was searched for.");
+    expect(text).toContain("Judged by the built-in cue judge.");
+    expect(text).toContain("- Against: WorldSim reports an FVD of 95.1 on BAIR Robot Pushing.");
+    expect(text).toContain(
+      `  - Qualifies: The passage says the number does not hold on long rollouts. (Long Rollouts of Latent Video Models, v1, 1 Analysis, p. 1. Evidence span ${id(65)}.)\n    > However, WorldSim drifts after sixty-four frames.`,
+    );
+    expect(text).toContain("  - May contradict: The passage says");
+    expect(text).toContain("(Long Rollouts of Latent Video Models (retracted), v1,");
+    expect(text).toContain(`- Against: WorldSim was trained on BAIR.\n  - ${NONE_FOUND}`);
+    expect(text.indexOf("## Counter-evidence")).toBeLessThan(text.indexOf("## Left out"));
+  });
+
+  it("says when the search failed, did not run or had nothing to search", () => {
+    const answer = run().answer!;
+    const exported = (counterevidence: typeof answer.counterevidence) =>
+      answerToMarkdown(run({ answer: { ...answer, counterevidence } }));
+    expect(exported({ status: "failed", reason: "the judge timed out", searches: [] })).toContain(
+      "The search for counter-evidence failed (the judge timed out); none is reported.",
+    );
+    expect(
+      exported({
+        status: "not_run",
+        reason: "this answer was given before counter-evidence was searched",
+        searches: [],
+      }),
+    ).toContain("Not searched: this answer was given before counter-evidence was searched.");
+    expect(exported({ status: "nothing_to_search", searches: [] })).toContain(
+      "No statement was supported, so no counter-evidence was searched for.",
     );
   });
 });

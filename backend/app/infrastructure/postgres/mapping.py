@@ -54,8 +54,10 @@ def _plan(model: type[Any]) -> tuple[tuple[str, Converter], ...]:
 
 
 def to_model[T](model: type[T], row: Row[Any]) -> T:
+    """The model of a row. A field without a column in the row keeps its default, so one
+    model can serve tables that share most columns (retrieval and research runs)."""
     data = row._mapping
-    return model(**{name: convert(data[name]) for name, convert in _plan(model)})
+    return model(**{name: convert(data[name]) for name, convert in _plan(model) if name in data})
 
 
 def _stored(value: Any) -> Any:

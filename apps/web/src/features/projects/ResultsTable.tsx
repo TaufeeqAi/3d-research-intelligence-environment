@@ -1,11 +1,12 @@
 import type { Comparability, ProjectResult, ProjectResultTable } from "@research/api-client";
 import { EmptyState, StatusBadge, type StatusTone } from "@research/ui";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { ReviewBadge } from "../../components/Badges";
 import { EvidenceLinks } from "../../components/EvidenceLink";
-import { QueryState } from "../../components/QueryState";
+import { ActionError, QueryState } from "../../components/QueryState";
 import { unwrap } from "../../lib/api";
 import {
   conditionKeys,
@@ -16,6 +17,7 @@ import {
   toLatex,
 } from "../../lib/export";
 import { conditionText, humanize } from "../../lib/format";
+import { useCan } from "../../lib/hooks";
 import { paths } from "../../routes";
 import { useApi } from "../../session";
 import { useProject } from "./hooks";
@@ -74,15 +76,26 @@ function directionText(table: ProjectResultTable): string | null {
   return null;
 }
 
+/** Two results chosen to be assessed for a conflict (workflow D); absent without permission. */
+interface Selection {
+  ids: readonly string[];
+  toggle: (id: string) => void;
+}
+
 interface RowProps {
   workspaceId: string;
   row: ProjectResult;
   keys: string[];
   isReference: boolean;
   onReference: (id: string | null) => void;
+  selection?: Selection | undefined;
 }
 
-function ResultRow({ workspaceId, row, keys, isReference, onReference }: RowProps) {
+function rowName(row: ProjectResult): string {
+  return `${row.paper_title}${row.subject ? `, ${row.subject.canonical_name}` : ""}`;
+}
+
+function ResultRow({ workspaceId, row, keys, isReference, onReference, selection }: RowProps) {
   const conditions = new Map(
     row.experiment.conditions.map((condition) => [condition.key, condition]),
   );
@@ -93,6 +106,17 @@ function ResultRow({ workspaceId, row, keys, isReference, onReference }: RowProp
       className={isReference ? "row--reference" : undefined}
       aria-current={isReference ? "true" : undefined}
     >
+      {selection ? (
+        <td>
+          <input
+            type="checkbox"
+            checked={selection.ids.includes(row.id)}
+            disabled={selection.ids.length >= 2 && !selection.ids.includes(row.id)}
+            onChange={() => selection.toggle(row.id)}
+            aria-label={`Select ${rowName(row)} for a conflict assessment`}
+          />
+        </td>
+      ) : null}
       <th scope="row">
         <Link
           to={paths.paper(workspaceId, row.paper_id, {
@@ -161,7 +185,7 @@ function ResultRow({ workspaceId, row, keys, isReference, onReference }: RowProp
               type="button"
               className="button button--quiet"
               onClick={() => onReference(row.id)}
-              aria-label={`Compare every row with ${row.paper_title}${row.subject ? `, ${row.subject.canonical_name}` : ""}`}
+              aria-label={`Compare every row with ${rowName(row)}`}
             >
               Compare with this
             </button>
@@ -178,12 +202,14 @@ function Matrix({
   table,
   onMetric,
   onReference,
+  selection,
 }: {
   workspaceId: string;
   projectName: string;
   table: ProjectResultTable;
   onMetric: (id: string) => void;
   onReference: (id: string | null) => void;
+  selection?: Selection | undefined;
 }) {
   if (table.metrics.length === 0) {
     return (
@@ -251,6 +277,11 @@ function Matrix({
             </caption>
             <thead>
               <tr>
+                {selection ? (
+                  <th scope="col">
+                    <span className="visually-hidden">Select for a conflict assessment</span>
+                  </th>
+                ) : null}
                 <th scope="col">Paper and method</th>
                 <th scope="col">{metricName}</th>
                 {keys.map((key) => (
@@ -272,6 +303,7 @@ function Matrix({
                   keys={keys}
                   isReference={row.id === table.reference_result_id}
                   onReference={onReference}
+                  selection={selection}
                 />
               ))}
             </tbody>
@@ -282,9 +314,73 @@ function Matrix({
   );
 }
 
+/** Opens an assessment of the two chosen results, or the one they already have. */
+function AssessSelected({
+  workspaceId,
+  projectId,
+  selected,
+  onClear,
+}: {
+  workspaceId: string;
+  projectId: string;
+  selected: readonly string[];
+  onClear: () => void;
+}) {
+  const api = useApi();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const open = useMutation({
+    mutationFn: ([first, second]: readonly string[]) =>
+      unwrap(
+        api.POST("/api/v1/workspaces/{workspace_id}/projects/{project_id}/conflicts", {
+          params: { path: { workspace_id: workspaceId, project_id: projectId } },
+          body: {
+            side_a: { type: "result", id: first ?? "" },
+            side_b: { type: "result", id: second ?? "" },
+          },
+        }),
+      ),
+    onSuccess: (detail) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["w", workspaceId, "project", projectId, "conflicts"],
+      });
+      void navigate(paths.conflict(workspaceId, projectId, detail.id));
+    },
+  });
+  return (
+    <div className="stack-sm">
+      <div className="toolbar">
+        <p className="muted small no-margin">
+          {selected.length === 2
+            ? "Two results selected."
+            : `Select two results to assess whether they conflict (${selected.length} of 2).`}
+        </p>
+        <div className="actions">
+          {selected.length > 0 ? (
+            <button type="button" className="button button--quiet" onClick={onClear}>
+              Clear the selection
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="button"
+            disabled={selected.length !== 2 || open.isPending}
+            onClick={() => open.mutate(selected)}
+          >
+            Assess these two for a conflict
+          </button>
+        </div>
+      </div>
+      <ActionError error={open.error} />
+    </div>
+  );
+}
+
 export function ResultsTable() {
   const { workspaceId, project } = useProject();
   const api = useApi();
+  const can = useCan(workspaceId);
+  const [selected, setSelected] = useState<string[]>([]);
   const [params, setParams] = useSearchParams();
   const metricId = params.get("metric");
   const referenceId = params.get("reference");
@@ -302,6 +398,20 @@ export function ResultsTable() {
     placeholderData: (previous) => previous,
   });
 
+  const selection: Selection | undefined = can("write_claims")
+    ? {
+        ids: selected,
+        toggle: (id) =>
+          setSelected((current) =>
+            current.includes(id)
+              ? current.filter((item) => item !== id)
+              : current.length < 2
+                ? [...current, id]
+                : current,
+          ),
+      }
+    : undefined;
+
   function update(next: { metric?: string | null; reference?: string | null }) {
     const search = new URLSearchParams(params);
     for (const [key, value] of Object.entries(next)) {
@@ -314,6 +424,14 @@ export function ResultsTable() {
   return (
     <section aria-labelledby="results-heading" className="section">
       <h2 id="results-heading">Compare results</h2>
+      {selection ? (
+        <AssessSelected
+          workspaceId={workspaceId}
+          projectId={project.id}
+          selected={selected}
+          onClear={() => setSelected([])}
+        />
+      ) : null}
       <QueryState query={table} what="results">
         {(data) => (
           <Matrix
@@ -322,6 +440,7 @@ export function ResultsTable() {
             table={data}
             onMetric={(id) => update({ metric: id, reference: null })}
             onReference={(id) => update({ metric: data.metric?.id ?? null, reference: id })}
+            selection={selection}
           />
         )}
       </QueryState>

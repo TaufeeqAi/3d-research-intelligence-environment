@@ -1,7 +1,7 @@
 """Answering a question over a project's papers (workflow B, the baseline pipeline of ADR-022).
 
     question -> plan -> retrieve -> draft -> check quotations and numbers -> check support
-             -> answer with its evidence bundle
+             -> search for counter-evidence -> answer with its evidence bundle
 
 The steps run in order inside one request. Each one is bounded: a fixed number of passages, a
 fixed number of statements, a token budget, no tools and no loops. The run is recorded before
@@ -14,6 +14,11 @@ every number of the statement printed in its quotations (V2, C5). A statement th
 a quotation also needs the independent support check (V3, C4). Everything else is returned in a
 separate list with the reason, never mixed into the answer.
 
+Each supported statement is then searched against: passages of the same papers that may
+contradict or qualify it are reported in a counter-evidence section, located like citations,
+and a statement for which nothing was found says so (Evidence Policy rule C7, requirement C4).
+A failed search is reported as failed; it does not withhold the answer.
+
 When the question is about reported results, the answer also carries them as a table computed
 by code: each result with its conditions and its comparability with the best one. A statement
 that states a result's value and cites its evidence is linked to that result, so its number is
@@ -22,17 +27,26 @@ read with the conditions it was measured under (requirement C3).
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from app.application.access import Clock, check_page, open_workspace, utc_now
-from app.application.library.documents import load_parse_output, locator_rules
 from app.application.ports import (
-    BlobStore,
     SupportVerifier,
     Synthesizer,
     UnitOfWorkFactory,
+)
+from app.application.research.counterevidence import (
+    CounterEvidenceSearch,
+    CounterQuery,
+    CounterSearch,
+)
+from app.application.research.locating import (
+    Located,
+    StoreFactory,
+    load_sources,
+    locate,
+    store_spans,
 )
 from app.application.retrieval.service import (
     Corpus,
@@ -42,14 +56,10 @@ from app.application.retrieval.service import (
 )
 from app.domain.common.errors import DomainError, InvalidInputError, NotFoundError
 from app.domain.common.numbers import check_numbers
-from app.domain.documents.locate import RuleOutcome, locate_within
-from app.domain.documents.models import DocumentTable
-from app.domain.documents.parsed import ParsedDocument, sha256_hex
 from app.domain.extraction.contracts import SupportQuestion
 from app.domain.identity.models import Principal
 from app.domain.identity.policy import Permission
 from app.domain.ingestion.models import IngestionFailure
-from app.domain.library.models import DocumentAsset, EvidenceSpan, ParseRun
 from app.domain.research.models import (
     AnswerStatus,
     CitationRecord,
@@ -63,17 +73,14 @@ from app.domain.research.structured import results_stated
 from app.domain.research.validation import (
     is_table_row,
     is_verbatim,
-    match_rows,
-    region_boxes,
-    region_cells,
-    region_text,
 )
-from app.domain.retrieval.chunking import TableLine
 from app.domain.retrieval.models import IndexScope, RetrievalMode
 from app.domain.retrieval.records import RunRecord
-from app.domain.vocabulary import ChunkType, FailureClass, SpanKind, VerificationStatus
-
-type StoreFactory = Callable[[UUID], BlobStore]
+from app.domain.vocabulary import (
+    FailureClass,
+    ResearchWorkflow,
+    VerificationStatus,
+)
 
 RESEARCH = "research"
 # Rough characters per token, to refuse oversized work before calling a model.
@@ -81,7 +88,11 @@ _CHARS_PER_TOKEN = 3.5
 _LIMITATIONS = (
     "Only the papers selected into this project and already indexed were searched.",
     "Reference lists and acknowledgements are not searched.",
-    "No search for counter-evidence was run for this answer.",
+)
+_COUNTER_NOT_RUN = "No search for counter-evidence was run for this answer."
+_COUNTER_RUN = (
+    "Counter-evidence was searched for each supported statement in the same papers only; "
+    '"none found" covers only that scope.'
 )
 _STALE_INDEX = (
     "The community index was built before the latest changes to the knowledge graph; "
@@ -98,36 +109,9 @@ class ResearchSettings:
 
 
 @dataclass(slots=True)
-class _Source:
-    """What is needed to check quotations against one parse run, loaded once per answer."""
-
-    parse_run: ParseRun
-    asset: DocumentAsset
-    document: ParsedDocument | None
-    problem: str | None
-    file_intact: bool
-    tables: list[DocumentTable]
-
-
-@dataclass(slots=True)
-class _Located:
-    passage: Passage
-    span: EvidenceSpan
-    rules: list[RuleOutcome]
-    match_rules: tuple[str, ...]
-    lines: tuple[TableLine, ...] = ()
-    context: str = ""
-
-    @property
-    def evidence_text(self) -> str:
-        """The cited text as a reader sees it: table rows keep their headers."""
-        return "\n".join(line.text for line in self.lines) if self.lines else self.span.exact_text
-
-
-@dataclass(slots=True)
 class _Checked:
     statement: DraftStatement
-    located: list[_Located] = field(default_factory=list)
+    located: list[Located] = field(default_factory=list)
     problems: list[dict[str, Any]] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
     numeric: dict[str, Any] = field(default_factory=dict)
@@ -137,6 +121,38 @@ class _Checked:
     @property
     def supported(self) -> bool:
         return self.basis is not None and not self.reasons
+
+
+@dataclass(frozen=True, slots=True)
+class _Counter:
+    """The counter-evidence stage of one answer: its search, or why it has none."""
+
+    searched: int
+    search: CounterSearch | None = None
+    failure: str | None = None
+
+    @property
+    def found(self) -> int:
+        return self.search.found if self.search else 0
+
+    def as_status(self) -> str:
+        if self.failure is not None:
+            return "failed"
+        return "completed" if self.search else "nothing_to_search"
+
+    def limitation(self) -> str:
+        if self.failure is not None:
+            return f"The search for counter-evidence failed ({self.failure}); none is reported."
+        if self.search is None:
+            return "No statement was supported, so no counter-evidence was searched for."
+        return _COUNTER_RUN
+
+    def as_json(self, span_ids: Mapping[UUID, UUID], corpus: Corpus) -> dict[str, Any]:
+        if self.search is not None:
+            return self.search.as_json(span_ids, corpus)
+        if self.failure is not None:
+            return {"status": "failed", "reason": self.failure, "searches": []}
+        return {"status": "nothing_to_search", "searches": []}
 
 
 # Told what a run has done so far: the stage name and a few counts. Called on the thread
@@ -157,6 +173,7 @@ class ResearchService:
         synthesizer: Synthesizer,
         verifier: SupportVerifier | None,
         *,
+        counter: CounterEvidenceSearch | None = None,
         settings: ResearchSettings | None = None,
         clock: Clock = utc_now,
     ) -> None:
@@ -165,6 +182,7 @@ class ResearchService:
         self._retrieval = retrieval
         self._synthesizer = synthesizer
         self._verifier = verifier
+        self._counter = counter
         self._settings = settings or ResearchSettings()
         self._clock = clock
 
@@ -176,6 +194,7 @@ class ResearchService:
             "support_verifier": {"id": verifier.verifier_id, "version": verifier.version}
             if verifier
             else None,
+            "counterevidence_judge": self._counter.identity.as_json() if self._counter else None,
         }
 
     # ------------------------------------------------------------------------- reads
@@ -185,7 +204,9 @@ class ResearchService:
         with self._uow.begin(principal.tenant_id) as uow:
             open_workspace(uow, principal, workspace_id, Permission.READ)
             self._retrieval.project(uow, workspace_id, project_id)
-            run = uow.retrieval.get_run(RESEARCH, project_id, run_id)
+            run = uow.retrieval.get_run(
+                RESEARCH, project_id, run_id, workflow=ResearchWorkflow.ANSWER
+            )
             if run is None:
                 raise NotFoundError("research run", run_id)
             return run
@@ -197,7 +218,9 @@ class ResearchService:
         with self._uow.begin(principal.tenant_id) as uow:
             open_workspace(uow, principal, workspace_id, Permission.READ)
             self._retrieval.project(uow, workspace_id, project_id)
-            return uow.retrieval.list_runs(RESEARCH, project_id, limit, offset)
+            return uow.retrieval.list_runs(
+                RESEARCH, project_id, limit, offset, workflow=ResearchWorkflow.ANSWER
+            )
 
     def check_project(self, principal: Principal, workspace_id: UUID, project_id: UUID) -> None:
         """Raise what ask() would raise for a project the caller cannot ask about."""
@@ -294,6 +317,16 @@ class ResearchService:
             checked = self._check(principal, workspace_id, passages, draft)
             supported = sum(1 for item in checked if item.supported)
             progress("checked", {"supported": supported, "unsupported": len(checked) - supported})
+            counter = self._counter_search(principal, workspace_id, corpus, checked, paper_ids)
+            if counter is not None:
+                progress(
+                    "counterevidence",
+                    {
+                        "status": counter.as_status(),
+                        "searched": counter.searched,
+                        "found": counter.found,
+                    },
+                )
         except IngestionFailure as failure:
             return self._fail(run, failure.failure_class, failure.detail)
         except InvalidInputError:
@@ -305,7 +338,7 @@ class ResearchService:
         except Exception:
             self._fail(run, FailureClass.INTERNAL_ERROR, "the run stopped unexpectedly")
             raise
-        return self._finish(principal, run, corpus, retrieved, passages, draft, checked)
+        return self._finish(principal, run, corpus, retrieved, passages, draft, checked, counter)
 
     def _fail(self, run: RunRecord, failure_class: FailureClass, message: str) -> RunRecord:
         failed = run.failed(
@@ -343,7 +376,14 @@ class ResearchService:
     def _check(
         self, principal: Principal, workspace_id: UUID, passages: Sequence[Passage], draft: Draft
     ) -> list[_Checked]:
-        sources = self._sources(principal.tenant_id, workspace_id, passages, draft)
+        cited = {citation.passage_key for s in draft.statements for citation in s.citations}
+        sources = load_sources(
+            self._uow,
+            self._stores,
+            principal.tenant_id,
+            workspace_id,
+            {p.chunk.parse_run_id for p in passages if p.key in cited},
+        )
         by_key = {passage.key: passage for passage in passages}
         now = self._clock()
         checked: list[_Checked] = []
@@ -356,7 +396,7 @@ class ResearchService:
                         {"passage": citation.passage_key, "reason": "unknown_passage"}
                     )
                     continue
-                found = _locate(
+                found = locate(
                     sources[passage.chunk.parse_run_id], passage, citation.quote, now, principal
                 )
                 if isinstance(found, str):
@@ -421,36 +461,34 @@ class ResearchService:
             else:
                 item.reasons.append("not_supported")
 
-    def _sources(
-        self, tenant_id: UUID, workspace_id: UUID, passages: Sequence[Passage], draft: Draft
-    ) -> dict[UUID, _Source]:
-        cited = {citation.passage_key for s in draft.statements for citation in s.citations}
-        parse_runs = {p.chunk.parse_run_id for p in passages if p.key in cited}
-        store = self._stores(tenant_id)
-        sources: dict[UUID, _Source] = {}
-        with self._uow.begin(tenant_id) as uow:
-            for parse_run_id in parse_runs:
-                parse_run = uow.library.get_parse_run(workspace_id, parse_run_id)
-                asset = (
-                    uow.library.get_asset(workspace_id, parse_run.asset_id) if parse_run else None
-                )
-                if parse_run is None or asset is None:
-                    continue
-                sources[parse_run_id] = _Source(
-                    parse_run=parse_run,
-                    asset=asset,
-                    document=None,
-                    problem=None,
-                    file_intact=False,
-                    tables=uow.library.list_tables(parse_run_id),
-                )
-        for source in sources.values():
-            source.document, source.problem = load_parse_output(store, source.parse_run)
-            # Rule R1, once per file and answer: the stored file is still the registered one.
-            source.file_intact = (
-                sha256_hex(store.get(source.asset.storage_key)) == source.asset.sha256
+    def _counter_search(
+        self,
+        principal: Principal,
+        workspace_id: UUID,
+        corpus: Corpus,
+        checked: Sequence[_Checked],
+        paper_ids: Sequence[UUID] | None,
+    ) -> _Counter | None:
+        """Search against every supported statement; a failure is reported, not raised."""
+        if self._counter is None:
+            return None
+        queries = [
+            CounterQuery(
+                key=str(ordinal),
+                text=item.statement.text,
+                exclude=frozenset(located.passage.chunk.id for located in item.located),
             )
-        return sources
+            for ordinal, item in enumerate(i for i in checked if i.supported)
+        ]
+        if not queries:
+            return _Counter(searched=0)
+        try:
+            search = self._counter.search(
+                principal, workspace_id, corpus, queries, paper_ids=paper_ids
+            )
+        except DomainError as error:
+            return _Counter(searched=len(queries), failure=error.detail)
+        return _Counter(searched=len(queries), search=search)
 
     # ------------------------------------------------------------------------ finish
     def _finish(
@@ -462,32 +500,23 @@ class ResearchService:
         passages: Sequence[Passage],
         draft: Draft,
         checked: Sequence[_Checked],
+        counter: _Counter | None = None,
     ) -> RunRecord:
         supported = [item for item in checked if item.supported]
+        cited = [located.span for item in supported for located in item.located]
+        found = list(counter.search.spans()) if counter and counter.search else []
         with self._uow.begin(run.tenant_id) as uow:
-            # A place that was cited before keeps its span; citing it again adds no row.
-            span_ids: dict[UUID, UUID] = {}
-            fresh: list[EvidenceSpan] = []
-            for item in supported:
-                for located in item.located:
-                    span = located.span
-                    existing = uow.retrieval.find_span(
-                        span.parse_run_id,
-                        span.span_kind,
-                        span.char_start,
-                        span.char_end,
-                        span.table_id,
-                        span.content_hash,
-                    )
-                    if existing is not None and existing.cell_refs == span.cell_refs:
-                        span_ids[span.id] = existing.id
-                    elif span.id not in span_ids:
-                        span_ids[span.id] = span.id
-                        fresh.append(span)
-            uow.library.add_spans(fresh)
+            span_ids = store_spans(uow, [*cited, *found])
 
             outputs, records = _answer(
-                run.inputs["question"], corpus, retrieved, passages, draft, checked, span_ids
+                run.inputs["question"],
+                corpus,
+                retrieved,
+                passages,
+                draft,
+                checked,
+                span_ids,
+                counter,
             )
             finished = run.succeeded(outputs, self._clock())
             uow.retrieval.finish_run(RESEARCH, finished)
@@ -504,87 +533,10 @@ class ResearchService:
                     "statements": len(outputs["statements"]),
                     "citations": len(records),
                     "unsupported": len(outputs["unsupported"]),
+                    "counterevidence": outputs["counterevidence"]["status"],
                 },
             )
         return finished
-
-
-def _locate(
-    source: _Source | None, passage: Passage, quote: str, now: datetime, principal: Principal
-) -> _Located | str:
-    """Find a quotation in the passage it names and build the span it cites."""
-    if source is None:
-        return "source_missing"
-    if source.document is None:
-        return source.problem or "parse_output_not_stored"
-    chunk = passage.chunk
-    document = source.document
-    try:
-        if chunk.chunk_type is ChunkType.TABLE:
-            position = next(
-                (i for i, table in enumerate(source.tables) if table.id == chunk.table_id), None
-            )
-            if position is None or position >= len(document.tables):
-                return "table_missing"
-            parsed = document.tables[position]
-            lines = tuple(match_rows(parsed, quote))
-            if not lines:
-                return "quote_not_in_table"
-            cells = region_cells(parsed, lines)
-            span = EvidenceSpan.create(
-                parse_run=source.parse_run,
-                span_kind=SpanKind.TABLE_REGION,
-                page_start=parsed.page,
-                page_end=parsed.page,
-                exact_text=region_text(parsed, cells),
-                table_id=chunk.table_id,
-                cell_refs=cells,
-                bounding_boxes=region_boxes(parsed, cells),
-                section_id=chunk.section_id,
-                page_count=source.parse_run.page_count,
-                created_at=now,
-                created_by=principal.user_id,
-            )
-            located = _Located(passage, span, [], ("table_rows",), lines, chunk.text)
-            table: DocumentTable | None = source.tables[position]
-        else:
-            if chunk.char_start is None or chunk.char_end is None:
-                return "passage_without_offsets"
-            match = locate_within(document, quote, chunk.char_start, chunk.char_end)
-            if match is None:
-                return "quote_not_in_passage"
-            span = EvidenceSpan.create(
-                parse_run=source.parse_run,
-                span_kind=SpanKind.TEXT,
-                page_start=match.page_start,
-                page_end=match.page_end,
-                exact_text=match.exact_text,
-                char_start=match.char_start,
-                char_end=match.char_end,
-                bounding_boxes=match.bounding_boxes,
-                section_id=chunk.section_id,
-                page_count=source.parse_run.page_count,
-                created_at=now,
-                created_by=principal.user_id,
-            )
-            located = _Located(
-                passage,
-                span,
-                [],
-                match.rules,
-                context=document.context(match.char_start, match.char_end),
-            )
-            table = None
-    except InvalidInputError:
-        return "span_invalid"
-    located.rules = locator_rules(
-        span, source.parse_run, source.asset, document, table, file_intact=source.file_intact
-    )
-    failed = next((rule for rule in located.rules if not rule.passed), None)
-    if failed is not None:
-        # Rule C3: a citation whose locator does not resolve is not a citation.
-        return f"locator_{failed.rule}_{failed.reason}"
-    return located
 
 
 def _answer(
@@ -595,6 +547,7 @@ def _answer(
     draft: Draft,
     checked: Sequence[_Checked],
     span_ids: Mapping[UUID, UUID],
+    counter: _Counter | None = None,
 ) -> tuple[dict[str, Any], list[CitationRecord]]:
     """The stored answer with its evidence bundle, and the citation rows that mirror it."""
     statements: list[dict[str, Any]] = []
@@ -692,7 +645,10 @@ def _answer(
         "comparisons": [c.as_json() for c in retrieved.structured.comparisons]
         if retrieved.structured
         else [],
-        "coverage": _coverage(corpus, retrieved, passages),
+        "counterevidence": counter.as_json(span_ids, corpus)
+        if counter
+        else {"status": "not_run", "reason": "no counter-evidence judge is configured"},
+        "coverage": _coverage(corpus, retrieved, passages, counter),
         "retrieval": retrieved.as_json(),
         "usage": {
             "input_tokens": draft.input_tokens,
@@ -705,9 +661,14 @@ def _answer(
     return outputs, records
 
 
-def _coverage(corpus: Corpus, retrieved: Retrieved, passages: Sequence[Passage]) -> dict[str, Any]:
+def _coverage(
+    corpus: Corpus,
+    retrieved: Retrieved,
+    passages: Sequence[Passage],
+    counter: _Counter | None = None,
+) -> dict[str, Any]:
     """What was searched, by which paths, and what that leaves out."""
-    limitations = list(_LIMITATIONS)
+    limitations = [*_LIMITATIONS, counter.limitation() if counter else _COUNTER_NOT_RUN]
     communities: list[dict[str, Any]] = []
     for path in sorted(GRAPHRAG_PATHS):
         found = retrieved.notes.get(path.value)

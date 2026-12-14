@@ -619,3 +619,37 @@ def themed_papers() -> dict[str, bytes]:
             [LANEGEN_ENTRY],
         ),
     }
+
+
+# The corpus of the research intelligence tests: results that disagree across papers, and a
+# critique of one of them.
+CRITIQUE_TITLE = "Long Rollouts of Latent Video Models"
+CRITIQUE = (
+    "However, WorldSim drifts on Kinetics-600 after sixty-four frames, which raises its FVD "
+    "well above the reported value."
+)
+
+
+def intelligence_papers() -> dict[str, bytes]:
+    """Five papers. WorldSim reports FVD on Kinetics-600 (with a baseline row); two other papers
+    report different FVD for WorldSim on BAIR robot pushing; PushSim reports FVD on BAIR only;
+    a critique says WorldSim's number does not hold on long rollouts."""
+    return {
+        "worldsim": sample_paper(),
+        "bair_a": table_paper(
+            "WorldSim on Robot Pushing", "WorldSim", "BAIR Robot Pushing", "120.0"
+        ),
+        "bair_b": table_paper(
+            "Revisiting WorldSim for Robot Pushing", "WorldSim", "BAIR Robot Pushing", "131.5"
+        ),
+        "pushsim": table_paper(
+            "PushSim: Video Prediction for Robot Pushing", "PushSim", "BAIR Robot Pushing", "88.2"
+        ),
+        "critique": article(
+            CRITIQUE_TITLE,
+            ["Gil Critic"],
+            "We study long rollouts of latent video world models.",
+            [("Analysis", CRITIQUE)],
+            [WORLDSIM_ENTRY],
+        ),
+    }

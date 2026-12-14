@@ -24,6 +24,7 @@ from app.domain.common.errors import (
 from app.domain.common.ids import new_id
 from app.domain.identity.models import Principal
 from app.domain.vocabulary import ActorKind, RecordStatus, Role
+from app.infrastructure.postgres.repositories.analysis import PostgresAnalysisRepository
 from app.infrastructure.postgres.repositories.claims import PostgresClaimRepository
 from app.infrastructure.postgres.repositories.extraction import PostgresExtractionRepository
 from app.infrastructure.postgres.repositories.graph import PostgresGraphRepository
@@ -151,6 +152,7 @@ class PostgresActivityLog:
 
 class PostgresUnitOfWork:
     def __init__(self, connection: Connection, tenant_id: UUID) -> None:
+        self._analysis = PostgresAnalysisRepository(connection)
         self._identity = PostgresIdentityRepository(connection)
         self._library = PostgresLibraryRepository(connection)
         self._claims = PostgresClaimRepository(connection)
@@ -160,6 +162,10 @@ class PostgresUnitOfWork:
         self._graph = PostgresGraphRepository(connection)
         self._graphrag = PostgresGraphRagRepository(connection)
         self._activity = PostgresActivityLog(connection, tenant_id)
+
+    @property
+    def analysis(self) -> PostgresAnalysisRepository:
+        return self._analysis
 
     @property
     def identity(self) -> PostgresIdentityRepository:

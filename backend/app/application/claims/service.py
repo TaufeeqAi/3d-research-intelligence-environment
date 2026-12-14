@@ -11,6 +11,7 @@ from typing import Any
 from uuid import UUID
 
 from app.application.access import Clock, check_page, open_workspace, utc_now
+from app.application.analysis.sides import project_scope
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
 from app.domain.claims.models import (
     Claim,
@@ -115,13 +116,32 @@ class ClaimService:
         *,
         paper_version_id: UUID | None = None,
         project_id: UUID | None = None,
+        include_papers: bool = False,
         review_status: ReviewStatus | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[Claim]:
+        """Claims of the workspace library, of one paper version, or of one project.
+
+        With ``include_papers`` a project's list also holds the current claims of its papers
+        (the latest version of each), without superseded or rejected ones: the claims a
+        conflict assessment or a hypothesis of the project can use.
+        """
         check_page(limit, offset)
+        if include_papers and (project_id is None or paper_version_id is not None):
+            raise InvalidInputError("include_papers needs project_id and no paper_version_id")
         with self._uow.begin(principal.tenant_id) as uow:
             open_workspace(uow, principal, workspace_id, Permission.READ)
+            if include_papers and project_id is not None:
+                scope = project_scope(uow, workspace_id, project_id)
+                return uow.claims.claims_in_scope(
+                    workspace_id,
+                    project_id,
+                    scope.version_ids,
+                    review_status=review_status,
+                    limit=limit,
+                    offset=offset,
+                )
             return uow.claims.list_claims(
                 workspace_id,
                 paper_version_id=paper_version_id,

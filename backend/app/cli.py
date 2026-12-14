@@ -9,6 +9,10 @@
     uv run python -m app.cli evaluate-retrieval --tenant-id ... --workspace-id ... \
         --project-id ... --questions ../evaluations/golden_questions/dev --split dev \
         [--configurations A,B,C,D,E,R]
+    uv run python -m app.cli evaluate-conflicts --tenant-id ... --workspace-id ... \
+        --project-id ... --pairs ../evaluations/contradiction_pairs/dev --split dev
+    uv run python -m app.cli evaluate-hypotheses --tenant-id ... --workspace-id ... \
+        --project-id ...
     uv run python -m app.cli rebuild-graph --tenant-id ... --workspace-id ... [--derive]
     uv run python -m app.cli check-graph --tenant-id ... --workspace-id ...
     uv run python -m app.cli build-graphrag-index --tenant-id ... --workspace-id ... [--force]
@@ -16,7 +20,8 @@
 The first two use the schema-owner connection (RESEARCH_MIGRATION_DATABASE_URL), because the
 application role is not allowed to create tenants. The others work inside one tenant, through
 the application connection and the configured search index, like the API and the worker.
-The graph commands, and the GraphRAG index build, need no search index.
+The graph commands, the GraphRAG index build and the conflict and hypothesis evaluations need
+no search index.
 """
 
 import argparse
@@ -29,6 +34,8 @@ from uuid import UUID
 
 from sqlalchemy import create_engine
 
+from app.application.evaluation.conflicts import ConflictEvaluation
+from app.application.evaluation.hypotheses import HypothesisAudit
 from app.application.evaluation.retrieval import (
     CONFIGURATIONS,
     GRAPHRAG_CONFIGURATIONS,
@@ -38,14 +45,16 @@ from app.application.evaluation.retrieval import (
 from app.composition import blob_store_factory, graph_stack, graphrag_stack, retrieval_stack
 from app.core.config import Settings, get_settings
 from app.domain.common.errors import DomainError, InvalidInputError
+from app.domain.retrieval.records import EvaluationRun
 from app.domain.vocabulary import IndexBuildStatus, Role
-from app.infrastructure.evaluation.questions import load_questions
+from app.infrastructure.evaluation.questions import load_pairs, load_questions
 from app.infrastructure.postgres.database import Database
 from app.infrastructure.postgres.provisioning import DEV_ISSUER, add_user, provision_tenant
 from app.infrastructure.postgres.unit_of_work import PostgresUnitOfWorkFactory
 
 _GRAPH_COMMANDS = {"rebuild-graph", "check-graph", "build-graphrag-index"}
-_TENANT_COMMANDS = {"reindex", "evaluate-retrieval", *_GRAPH_COMMANDS}
+_ANALYSIS_COMMANDS = {"evaluate-conflicts", "evaluate-hypotheses"}
+_TENANT_COMMANDS = {"reindex", "evaluate-retrieval", *_GRAPH_COMMANDS, *_ANALYSIS_COMMANDS}
 _CONFIGURATIONS = {configuration.name: configuration for configuration in GRAPHRAG_CONFIGURATIONS}
 
 
@@ -113,6 +122,28 @@ def _parser() -> argparse.ArgumentParser:
         "and R routes; both need a community index (build-graphrag-index)",
     )
 
+    conflicts = commands.add_parser(
+        "evaluate-conflicts",
+        help="score conflict detection and assessment against gold contradiction pairs",
+    )
+    conflicts.add_argument("--tenant-id", required=True, type=UUID)
+    conflicts.add_argument("--workspace-id", required=True, type=UUID)
+    conflicts.add_argument("--project-id", required=True, type=UUID)
+    conflicts.add_argument("--pairs", required=True, type=Path, help="folder of pair files")
+    conflicts.add_argument("--split", choices=["dev", "test"], help="only pairs of this split")
+    conflicts.add_argument("--benchmark", help="name recorded with the run (default: folder name)")
+    conflicts.add_argument("--output", type=Path, help="write the full report to this file")
+
+    hypotheses = commands.add_parser(
+        "evaluate-hypotheses",
+        help="check the structure and coverage disclosure of a project's hypotheses and gap "
+        "analyses",
+    )
+    hypotheses.add_argument("--tenant-id", required=True, type=UUID)
+    hypotheses.add_argument("--workspace-id", required=True, type=UUID)
+    hypotheses.add_argument("--project-id", required=True, type=UUID)
+    hypotheses.add_argument("--output", type=Path, help="write the full report to this file")
+
     rebuild = commands.add_parser(
         "rebuild-graph",
         help="build the knowledge graph of a workspace again, as a new projection version",
@@ -170,9 +201,70 @@ def _graph_command(arguments: argparse.Namespace, settings: Settings) -> dict[st
         database.dispose()
 
 
+def _write_report(path: Path | None, run: EvaluationRun) -> None:
+    if path is None:
+        return
+    report = {
+        "evaluation_run_id": str(run.id),
+        "suite": run.suite,
+        "configuration": run.configuration,
+        "inputs": run.inputs,
+        "versions": run.versions,
+        "outputs": dict(run.outputs or {}),
+    }
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+
+def _analysis_command(arguments: argparse.Namespace, settings: Settings) -> dict[str, Any]:
+    database = Database(settings.database_url, pool_size=2)
+    try:
+        units_of_work = PostgresUnitOfWorkFactory(database.engine)
+        run: EvaluationRun
+        if arguments.command == "evaluate-conflicts":
+            run = ConflictEvaluation(units_of_work).run(
+                arguments.tenant_id,
+                arguments.workspace_id,
+                arguments.project_id,
+                load_pairs(arguments.pairs),
+                benchmark=arguments.benchmark or arguments.pairs.resolve().name,
+                split=arguments.split,
+            )
+        else:
+            run = HypothesisAudit(units_of_work).run(
+                arguments.tenant_id, arguments.workspace_id, arguments.project_id
+            )
+        _write_report(arguments.output, run)
+        outputs = dict(run.outputs or {})
+        summary: dict[str, Any] = {
+            key: outputs[key]
+            for key in (
+                "pairs_scored",
+                "pairs_aligned",
+                "gold_conflicts",
+                "detection",
+                "generated_hypotheses",
+                "researcher_hypotheses",
+                "gap_analyses",
+                "requirement_failures",
+            )
+            if key in outputs
+        }
+        return {
+            "evaluation_run_id": str(run.id),
+            "suite": run.suite,
+            **summary,
+            "metrics": outputs["metrics"],
+            **({"unaligned": outputs["unaligned"]} if "unaligned" in outputs else {}),
+        }
+    finally:
+        database.dispose()
+
+
 def _tenant_command(arguments: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if arguments.command in _GRAPH_COMMANDS:
         return _graph_command(arguments, settings)
+    if arguments.command in _ANALYSIS_COMMANDS:
+        return _analysis_command(arguments, settings)
     if settings.vector_backend == "memory":
         raise InvalidInputError(
             "the in-memory search index exists only inside one process; "
@@ -197,16 +289,7 @@ def _tenant_command(arguments: argparse.Namespace, settings: Settings) -> dict[s
             configurations=arguments.configurations,
         )
         outputs = dict(run.outputs or {})
-        if arguments.output is not None:
-            report = {
-                "evaluation_run_id": str(run.id),
-                "suite": run.suite,
-                "configuration": run.configuration,
-                "inputs": run.inputs,
-                "versions": run.versions,
-                "outputs": outputs,
-            }
-            arguments.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        _write_report(arguments.output, run)
         return {
             "evaluation_run_id": str(run.id),
             "questions_scored": outputs["questions_scored"],

@@ -92,7 +92,14 @@ _KEYS: dict[MetricFamily, tuple[str, ...]] = {
 # evaluated_clip_length"); the first one stated on both sides decides.
 HORIZON_KEYS = ("prediction_horizon", "evaluated_clip_length")
 
-_STATED = frozenset({ConditionValueSource.STATED, ConditionValueSource.STATED_ELSEWHERE})
+# A planned condition is stated by the plan it belongs to (an experiment proposal).
+STATED_SOURCES = frozenset(
+    {
+        ConditionValueSource.STATED,
+        ConditionValueSource.STATED_ELSEWHERE,
+        ConditionValueSource.PLANNED,
+    }
+)
 _TIMES = "\N{MULTIPLICATION SIGN}"
 _BOOLEANS = {"true": "true", "yes": "true", "false": "false", "no": "false"}
 
@@ -122,7 +129,7 @@ class StatedCondition:
 
     @property
     def stated(self) -> bool:
-        return self.value_source in _STATED and self.has_value
+        return self.value_source in STATED_SOURCES and self.has_value
 
     @property
     def normalized(self) -> str:
