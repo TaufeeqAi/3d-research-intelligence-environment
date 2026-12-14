@@ -53,6 +53,16 @@ def get_workspace(
     return schemas.Workspace.model_validate(identity.get_workspace(principal, workspace_id))
 
 
+@router.get("/workspaces/{workspace_id}/overview", operation_id="getWorkspaceOverview")
+def get_workspace_overview(
+    workspace_id: UUID, principal: PrincipalDep, identity: IdentityDep
+) -> schemas.WorkspaceOverview:
+    """Counts of the workspace's papers, ingestion, extracted records and open work."""
+    return schemas.WorkspaceOverview.model_validate(
+        identity.workspace_overview(principal, workspace_id)
+    )
+
+
 @router.get("/workspaces/{workspace_id}/projects", operation_id="listProjects")
 def list_projects(
     workspace_id: UUID, principal: PrincipalDep, identity: IdentityDep

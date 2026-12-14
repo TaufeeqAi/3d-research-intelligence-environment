@@ -5,8 +5,21 @@ import {
   type RetrievalMode,
   type RetrievalPath,
 } from "@research/api-client";
-import { Notice } from "@research/ui";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Field,
+  Notice,
+  Select,
+  Spinner,
+  Textarea,
+} from "@research/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import { CircleCheck, MessageSquareText, Sparkles, Square } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { errorMessage, unwrap } from "../../lib/api";
@@ -67,6 +80,13 @@ const MODES: { value: RetrievalMode | ""; label: string }[] = [
   { value: "hybrid", label: "Hybrid: keywords and meaning" },
   { value: "keyword", label: "Keywords only" },
   { value: "dense", label: "Meaning only" },
+];
+
+/** Starting points for a question; choosing one only fills in the question. */
+const EXAMPLES = [
+  "Which methods report FVD on BAIR Robot Pushing, and under what conditions?",
+  "What are the main limitations the authors acknowledge?",
+  "Which datasets are used to evaluate world models, and for which tasks?",
 ];
 
 export function AskPanel() {
@@ -143,63 +163,118 @@ export function AskPanel() {
   }
 
   return (
-    <div className="stack">
-      <section aria-labelledby="ask-heading" className="section">
-        <h2 id="ask-heading">Ask a question</h2>
-        <p className="muted small">
-          Answers use only the papers in this project. Every statement cites the passages it rests
-          on; statements the passages do not support are left out and listed with the reason.
-        </p>
-        <form className="form" onSubmit={submit}>
-          <div className="field">
-            <label htmlFor="question">Question</label>
-            <textarea
-              id="question"
-              rows={3}
-              required
-              maxLength={2000}
-              value={question}
-              placeholder="For example: Which methods report FVD on BAIR Robot Pushing, and under what conditions?"
-              onChange={(event) => setQuestion(event.target.value)}
-            />
-          </div>
-          <div className="field field--inline">
-            <label htmlFor="ask-mode">Retrieval</label>
-            <select
-              id="ask-mode"
-              value={mode}
-              onChange={(event) => setMode(event.target.value as RetrievalMode | "")}
-            >
-              {MODES.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="actions">
-            <button type="submit" className="button button--primary" disabled={busy}>
-              {busy ? "Working…" : "Ask"}
-            </button>
-            {busy ? (
-              <button type="button" className="button button--quiet" onClick={stop}>
-                Stop waiting
-              </button>
-            ) : null}
-          </div>
-        </form>
+    <div className="grid gap-6">
+      <section aria-labelledby="ask-heading">
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle id="ask-heading">Ask a question</CardTitle>
+              <CardDescription>
+                Answers use only the papers in this project. Every statement cites the passages it
+                rests on; statements the passages do not support are left out and listed with the
+                reason.
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <form className="grid gap-4" onSubmit={submit}>
+              <Field label="Question" id="question">
+                <Textarea
+                  rows={3}
+                  required
+                  maxLength={2000}
+                  value={question}
+                  className="resize-y text-[0.9375rem]"
+                  placeholder="For example: Which methods report FVD on BAIR Robot Pushing, and under what conditions?"
+                  onChange={(event) => setQuestion(event.target.value)}
+                  onKeyDown={(event) => {
+                    // Ctrl or Cmd + Enter asks, as in most question boxes.
+                    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                      event.preventDefault();
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                />
+              </Field>
+              {question.trim() === "" && !busy ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-fg-subtle">Try:</span>
+                  {EXAMPLES.map((example) => (
+                    <button
+                      key={example}
+                      type="button"
+                      className="inline-block h-7 max-w-full cursor-pointer truncate rounded-full border border-border bg-surface px-3 text-xs leading-[1.625rem] text-fg-muted transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-fg"
+                      onClick={() => setQuestion(example)}
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <Field label="Retrieval" id="ask-mode" inline className="text-[0.8125rem]">
+                  <Select
+                    className="w-64"
+                    value={mode}
+                    onChange={(event) => setMode(event.target.value as RetrievalMode | "")}
+                  >
+                    {MODES.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <div className="flex items-center gap-2">
+                  {busy ? (
+                    <Button variant="ghost" onClick={stop}>
+                      <Square />
+                      Stop waiting
+                    </Button>
+                  ) : null}
+                  <Button type="submit" variant="primary" disabled={busy}>
+                    {busy ? <Spinner className="text-accent-fg" /> : <Sparkles />}
+                    {busy ? "Working…" : "Ask"}
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
       </section>
       {stages.length > 0 || busy ? (
-        <section aria-labelledby="progress-heading" className="section">
-          <h2 id="progress-heading" className="small-heading">
-            Progress
-          </h2>
-          <ol className="progress" aria-live="polite" aria-busy={busy}>
-            {stages.map((stage, index) => (
-              <li key={index}>{stage}</li>
-            ))}
-            {busy ? <li className="muted">Working…</li> : null}
-          </ol>
+        <section aria-labelledby="progress-heading">
+          <Card>
+            <CardContent>
+              <h2
+                id="progress-heading"
+                className="m-0 mb-3 text-[0.6875rem] font-semibold tracking-wide text-fg-subtle uppercase"
+              >
+                Progress
+              </h2>
+              <ol
+                className="m-0 grid list-none gap-2 p-0 text-[0.8125rem]"
+                aria-live="polite"
+                aria-busy={busy}
+              >
+                {stages.map((stage, index) => (
+                  <li key={index} className="flex items-start gap-2.5">
+                    <CircleCheck
+                      aria-hidden="true"
+                      className="mt-0.5 size-4 shrink-0 text-success"
+                    />
+                    <span className="text-fg">{stage}</span>
+                  </li>
+                ))}
+                {busy ? (
+                  <li className="flex items-center gap-2.5 text-fg-muted">
+                    <Spinner className="text-accent" />
+                    <span>Working…</span>
+                  </li>
+                ) : null}
+              </ol>
+            </CardContent>
+          </Card>
         </section>
       ) : null}
       {failure ? (
@@ -208,9 +283,30 @@ export function AskPanel() {
         </Notice>
       ) : null}
       {run ? (
-        <section aria-labelledby="answer-heading" className="section">
-          <h2 id="answer-heading">{run.question}</h2>
-          <AnswerView workspaceId={workspaceId} run={run} projectName={project.name} linkToRun />
+        <section aria-labelledby="answer-heading">
+          <Card>
+            <CardHeader>
+              <div className="flex min-w-0 items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-soft-fg"
+                >
+                  <MessageSquareText className="size-4" />
+                </span>
+                <h2 id="answer-heading" className="m-0 text-base leading-7">
+                  {run.question}
+                </h2>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <AnswerView
+                workspaceId={workspaceId}
+                run={run}
+                projectName={project.name}
+                linkToRun
+              />
+            </CardContent>
+          </Card>
         </section>
       ) : null}
     </div>

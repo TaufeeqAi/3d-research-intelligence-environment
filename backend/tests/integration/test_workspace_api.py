@@ -1,6 +1,7 @@
 """The API additions the web research workspace relies on.
 
 * who the caller is, with their organizations' names and what each role allows;
+* how much a workspace holds, for its overview page;
 * naming paper versions in batches, for lists of records that only carry a version;
 * taking a paper out of a project;
 * the queue of relationships waiting for review, with the names of what they connect;
@@ -72,6 +73,47 @@ def test_me_names_each_organization_and_what_the_role_allows_there(alpha: Lab) -
     assert "write_library" in researcher["permissions"]
     assert "review" not in researcher["permissions"]
     assert reviewer["permissions"] == ["read", "review"]
+
+
+# ---------------------------------------------------------------------------- overview
+def test_the_overview_counts_what_the_workspace_holds(corpus: Shelf) -> None:
+    overview = _get(corpus, "/overview")
+
+    assert overview["papers"] == 3
+    assert overview["paper_versions"] == 3
+    assert overview["projects"] == 1
+    assert overview["ingestion"] == {"COMPLETED": 3}
+    assert overview["entities"] > 0
+    # The counts agree with the listings they summarise.
+    claims = _get(corpus, "/claims", limit=200)["items"]
+    assert sum(overview["claims"].values()) == len(claims)
+    proposed = _get(corpus, "/relationships", review_status="proposed", limit=200)["items"]
+    assert overview["relationships"].get("proposed", 0) == len(proposed)
+    assert overview["conflicts"] == {}
+    assert overview["hypotheses"] == {}
+
+
+def test_the_overview_counts_only_the_latest_job_of_a_version_and_open_projects(
+    alpha: Lab, beta: Lab
+) -> None:
+    empty = alpha.viewer.get(f"{alpha.base}/overview")
+    assert empty == {
+        "papers": 0,
+        "paper_versions": 0,
+        "projects": 0,
+        "entities": 0,
+        "ingestion": {},
+        "claims": {},
+        "results": {},
+        "relationships": {},
+        "conflicts": {},
+        "hypotheses": {},
+    }
+
+    alpha.researcher.post(f"{alpha.base}/projects", {"name": "Driving"})
+    assert alpha.viewer.get(f"{alpha.base}/overview")["projects"] == 1
+    # Another tenant's workspace is not found, whatever the caller's role at home.
+    assert beta.admin.request("GET", f"{alpha.base}/overview").status_code == 404
 
 
 # ----------------------------------------------------------------------------- library

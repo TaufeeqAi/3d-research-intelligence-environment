@@ -1,4 +1,4 @@
-import { Notice } from "@research/ui";
+import { Button, Notice, Spinner } from "@research/ui";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -15,7 +15,11 @@ interface QueryStateProps<T> {
 export function QueryState<T>({ query, what, children }: QueryStateProps<T>) {
   if (query.isPending) {
     return (
-      <p className="loading" aria-busy="true">
+      <p
+        className="m-0 flex items-center gap-2 py-6 text-[0.8125rem] text-fg-muted"
+        aria-busy="true"
+      >
+        <Spinner />
         Loading {what}…
       </p>
     );
@@ -26,9 +30,9 @@ export function QueryState<T>({ query, what, children }: QueryStateProps<T>) {
         tone="error"
         title={`The ${what} could not be loaded`}
         actions={
-          <button type="button" onClick={() => void query.refetch()}>
+          <Button size="sm" onClick={() => void query.refetch()}>
             Try again
-          </button>
+          </Button>
         }
       >
         {errorMessage(query.error)}
@@ -50,9 +54,9 @@ export function ActionError({ error, onReload }: { error: unknown; onReload?: ()
         tone="warning"
         title="This record changed since you opened it"
         actions={
-          <button type="button" onClick={onReload}>
+          <Button size="sm" onClick={onReload}>
             Load the current version
-          </button>
+          </Button>
         }
       >
         {errorMessage(error)} Nothing was saved.

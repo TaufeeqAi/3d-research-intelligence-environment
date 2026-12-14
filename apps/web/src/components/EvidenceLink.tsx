@@ -1,3 +1,4 @@
+import { FileSearch } from "lucide-react";
 import { Link } from "react-router";
 
 import { paths } from "../routes";
@@ -16,7 +17,11 @@ export function EvidenceLink({ workspaceId, spanId, versionId, children }: Evide
     ? paths.reader(workspaceId, versionId, { span: spanId })
     : paths.evidence(workspaceId, spanId);
   return (
-    <Link className="evidence-link" to={to}>
+    <Link
+      to={to}
+      className="inline-flex items-center gap-1 text-[0.8125rem] font-medium whitespace-nowrap"
+    >
+      <FileSearch aria-hidden="true" className="size-3.5 shrink-0" />
       {children ?? "Open in PDF"}
     </Link>
   );
@@ -30,12 +35,14 @@ interface EvidenceLinksProps {
 
 /** One link per evidence span: "Open in PDF", or "Evidence 1", "Evidence 2"… for several. */
 export function EvidenceLinks({ workspaceId, spanIds, versionId }: EvidenceLinksProps) {
-  if (spanIds.length === 0) return <span className="muted">No evidence span</span>;
+  if (spanIds.length === 0) {
+    return <span className="text-xs text-fg-subtle">No evidence span</span>;
+  }
   if (spanIds.length === 1) {
     return <EvidenceLink workspaceId={workspaceId} spanId={spanIds[0]!} versionId={versionId} />;
   }
   return (
-    <span className="evidence-links">
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
       {spanIds.map((spanId, index) => (
         <EvidenceLink key={spanId} workspaceId={workspaceId} spanId={spanId} versionId={versionId}>
           {`Evidence ${index + 1}`}

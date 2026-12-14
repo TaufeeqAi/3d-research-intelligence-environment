@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://research-intelligence.local/schemas/evaluations/corpus.schema.json",
+  "title": "Seed corpus",
+  "description": "A named list of open-access arXiv papers that seed-corpus loads into a workspace. Each title is checked against the title arXiv records before anything is downloaded. Identifiers must also be unique within a file; the loader enforces that.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "description", "papers"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "papers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["arxiv_id", "title"],
+        "properties": {
+          "arxiv_id": {
+            "type": "string",
+            "description": "arXiv identifier without prefix or version suffix; the newest version is loaded.",
+            "pattern": "^([0-9]{4}\\.[0-9]{4,5}|[a-z-]+(\\.[a-z]{2})?/[0-9]{7})$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The title arXiv records, compared without regard to case, punctuation or line breaks."
+          }
+        }
+      }
+    }
+  }
+}

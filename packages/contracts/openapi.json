@@ -381,6 +381,95 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/overview": {
+      "get": {
+        "tags": [
+          "identity"
+        ],
+        "summary": "Get Workspace Overview",
+        "description": "Counts of the workspace's papers, ingestion, extracted records and open work.",
+        "operationId": "getWorkspaceOverview",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/projects": {
       "get": {
         "tags": [
@@ -21588,6 +21677,101 @@
           "items"
         ],
         "title": "WorkspaceList"
+      },
+      "WorkspaceOverview": {
+        "properties": {
+          "papers": {
+            "type": "integer",
+            "title": "Papers"
+          },
+          "paper_versions": {
+            "type": "integer",
+            "title": "Paper Versions"
+          },
+          "projects": {
+            "type": "integer",
+            "title": "Projects"
+          },
+          "entities": {
+            "type": "integer",
+            "title": "Entities"
+          },
+          "ingestion": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/IngestionState"
+            },
+            "type": "object",
+            "title": "Ingestion"
+          },
+          "claims": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ReviewStatus"
+            },
+            "type": "object",
+            "title": "Claims"
+          },
+          "results": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ReviewStatus"
+            },
+            "type": "object",
+            "title": "Results"
+          },
+          "relationships": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ReviewStatus"
+            },
+            "type": "object",
+            "title": "Relationships"
+          },
+          "conflicts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ConflictStatus"
+            },
+            "type": "object",
+            "title": "Conflicts"
+          },
+          "hypotheses": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/HypothesisStatus"
+            },
+            "type": "object",
+            "title": "Hypotheses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "papers",
+          "paper_versions",
+          "projects",
+          "entities",
+          "ingestion",
+          "claims",
+          "results",
+          "relationships",
+          "conflicts",
+          "hypotheses"
+        ],
+        "title": "WorkspaceOverview",
+        "description": "How much a workspace holds, and what waits for people. Each map lists only the\nstatuses that occur. Ingestion counts the latest job of each paper version; claims, results\nand relationships count current records; conflicts count current assessments."
       }
     },
     "securitySchemes": {

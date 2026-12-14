@@ -1,24 +1,53 @@
-import { Notice } from "@research/ui";
+import { Badge, cn, Notice } from "@research/ui";
+import {
+  FileText,
+  GitCompareArrows,
+  History,
+  Lightbulb,
+  MessageSquareText,
+  Search,
+  Table2,
+  Telescope,
+  type LucideIcon,
+} from "lucide-react";
 import { Link, NavLink, Outlet, useParams } from "react-router";
 
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
+import { plural } from "../../lib/format";
 import { paths } from "../../routes";
-import { useProjects, type ProjectContext } from "./hooks";
+import { useProjectPapers, useProjects, type ProjectContext } from "./hooks";
 
-const PROJECT_SECTIONS = [
-  { path: "papers", label: "Papers" },
-  { path: "ask", label: "Ask" },
-  { path: "search", label: "Search" },
-  { path: "results", label: "Compare results" },
-  { path: "runs", label: "Saved answers" },
-  { path: "conflicts", label: "Conflicts" },
-  { path: "gaps", label: "Gaps" },
-  { path: "hypotheses", label: "Hypotheses" },
-] as const;
+const PROJECT_SECTIONS: readonly { path: string; label: string; icon: LucideIcon }[] = [
+  { path: "papers", label: "Papers", icon: FileText },
+  { path: "ask", label: "Ask", icon: MessageSquareText },
+  { path: "search", label: "Search", icon: Search },
+  { path: "results", label: "Compare results", icon: Table2 },
+  { path: "runs", label: "Saved answers", icon: History },
+  { path: "conflicts", label: "Conflicts", icon: GitCompareArrows },
+  { path: "gaps", label: "Gaps", icon: Telescope },
+  { path: "hypotheses", label: "Hypotheses", icon: Lightbulb },
+];
 
 /** Sections with pages under them stay marked while one of those pages is open. */
 const NESTED: ReadonlySet<string> = new Set(["runs", "conflicts", "gaps", "hypotheses"]);
+
+function tabClass({ isActive }: { isActive: boolean }): string {
+  return cn(
+    "-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-[0.8125rem] font-medium whitespace-nowrap",
+    "no-underline transition-colors hover:no-underline [&_svg]:size-4 [&_svg]:shrink-0",
+    isActive
+      ? "border-accent text-fg [&_svg]:text-accent"
+      : "border-transparent text-fg-muted hover:border-border-strong hover:text-fg [&_svg]:text-fg-subtle",
+  );
+}
+
+/** How many papers the project holds, once known; shares the cache of the Papers section. */
+function PaperCount({ workspaceId, projectId }: { workspaceId: string; projectId: string }) {
+  const papers = useProjectPapers(workspaceId, projectId);
+  if (!papers.data) return null;
+  return <Badge tone="neutral">{plural(papers.data.items.length, "paper")}</Badge>;
+}
 
 export function ProjectLayout() {
   const { workspaceId = "", projectId = "" } = useParams();
@@ -38,24 +67,31 @@ export function ProjectLayout() {
         }
         const context: ProjectContext = { workspaceId, project };
         return (
-          <div className="stack">
-            <PageHeader
-              context={<Link to={paths.projects(workspaceId)}>Projects</Link>}
-              title={project.name}
-              description={project.research_focus ?? project.description ?? undefined}
-            />
-            <nav aria-label="Project" className="tabs">
-              {PROJECT_SECTIONS.map((section) => (
-                <NavLink
-                  key={section.path}
-                  to={paths.project(workspaceId, project.id, section.path)}
-                  className="tabs__tab"
-                  end={!NESTED.has(section.path)}
-                >
-                  {section.label}
-                </NavLink>
-              ))}
-            </nav>
+          <div className="grid grid-cols-1 gap-6">
+            <div className="grid grid-cols-1 gap-4">
+              <PageHeader
+                context={<Link to={paths.projects(workspaceId)}>Projects</Link>}
+                title={project.name}
+                meta={<PaperCount workspaceId={workspaceId} projectId={project.id} />}
+                description={project.research_focus ?? project.description ?? undefined}
+              />
+              <nav
+                aria-label="Project"
+                className="flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:thin]"
+              >
+                {PROJECT_SECTIONS.map(({ path, label, icon: Icon }) => (
+                  <NavLink
+                    key={path}
+                    to={paths.project(workspaceId, project.id, path)}
+                    className={tabClass}
+                    end={!NESTED.has(path)}
+                  >
+                    <Icon aria-hidden="true" />
+                    {label}
+                  </NavLink>
+                ))}
+              </nav>
+            </div>
             <Outlet context={context} />
           </div>
         );

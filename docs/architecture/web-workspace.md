@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Document | Web Research Workspace |
-| Version | 1.2 |
+| Version | 1.3 |
 | Date | 2026-12-14 |
 | Owner | Research experience |
 | Status | Implemented (milestone M8, with the screens of M6 and M7) |
-| Related | [Product Requirements](../product/product-requirements.md) §3, [Architecture Charter](architecture-charter.md) §2, [Retrieval](retrieval.md), [Scientific Knowledge Graph](knowledge-graph.md), [GraphRAG and Corpus Intelligence](graphrag.md), [Research Intelligence](research-intelligence.md), [Domain Specification](../research/domain-specification.md) §6, ADR-002, ADR-003, ADR-013, ADR-019, ADR-020, ADR-022, ADR-023, ADR-024, ADR-025 |
+| Related | [Product Requirements](../product/product-requirements.md) §3, [Architecture Charter](architecture-charter.md) §2, [Retrieval](retrieval.md), [Scientific Knowledge Graph](knowledge-graph.md), [GraphRAG and Corpus Intelligence](graphrag.md), [Research Intelligence](research-intelligence.md), [Domain Specification](../research/domain-specification.md) §6, ADR-002, ADR-003, ADR-013, ADR-019, ADR-020, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026 |
 
 This document describes the research screens of the web application (`apps/web`): what each screen does, which API it uses, how state is kept, how PDFs are shown with their evidence, how answers stream, how results are compared, and how conflicts, gaps and hypotheses are worked on. The desktop shell loads the same application (ADR-002, ADR-019).
 
@@ -52,6 +52,7 @@ Shareable context lives in the URL (charter, state ownership): a link to a reade
 | `/sign-in?next=` | Development sign-in (`next` must be an internal path) |
 | `/system` | API and dependency health, sample 3D preview |
 | `/` | Workspaces; create one where the role allows |
+| `/w/:w`, `/w/:w/overview` | The workspace at a glance (the bare workspace path opens it) |
 | `/w/:w/library` | Papers, upload |
 | `/w/:w/ingestion?state=` | Ingestion history with retry, approve and cancel |
 | `/w/:w/papers/:p?version=&tab=` | A paper: overview, claims, results, research questions, relationships, citations |
@@ -72,6 +73,20 @@ Shareable context lives in the URL (charter, state ownership): a link to a reade
 
 The browser build uses real paths (`BrowserRouter`). The desktop build (`--mode desktop`) uses hash routes, because the shell serves files and only the hash part of its URL is free to change.
 
+## 2.1 Design system and shell
+
+The screens are built from the components of `packages/ui` on Tailwind CSS v4 and Radix primitives (ADR-026). Colours, surfaces and states are semantic tokens (`packages/ui/src/theme.css`) with a light and a dark set; the user picks light, dark or the system setting from the top bar or the command palette.
+
+| Part | What it does |
+|---|---|
+| Sidebar | The workspace switcher (each workspace with its organization), the workspace sections grouped as Workspace (Overview, Library, Ingestion, Review, Projects) and Knowledge (Entities, Explore, Themes), the workspace's projects, and System status. Below 1024 px it opens as a side sheet from the menu button. |
+| Top bar | Breadcrumbs (workspace, section, project, project section), search, theme menu and the account menu (organizations and roles, System status, Sign out). |
+| Command palette | Ctrl+K or ⌘K, or the search box: every section, actions (upload papers, new project, switch theme, sign out), the workspace's projects, its papers by title or identifier (the first 200), and the other workspaces. |
+| Overview | The workspace at a glance from one call (`GET /workspaces/{w}/overview`): papers and versions, the share processed, claims waiting for review, open conflicts and hypotheses; ingestion as a segmented bar with a legend of counts (it follows ingestion while papers are still being processed); recently added papers, the latest ingestion jobs, "Needs attention" links, projects and what the papers yielded. |
+| Sign-in | Checks the subject with the API before the session changes, so an unregistered or inactive subject is reported on the sign-in page ("No active user is registered with the subject …") instead of the page reloading. |
+
+Shared states look the same everywhere: a spinner or skeleton while loading, a `Notice` with "Try again" when a load fails, an `EmptyState` that names the next step, and a toast after an action succeeds.
+
 ## 3. State
 
 | State | Owner |
@@ -79,6 +94,7 @@ The browser build uses real paths (`BrowserRouter`). The desktop build (`--mode 
 | Records from the API | TanStack Query cache, keyed by workspace (`["w", workspaceId, …]`) |
 | Shareable view context (page, span, tab, metric, reference, node) | The URL |
 | Sign-in subject | `localStorage` (`ri.devSubject`); the whole query cache is cleared when it changes, so nothing read as one person is shown to the next |
+| Colour theme (light, dark or the system's) | `localStorage` (`ri.theme`), applied to `<html>` before the first paint by `public/theme-init.js` |
 | Form drafts, open panels | Component state |
 
 Role checks in the client (`useCan`) only decide which actions are offered. The API checks every request itself (ADR-017).
@@ -192,6 +208,7 @@ A hypothesis drafted by the system carries the tag "System draft: waiting for a 
 | `GET /workspaces/{w}/graphrag`, `POST .../graphrag/builds`, `GET .../graphrag/communities[/{id}]` | Themes (§5.1, M6) |
 | `GET /workspaces/{w}/claims?project_id=&include_papers=true` | The claims in a project's scope, paged, for the claim pickers (§6.1, §6.3) |
 | `/workspaces/{w}/projects/{p}/conflicts…`, `.../gap-analyses…`, `.../hypotheses…` | Conflict assessments, gap analysis and hypotheses (§6.1 to §6.3, M7); listed in [Research Intelligence](research-intelligence.md) §8 |
+| `GET /workspaces/{w}/overview` | Counts for the Overview (§2.1): papers, versions, active projects, active entities; the latest ingestion job of each version by state; current claims, results and relationships by review status; current conflict assessments and hypotheses by status. Each count is one aggregate query under row-level security |
 
 Relationships now carry `subject_label` and `object_label`, resolved in batches, so lists show names instead of identifiers.
 

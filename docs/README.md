@@ -14,7 +14,7 @@ The documents in the first table are the **M0 charter** and are in **Proposed** 
 | [Annotation Guideline](research/annotation-guideline.md) | How annotators label evidence, claims, results, conditions and questions |
 | [Metric Definitions](research/metric-definitions.md) | Exact formulas and matching rules for every quality metric |
 | [Security and Data Governance](security/security-and-data-governance.md) | Data classes, identity, tenant isolation, untrusted content, provider governance, testing plan |
-| [ADR register](adr/README.md) | Architecture decision records ADR-001 to ADR-025 |
+| [ADR register](adr/README.md) | Architecture decision records ADR-001 to ADR-026 |
 
 ## Implementation guides
 

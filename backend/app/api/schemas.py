@@ -125,6 +125,23 @@ class WorkspaceList(BaseModel):
     items: list[Workspace]
 
 
+class WorkspaceOverview(Response):
+    """How much a workspace holds, and what waits for people. Each map lists only the
+    statuses that occur. Ingestion counts the latest job of each paper version; claims, results
+    and relationships count current records; conflicts count current assessments."""
+
+    papers: int
+    paper_versions: int
+    projects: int
+    entities: int
+    ingestion: dict[IngestionState, int]
+    claims: dict[ReviewStatus, int]
+    results: dict[ReviewStatus, int]
+    relationships: dict[ReviewStatus, int]
+    conflicts: dict[ConflictStatus, int]
+    hypotheses: dict[HypothesisStatus, int]
+
+
 class ProjectCreate(Request):
     name: Name
     description: Annotated[str, StringConstraints(max_length=4000)] | None = None

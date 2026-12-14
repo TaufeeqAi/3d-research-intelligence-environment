@@ -16,12 +16,19 @@
     uv run python -m app.cli rebuild-graph --tenant-id ... --workspace-id ... [--derive]
     uv run python -m app.cli check-graph --tenant-id ... --workspace-id ...
     uv run python -m app.cli build-graphrag-index --tenant-id ... --workspace-id ... [--force]
+    uv run python -m app.cli seed-corpus --corpus ../evaluations/corpora/world-models.json \
+        --subject alice --workspace-name "World models" --project-name "World models" \
+        [--dry-run] [--limit N]
+    uv run python -m app.cli reingest --subject alice --workspace-id ... [--limit N]
 
 The first two use the schema-owner connection (RESEARCH_MIGRATION_DATABASE_URL), because the
 application role is not allowed to create tenants. The others work inside one tenant, through
 the application connection and the configured search index, like the API and the worker.
 The graph commands, the GraphRAG index build and the conflict and hypothesis evaluations need
-no search index.
+no search index. ``seed-corpus`` uploads public papers on behalf of a registered user, through
+the same upload as the API; the worker then ingests them. ``reingest`` queues every paper of a
+workspace again as that user, for example after switching the extractor to a model; stages
+whose inputs did not change reuse their output.
 """
 
 import argparse
@@ -42,15 +49,24 @@ from app.application.evaluation.retrieval import (
     RetrievalConfiguration,
     RetrievalEvaluation,
 )
+from app.application.identity.service import IdentityService
+from app.application.ingestion.seeding import CorpusSeeder, SeedOutcome, SeedReport, SeedStatus
+from app.application.ingestion.service import IngestionService, ReingestOutcome
+from app.application.ports import PaperSource
 from app.composition import blob_store_factory, graph_stack, graphrag_stack, retrieval_stack
 from app.core.config import Settings, get_settings
 from app.domain.common.errors import DomainError, InvalidInputError
 from app.domain.retrieval.records import EvaluationRun
 from app.domain.vocabulary import IndexBuildStatus, Role
+from app.infrastructure.corpora.arxiv import ArxivSource
+from app.infrastructure.corpora.files import load_corpus
 from app.infrastructure.evaluation.questions import load_pairs, load_questions
 from app.infrastructure.postgres.database import Database
 from app.infrastructure.postgres.provisioning import DEV_ISSUER, add_user, provision_tenant
-from app.infrastructure.postgres.unit_of_work import PostgresUnitOfWorkFactory
+from app.infrastructure.postgres.unit_of_work import (
+    PostgresPrincipalDirectory,
+    PostgresUnitOfWorkFactory,
+)
 
 _GRAPH_COMMANDS = {"rebuild-graph", "check-graph", "build-graphrag-index"}
 _ANALYSIS_COMMANDS = {"evaluate-conflicts", "evaluate-hypotheses"}
@@ -172,6 +188,46 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="build even when nothing changed since the current build",
     )
+
+    again = commands.add_parser(
+        "reingest",
+        help="queue every paper of a workspace for ingestion again, as a registered user",
+    )
+    again.add_argument("--subject", required=True, help="registered user the jobs are queued as")
+    again.add_argument("--issuer", default=DEV_ISSUER)
+    again.add_argument("--workspace-id", required=True, type=UUID)
+    again.add_argument("--limit", type=int, help="only the N most recently added papers")
+
+    seed = commands.add_parser(
+        "seed-corpus",
+        help="load the open-access arXiv papers of a corpus file into a workspace",
+    )
+    seed.add_argument("--corpus", required=True, type=Path, help="corpus file (JSON)")
+    seed.add_argument("--subject", required=True, help="registered user the papers are uploaded as")
+    seed.add_argument("--issuer", default=DEV_ISSUER)
+    seed.add_argument(
+        "--workspace-name", required=True, help="used when it exists, created when it does not"
+    )
+    seed.add_argument(
+        "--project-name", help="also select every paper into this project (created if missing)"
+    )
+    seed.add_argument(
+        "--organization-id",
+        type=UUID,
+        help="organization of a new workspace, when the user belongs to several",
+    )
+    seed.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="only check every entry against arXiv; download and write nothing",
+    )
+    seed.add_argument("--limit", type=int, help="only the first N papers of the corpus")
+    seed.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=Path(".data/corpora"),
+        help="where downloaded PDFs are kept between runs (default: .data/corpora)",
+    )
     return parser
 
 
@@ -260,6 +316,117 @@ def _analysis_command(arguments: argparse.Namespace, settings: Settings) -> dict
         database.dispose()
 
 
+def _paper_source(arguments: argparse.Namespace) -> PaperSource:
+    return ArxivSource(arguments.cache_dir)
+
+
+def _report_progress(index: int, total: int, outcome: SeedOutcome) -> None:
+    label = f"{outcome.arxiv_id}{outcome.version or ''}"
+    line = f"[{index:>{len(str(total))}}/{total}] {outcome.status.value:<15} {label:<16} "
+    sys.stderr.write(line + outcome.title + "\n")
+    if outcome.reason:
+        sys.stderr.write(f"{' ' * len(line)}{outcome.reason}\n")
+
+
+def _seed_summary(report: SeedReport) -> dict[str, Any]:
+    uploaded = report.count(SeedStatus.UPLOADED)
+    summary: dict[str, Any] = {
+        "corpus": report.corpus,
+        "dry_run": report.dry_run,
+        "workspace_id": str(report.workspace_id) if report.workspace_id else None,
+        "workspace_created": report.workspace_created,
+        "project_id": str(report.project_id) if report.project_id else None,
+        "project_created": report.project_created,
+        "counts": {status.value: report.count(status) for status in SeedStatus},
+        "papers": [
+            {
+                "arxiv_id": outcome.arxiv_id,
+                "version": outcome.version,
+                "title": outcome.title,
+                "status": outcome.status.value,
+                "paper_id": str(outcome.paper_id) if outcome.paper_id else None,
+                "reason": outcome.reason,
+            }
+            for outcome in report.outcomes
+        ],
+    }
+    if uploaded:
+        summary["next"] = (
+            "run the worker (pnpm api:worker) to parse, extract and index the uploaded papers"
+        )
+    return summary
+
+
+def _seed_command(arguments: argparse.Namespace, settings: Settings) -> tuple[dict[str, Any], int]:
+    corpus = load_corpus(arguments.corpus)
+    database = Database(settings.database_url, pool_size=2)
+    try:
+        units_of_work = PostgresUnitOfWorkFactory(database.engine)
+        identity = IdentityService(PostgresPrincipalDirectory(database.engine), units_of_work)
+        principal = identity.authenticate(arguments.issuer, arguments.subject)
+        ingestion = IngestionService(
+            units_of_work, blob_store_factory(settings), max_upload_bytes=settings.upload_max_bytes
+        )
+        seeder = CorpusSeeder(
+            identity, ingestion, _paper_source(arguments), max_bytes=settings.upload_max_bytes
+        )
+        report = seeder.seed(
+            principal,
+            corpus,
+            workspace_name=arguments.workspace_name,
+            project_name=arguments.project_name,
+            organization_id=arguments.organization_id,
+            dry_run=arguments.dry_run,
+            limit=arguments.limit,
+            progress=_report_progress,
+        )
+    finally:
+        database.dispose()
+    # Skipped papers are reported, not failures; a run that loaded nothing at all failed.
+    failed = not report.dry_run and report.loaded == 0
+    return _seed_summary(report), 1 if failed else 0
+
+
+def _reingest_summary(outcomes: Sequence[ReingestOutcome]) -> dict[str, Any]:
+    queued = [outcome for outcome in outcomes if outcome.job is not None]
+    summary: dict[str, Any] = {
+        "queued": len(queued),
+        "skipped": len(outcomes) - len(queued),
+        "papers": [
+            {
+                "paper_id": str(outcome.paper_id),
+                "title": outcome.paper_title,
+                "paper_version_id": str(outcome.version_id),
+                "job_id": str(outcome.job.id) if outcome.job else None,
+                "skipped_reason": outcome.skipped_reason,
+            }
+            for outcome in outcomes
+        ],
+    }
+    if queued:
+        summary["next"] = "run the worker (pnpm api:worker) to process the queued jobs"
+    return summary
+
+
+def _reingest_command(arguments: argparse.Namespace, settings: Settings) -> dict[str, Any]:
+    if arguments.limit is not None and arguments.limit < 1:
+        raise InvalidInputError("--limit must be at least 1")
+    database = Database(settings.database_url, pool_size=2)
+    try:
+        units_of_work = PostgresUnitOfWorkFactory(database.engine)
+        identity = IdentityService(PostgresPrincipalDirectory(database.engine), units_of_work)
+        principal = identity.authenticate(arguments.issuer, arguments.subject)
+        ingestion = IngestionService(
+            units_of_work, blob_store_factory(settings), max_upload_bytes=settings.upload_max_bytes
+        )
+        outcomes = ingestion.reingest_workspace(
+            principal, arguments.workspace_id, limit=arguments.limit
+        )
+    finally:
+        database.dispose()
+    return _reingest_summary(outcomes)
+
+
 def _tenant_command(arguments: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if arguments.command in _GRAPH_COMMANDS:
         return _graph_command(arguments, settings)
@@ -308,6 +475,22 @@ def _tenant_command(arguments: argparse.Namespace, settings: Settings) -> dict[s
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     settings = get_settings()
+    if arguments.command == "seed-corpus":
+        try:
+            summary, status = _seed_command(arguments, settings)
+        except DomainError as error:
+            sys.stderr.write(f"error: {error.detail}\n")
+            return 1
+        sys.stdout.write(json.dumps(summary, indent=2) + "\n")
+        return status
+    if arguments.command == "reingest":
+        try:
+            result = _reingest_command(arguments, settings)
+        except DomainError as error:
+            sys.stderr.write(f"error: {error.detail}\n")
+            return 1
+        sys.stdout.write(json.dumps(result, indent=2) + "\n")
+        return 0
     if arguments.command in _TENANT_COMMANDS:
         try:
             result = _tenant_command(arguments, settings)

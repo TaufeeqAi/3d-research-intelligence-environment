@@ -4,15 +4,53 @@ import type {
   ConflictEvidence,
   ConflictType,
 } from "@research/api-client";
-import { Notice, StatusBadge } from "@research/ui";
+import {
+  Badge,
+  Button,
+  cn,
+  Field,
+  Notice,
+  Select,
+  Spinner,
+  StatusBadge,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
+  toast,
+  type BadgeTone,
+} from "@research/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  Ban,
+  Bot,
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  FileText,
+  Gavel,
+  History as HistoryIcon,
+  Lightbulb,
+  ListChecks,
+  PencilLine,
+  Play,
+  Quote,
+  RefreshCw,
+  Scale,
+  UserCheck,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { EvidenceLink } from "../../components/EvidenceLink";
 import { ActionError, QueryState } from "../../components/QueryState";
 import { unwrap } from "../../lib/api";
-import { formatDate, humanize } from "../../lib/format";
+import { formatDate, humanize, plural } from "../../lib/format";
 import { useCan } from "../../lib/hooks";
 import { paths } from "../../routes";
 import { useApi } from "../../session";
@@ -27,6 +65,7 @@ import {
   sideSummary,
   type SideSummary,
 } from "./labels";
+import { BackLink, Fact, Facts, Meta, Passage, Section } from "./parts";
 
 function SideCard({
   workspaceId,
@@ -38,103 +77,185 @@ function SideCard({
   side: SideSummary;
 }) {
   return (
-    <section className="card" aria-label={`Side ${letter}`}>
-      <p className="small-heading no-margin">
-        Side {letter} · {humanize(side.type)}
-      </p>
-      <p className="card__title">{side.label}</p>
-      {side.paperId && side.paperTitle ? (
-        <p className="small no-margin">
-          <Link
-            to={paths.paper(workspaceId, side.paperId, {
-              version: side.paperVersionId ?? undefined,
-            })}
-          >
-            {side.paperTitle}
-          </Link>
-          {side.versionLabel ? <span className="muted"> · {side.versionLabel}</span> : null}
+    <section
+      aria-label={`Side ${letter}`}
+      className="flex min-w-0 flex-col rounded-xl border border-border bg-surface shadow-card"
+    >
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
+        <span
+          aria-hidden="true"
+          className="inline-flex size-6 items-center justify-center rounded-md bg-accent text-xs font-semibold text-accent-fg"
+        >
+          {letter}
+        </span>
+        <span className="text-xs font-medium tracking-wide text-fg-muted uppercase">
+          Side {letter} · {humanize(side.type)}
+        </span>
+      </div>
+      <div className="grid gap-3 px-5 py-4">
+        <p className="m-0 text-[0.9375rem] leading-snug font-semibold break-words text-fg">
+          {side.label}
         </p>
-      ) : (
-        <p className="muted small no-margin">Asserted in this project</p>
-      )}
-      {side.details.length > 0 ? (
-        <dl className="conditions">
-          {side.details.map((detail) => (
-            <div key={detail.label}>
-              <dt>{detail.label}</dt>
-              <dd>{detail.value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+        {side.paperId && side.paperTitle ? (
+          <p className="m-0 flex items-start gap-1.5 text-[0.8125rem]">
+            <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-fg-subtle" />
+            <span className="min-w-0 break-words">
+              <Link
+                to={paths.paper(workspaceId, side.paperId, {
+                  version: side.paperVersionId ?? undefined,
+                })}
+              >
+                {side.paperTitle}
+              </Link>
+              {side.versionLabel ? (
+                <span className="text-fg-subtle"> · {side.versionLabel}</span>
+              ) : null}
+            </span>
+          </p>
+        ) : (
+          <p className="m-0 flex items-center gap-1.5 text-[0.8125rem] text-fg-muted">
+            <UserRound aria-hidden="true" className="size-4 text-fg-subtle" />
+            Asserted in this project
+          </p>
+        )}
+        {side.details.length > 0 ? (
+          <Facts className="border-t border-border pt-3">
+            {side.details.map((detail) => (
+              <Fact key={detail.label} label={detail.label}>
+                {detail.value}
+              </Fact>
+            ))}
+          </Facts>
+        ) : null}
+      </div>
     </section>
   );
 }
 
 type Comparison = "matching" | "differing" | "unknown";
 
-const COMPARISON: Record<Comparison, string> = {
-  matching: "Match",
-  differing: "Differ",
-  unknown: "Unknown on a side",
+const COMPARISON: Record<
+  Comparison,
+  { label: string; group: string; tone: BadgeTone; icon: LucideIcon; row?: string }
+> = {
+  differing: {
+    label: "Differ",
+    group: "Conditions that differ",
+    tone: "danger",
+    icon: CircleX,
+    row: "bg-danger-soft/40",
+  },
+  unknown: {
+    label: "Unknown on a side",
+    group: "Conditions one side does not report",
+    tone: "warning",
+    icon: CircleHelp,
+    row: "bg-warning-soft/30",
+  },
+  matching: {
+    label: "Match",
+    group: "Conditions that match",
+    tone: "success",
+    icon: CircleCheck,
+  },
 };
 
+const COMPARISON_ORDER: Comparison[] = ["differing", "unknown", "matching"];
+
 function ConditionTable({ assessment }: { assessment: ConflictAssessmentDetail }) {
-  const rows: { row: ConditionRow; comparison: Comparison }[] = [
-    ...assessment.differing_conditions.map((row) => ({ row, comparison: "differing" as const })),
-    ...assessment.unknown_conditions.map((row) => ({ row, comparison: "unknown" as const })),
-    ...assessment.matching_conditions.map((row) => ({ row, comparison: "matching" as const })),
-  ];
-  if (rows.length === 0) {
-    return <p className="muted">Neither side records a condition the rules compare.</p>;
+  const groups: Record<Comparison, ConditionRow[]> = {
+    differing: assessment.differing_conditions,
+    unknown: assessment.unknown_conditions,
+    matching: assessment.matching_conditions,
+  };
+  const total = COMPARISON_ORDER.reduce((sum, key) => sum + groups[key].length, 0);
+  if (total === 0) {
+    return (
+      <p className="m-0 px-5 py-4 text-[0.8125rem] text-fg-muted">
+        Neither side records a condition the rules compare.
+      </p>
+    );
   }
   return (
-    <div className="table-wrap">
-      <table className="table">
-        <caption className="visually-hidden">
+    <>
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
+        {COMPARISON_ORDER.map((key) => {
+          const { icon: Icon, tone, group } = COMPARISON[key];
+          return (
+            <Badge key={key} tone={groups[key].length > 0 ? tone : "outline"}>
+              <Icon aria-hidden="true" />
+              {group}: {groups[key].length}
+            </Badge>
+          );
+        })}
+      </div>
+      <Table>
+        <caption className="sr-only">
           Conditions of the two sides: which match, which differ and which one side does not report
         </caption>
-        <thead>
+        <TableHeader>
           <tr>
-            <th scope="col">Condition</th>
-            <th scope="col">Side A</th>
-            <th scope="col">Side B</th>
-            <th scope="col">Comparison</th>
+            <TableHead scope="col">Condition</TableHead>
+            <TableHead scope="col">Side A</TableHead>
+            <TableHead scope="col">Side B</TableHead>
+            <TableHead scope="col">Comparison</TableHead>
           </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ row, comparison }) => (
-            <tr key={`${comparison}-${row.key}`}>
-              <th scope="row" className="capitalize">
-                {humanize(row.key)}
-                {row.key_condition ? <span className="tag">key</span> : null}
-              </th>
-              <td>{conditionValueText(row.a)}</td>
-              <td>{conditionValueText(row.b)}</td>
-              <td
-                className={
-                  comparison === "differing"
-                    ? "cell--differs"
-                    : comparison === "unknown"
-                      ? "cell--unconfirmed"
-                      : undefined
-                }
-              >
-                {COMPARISON[comparison]}
-                {row.inferred_difference ? (
-                  <div className="muted small">
-                    Inferred values differ; inferred values never decide.
-                  </div>
-                ) : null}
-                {row.confirmed === false ? (
-                  <div className="muted small">Not confirmed by a reviewer.</div>
-                ) : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        </TableHeader>
+        {COMPARISON_ORDER.filter((key) => groups[key].length > 0).map((key) => {
+          const { label, group, tone, icon: Icon, row: rowClass } = COMPARISON[key];
+          return (
+            <TableBody key={key}>
+              <tr className="border-b border-border bg-surface-2/60">
+                <th
+                  scope="rowgroup"
+                  colSpan={4}
+                  className="px-5 py-1.5 text-left text-xs font-semibold text-fg-muted"
+                >
+                  {group} ({groups[key].length})
+                </th>
+              </tr>
+              {groups[key].map((row) => (
+                <TableRow key={`${key}-${row.key}`} className={rowClass}>
+                  <TableHead
+                    scope="row"
+                    className="h-auto py-2.5 align-top text-[0.8125rem] font-medium whitespace-normal text-fg capitalize"
+                  >
+                    {humanize(row.key)}
+                    {row.key_condition ? (
+                      <Badge tone="accent" className="ml-2 normal-case">
+                        key
+                      </Badge>
+                    ) : null}
+                  </TableHead>
+                  <TableCell className="align-top break-words">
+                    {conditionValueText(row.a)}
+                  </TableCell>
+                  <TableCell className="align-top break-words">
+                    {conditionValueText(row.b)}
+                  </TableCell>
+                  <TableCell className="align-top">
+                    <Badge tone={tone}>
+                      <Icon aria-hidden="true" />
+                      {label}
+                    </Badge>
+                    {row.inferred_difference ? (
+                      <div className="mt-1 text-xs text-fg-subtle">
+                        Inferred values differ; inferred values never decide.
+                      </div>
+                    ) : null}
+                    {row.confirmed === false ? (
+                      <div className="mt-1 text-xs text-fg-subtle">
+                        Not confirmed by a reviewer.
+                      </div>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          );
+        })}
+      </Table>
+    </>
   );
 }
 
@@ -148,24 +269,30 @@ function EvidenceList({
   letter: "A" | "B";
 }) {
   return (
-    <section aria-label={`Evidence of side ${letter}`}>
-      <h4 className="small-heading">Side {letter}</h4>
+    <section aria-label={`Evidence of side ${letter}`} className="min-w-0">
+      <h4 className="m-0 mb-3 flex items-center gap-2 text-xs font-semibold tracking-wide text-fg-muted uppercase">
+        <span
+          aria-hidden="true"
+          className="inline-flex size-5 items-center justify-center rounded bg-surface-3 text-[0.6875rem] text-fg"
+        >
+          {letter}
+        </span>
+        Side {letter}
+      </h4>
       {items.length === 0 ? (
-        <p className="muted small">No evidence span is linked.</p>
+        <p className="m-0 text-[0.8125rem] text-fg-muted">No evidence span is linked.</p>
       ) : (
-        <ul className="evidence-list">
+        <ul className="m-0 grid list-none gap-3 p-0">
           {items.map((item) => (
-            <li key={item.id} className="evidence-card">
-              <blockquote className="source__passage">
-                {item.exact_text ?? "Passage not available"}
-              </blockquote>
-              <div className="source__foot">
-                <span className="muted small">
+            <li key={item.id} className="grid gap-2 rounded-lg border border-border p-3">
+              <Passage>{item.exact_text ?? "Passage not available"}</Passage>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Meta className="min-w-0 break-words">
                   {item.evidence_role === "support" ? "States this side" : "States a condition"}
                   {item.paper_title ? ` · ${item.paper_title}` : ""}
                   {item.version_label ? `, ${item.version_label}` : ""}
                   {item.page_start ? `, page ${item.page_start}` : ""}
-                </span>
+                </Meta>
                 <EvidenceLink workspaceId={workspaceId} spanId={item.span_id} />
               </div>
             </li>
@@ -187,40 +314,64 @@ function History({
 }) {
   const history = useConflictHistory(workspaceId, projectId, assessment.id);
   return (
-    <section aria-labelledby="history-heading" className="section">
-      <h3 id="history-heading">History</h3>
+    <Section
+      title="History"
+      icon={HistoryIcon}
+      description="Every revision is kept; a revised decision opens a new one."
+    >
       <QueryState query={history} what="history">
         {({ items }) => (
-          <ol className="item-list">
+          <ol className="relative m-0 grid list-none gap-5 border-l border-border p-0 pl-6">
             {items.map((revision) => {
               const status = CONFLICT_STATUS[revision.status];
               const current = revision.id === assessment.id;
               return (
-                <li key={revision.id} className="item" aria-current={current ? "true" : undefined}>
-                  <div className="item__meta">
+                <li
+                  key={revision.id}
+                  className="relative min-w-0"
+                  aria-current={current ? "true" : undefined}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute top-1 -left-[1.9rem] size-3 rounded-full border-2 border-surface",
+                      current ? "bg-accent" : "bg-border-strong",
+                    )}
+                  />
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                     {revision.conflict_type ? (
-                      <span className="small">{CONFLICT_TYPE[revision.conflict_type]}</span>
+                      <span className="text-[0.8125rem] font-medium text-fg">
+                        {CONFLICT_TYPE[revision.conflict_type]}
+                      </span>
                     ) : null}
-                    <span className="muted small">
+                    {revision.is_current ? <Badge tone="accent">current</Badge> : null}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Meta>
                       opened {formatDate(revision.created_at)}
                       {revision.decided_at ? ` · decided ${formatDate(revision.decided_at)}` : ""}
-                    </span>
+                    </Meta>
                     {current ? (
-                      <strong className="small">This revision</strong>
+                      <strong className="text-xs font-semibold text-fg">This revision</strong>
                     ) : (
                       <Link
                         to={paths.conflict(workspaceId, projectId, revision.id)}
-                        className="small"
+                        className="text-xs font-medium"
                       >
                         Open this revision
                       </Link>
                     )}
-                    {revision.is_current ? <span className="tag">current</span> : null}
                   </div>
-                  {revision.decision ? <p className="no-margin">{revision.decision}</p> : null}
+                  {revision.decision ? (
+                    <p className="m-0 mt-2 text-[0.8125rem] break-words text-fg">
+                      {revision.decision}
+                    </p>
+                  ) : null}
                   {revision.decision_rationale ? (
-                    <p className="muted small no-margin">{revision.decision_rationale}</p>
+                    <p className="m-0 mt-1 text-xs break-words text-fg-muted">
+                      {revision.decision_rationale}
+                    </p>
                   ) : null}
                 </li>
               );
@@ -228,11 +379,19 @@ function History({
           </ol>
         )}
       </QueryState>
-    </section>
+    </Section>
   );
 }
 
 type Action = "refresh" | "revise" | "start-review" | "assess" | "dismiss";
+
+const DONE: Record<Action, string> = {
+  refresh: "Analysed again with current data",
+  revise: "A new revision is open for review",
+  "start-review": "Review started",
+  assess: "Decision recorded",
+  dismiss: "Candidate dismissed",
+};
 
 function Decide({
   workspaceId,
@@ -307,9 +466,10 @@ function Decide({
           );
       }
     },
-    onSuccess: (detail) => {
+    onSuccess: (detail, action) => {
       void queryClient.invalidateQueries({ queryKey: keys.conflicts(workspaceId, projectId) });
       queryClient.setQueryData(keys.conflict(workspaceId, projectId, detail.id), detail);
+      toast.success(DONE[action]);
       if (detail.id !== assessment.id)
         void navigate(paths.conflict(workspaceId, projectId, detail.id));
     },
@@ -327,6 +487,7 @@ function Decide({
       ),
     onSuccess: (hypothesis) => {
       void queryClient.invalidateQueries({ queryKey: keys.hypotheses(workspaceId, projectId) });
+      toast.success("Hypothesis drafted", { description: "A person checks it before review." });
       void navigate(paths.hypothesis(workspaceId, projectId, hypothesis.id));
     },
   });
@@ -342,6 +503,7 @@ function Decide({
   const canReview = can("review");
   const final = assessment.status === "assessed" || assessment.status === "dismissed";
   const busy = act.isPending;
+  const pending = (action: Action) => busy && act.variables === action;
   if (!assessment.is_current) {
     return (
       <Notice tone="info" title="A later revision replaced this assessment">
@@ -350,120 +512,129 @@ function Decide({
     );
   }
   if (!canWrite && !canReview) return null;
+  const assessing = canReview && assessment.status === "under_review";
+  const dismissing = canReview && !final;
   return (
-    <section aria-labelledby="decide-heading" className="section">
-      <h3 id="decide-heading">Decide</h3>
-      <ActionError error={act.error} onReload={reloading(act, onReload)} />
-      <div className="actions">
-        {canReview && assessment.status === "candidate" ? (
-          <button
-            type="button"
-            className="button button--primary"
-            disabled={busy}
-            onClick={() => act.mutate("start-review")}
-          >
-            Start review
-          </button>
-        ) : null}
-        {canWrite && !final ? (
-          <button
-            type="button"
-            className="button"
-            disabled={busy}
-            onClick={() => act.mutate("refresh")}
-          >
-            Analyse again with current data
-          </button>
-        ) : null}
-        {canWrite && final ? (
-          <button
-            type="button"
-            className="button"
-            disabled={busy}
-            onClick={() => act.mutate("revise")}
-          >
-            Revise this decision
-          </button>
-        ) : null}
-        {canWrite ? (
-          <button
-            type="button"
-            className="button"
-            disabled={draft.isPending}
-            onClick={() => draft.mutate()}
-          >
-            Draft a hypothesis that explains it
-          </button>
+    <Section
+      title="Decide"
+      icon={Gavel}
+      description={
+        final
+          ? "The decision is recorded. Revising it opens a new revision and keeps this one."
+          : "A reviewer decides the type and writes the conclusion; the rules only propose."
+      }
+    >
+      <div className="grid gap-4">
+        <ActionError error={act.error} onReload={reloading(act, onReload)} />
+        <div className="flex flex-wrap items-center gap-2">
+          {canReview && assessment.status === "candidate" ? (
+            <Button variant="primary" disabled={busy} onClick={() => act.mutate("start-review")}>
+              {pending("start-review") ? <Spinner className="text-current" /> : <Play />}
+              Start review
+            </Button>
+          ) : null}
+          {canWrite && !final ? (
+            <Button disabled={busy} onClick={() => act.mutate("refresh")}>
+              {pending("refresh") ? <Spinner /> : <RefreshCw />}
+              Analyse again with current data
+            </Button>
+          ) : null}
+          {canWrite && final ? (
+            <Button disabled={busy} onClick={() => act.mutate("revise")}>
+              {pending("revise") ? <Spinner /> : <PencilLine />}
+              Revise this decision
+            </Button>
+          ) : null}
+          {canWrite ? (
+            <Button variant="soft" disabled={draft.isPending} onClick={() => draft.mutate()}>
+              {draft.isPending ? <Spinner className="text-current" /> : <Lightbulb />}
+              Draft a hypothesis that explains it
+            </Button>
+          ) : null}
+        </div>
+        <ActionError error={draft.error} />
+        {assessing || dismissing ? (
+          <div className={cn("grid gap-4", assessing && dismissing && "lg:grid-cols-[3fr_2fr]")}>
+            {assessing ? (
+              <form
+                className="grid content-start gap-4 rounded-lg border border-border bg-surface-2/40 p-4"
+                onSubmit={submit("assess")}
+                aria-label="Assess the conflict"
+              >
+                <p className="m-0 flex items-center gap-2 text-[0.8125rem] font-semibold text-fg">
+                  <Scale aria-hidden="true" className="size-4 text-accent" />
+                  Record a decision
+                </p>
+                <Field id="assess-type" label="Conflict type">
+                  <Select
+                    value={type}
+                    onChange={(event) => setType(event.target.value as ConflictType)}
+                  >
+                    {CONFLICT_TYPES.map((option) => (
+                      <option key={option} value={option}>
+                        {CONFLICT_TYPE[option]}
+                        {option === assessment.proposed_type ? " (proposed by the rules)" : ""}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field id="assess-decision" label="Conclusion">
+                  <Textarea
+                    rows={3}
+                    required
+                    value={decision}
+                    onChange={(event) => setDecision(event.target.value)}
+                  />
+                </Field>
+                <Field id="assess-rationale" label="Rationale (optional)">
+                  <Textarea
+                    rows={3}
+                    value={rationale}
+                    onChange={(event) => setRationale(event.target.value)}
+                  />
+                </Field>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="submit" variant="primary" disabled={busy || !decision.trim()}>
+                    {pending("assess") ? <Spinner className="text-current" /> : <Gavel />}
+                    Record the decision
+                  </Button>
+                </div>
+              </form>
+            ) : null}
+            {dismissing ? (
+              <form
+                className="grid content-start gap-4 rounded-lg border border-danger/25 bg-danger-soft/30 p-4"
+                onSubmit={submit("dismiss")}
+                aria-label="Dismiss the candidate"
+              >
+                <p className="m-0 flex items-center gap-2 text-[0.8125rem] font-semibold text-fg">
+                  <Ban aria-hidden="true" className="size-4 text-danger" />
+                  Not worth a decision?
+                </p>
+                <Field id="dismiss-rationale" label="Why it is not worth assessing">
+                  <Textarea
+                    rows={2}
+                    required
+                    value={dismissal}
+                    onChange={(event) => setDismissal(event.target.value)}
+                  />
+                </Field>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="submit"
+                    variant="danger-outline"
+                    disabled={busy || !dismissal.trim()}
+                  >
+                    {pending("dismiss") ? <Spinner className="text-current" /> : <Ban />}
+                    Dismiss
+                  </Button>
+                </div>
+              </form>
+            ) : null}
+          </div>
         ) : null}
       </div>
-      <ActionError error={draft.error} />
-      {canReview && assessment.status === "under_review" ? (
-        <form className="form card" onSubmit={submit("assess")} aria-label="Assess the conflict">
-          <div className="field">
-            <label htmlFor="assess-type">Conflict type</label>
-            <select
-              id="assess-type"
-              value={type}
-              onChange={(event) => setType(event.target.value as ConflictType)}
-            >
-              {CONFLICT_TYPES.map((option) => (
-                <option key={option} value={option}>
-                  {CONFLICT_TYPE[option]}
-                  {option === assessment.proposed_type ? " (proposed by the rules)" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="assess-decision">Conclusion</label>
-            <textarea
-              id="assess-decision"
-              rows={3}
-              required
-              value={decision}
-              onChange={(event) => setDecision(event.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="assess-rationale">Rationale (optional)</label>
-            <textarea
-              id="assess-rationale"
-              rows={3}
-              value={rationale}
-              onChange={(event) => setRationale(event.target.value)}
-            />
-          </div>
-          <div className="actions">
-            <button
-              type="submit"
-              className="button button--primary"
-              disabled={busy || !decision.trim()}
-            >
-              Record the decision
-            </button>
-          </div>
-        </form>
-      ) : null}
-      {canReview && !final ? (
-        <form className="form card" onSubmit={submit("dismiss")} aria-label="Dismiss the candidate">
-          <div className="field">
-            <label htmlFor="dismiss-rationale">Why it is not worth assessing</label>
-            <textarea
-              id="dismiss-rationale"
-              rows={2}
-              required
-              value={dismissal}
-              onChange={(event) => setDismissal(event.target.value)}
-            />
-          </div>
-          <div className="actions">
-            <button type="submit" className="button" disabled={busy || !dismissal.trim()}>
-              Dismiss
-            </button>
-          </div>
-        </form>
-      ) : null}
-    </section>
+    </Section>
   );
 }
 
@@ -478,10 +649,8 @@ export function ConflictPage() {
   const conflict = useConflict(workspaceId, project.id, assessmentId);
 
   return (
-    <section aria-labelledby="conflict-heading" className="section">
-      <p className="small no-margin">
-        <Link to={paths.conflicts(workspaceId, project.id)}>All conflicts</Link>
-      </p>
+    <section aria-labelledby="conflict-heading" className="grid gap-6">
+      <BackLink to={paths.conflicts(workspaceId, project.id)}>All conflicts</BackLink>
       <QueryState query={conflict} what="conflict assessment">
         {(assessment) => {
           const a = sideSummary(assessment, "a");
@@ -489,37 +658,70 @@ export function ConflictPage() {
           const status = CONFLICT_STATUS[assessment.status];
           const evidenceA = assessment.evidence.filter((item) => item.side === "a");
           const evidenceB = assessment.evidence.filter((item) => item.side === "b");
+          const rules =
+            typeof assessment.analysis["rules"] === "string"
+              ? String(assessment.analysis["rules"])
+              : null;
+          const OriginIcon = assessment.origin === "system_detected" ? Bot : UserRound;
           return (
-            <div className="stack">
-              <h2 id="conflict-heading">
-                {a.label} <span className="muted">versus</span> {b.label}
-              </h2>
-              <div className="item__meta">
-                <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-                <span className="muted small">
-                  {CONFLICT_ORIGIN[assessment.origin]} · opened {formatDate(assessment.created_at)}
-                  {assessment.revisions > 1 ? ` · revision ${assessment.revisions}` : ""}
-                </span>
-              </div>
-              <dl className="conditions" aria-label="Conflict type">
-                <div>
-                  <dt>Proposed by the rules</dt>
-                  <dd>
-                    {assessment.proposed_type
-                      ? CONFLICT_TYPE[assessment.proposed_type]
-                      : "No proposal"}
-                    {typeof assessment.analysis["rules"] === "string" ? (
-                      <span className="muted small"> ({String(assessment.analysis["rules"])})</span>
-                    ) : null}
-                  </dd>
+            <div className="grid gap-6">
+              <div className="grid gap-2">
+                <h2
+                  id="conflict-heading"
+                  className="m-0 line-clamp-3 text-lg leading-snug font-semibold tracking-tight break-words text-fg"
+                >
+                  {a.label} <span className="font-normal text-fg-subtle">versus</span> {b.label}
+                </h2>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                  <Badge tone="outline">
+                    <OriginIcon aria-hidden="true" />
+                    {CONFLICT_ORIGIN[assessment.origin]}
+                  </Badge>
+                  <Meta>
+                    opened {formatDate(assessment.created_at)}
+                    {assessment.revisions > 1 ? ` · revision ${assessment.revisions}` : ""}
+                  </Meta>
                 </div>
-                <div>
-                  <dt>Decided by a reviewer</dt>
-                  <dd>
-                    {assessment.conflict_type
-                      ? CONFLICT_TYPE[assessment.conflict_type]
-                      : "Not decided yet"}
-                  </dd>
+              </div>
+              <dl aria-label="Conflict type" className="m-0 grid gap-4 sm:grid-cols-2">
+                <div className="flex items-start gap-3 rounded-xl border border-border bg-surface px-4 py-3 shadow-card">
+                  <Bot aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-fg-subtle" />
+                  <div className="min-w-0">
+                    <dt className="text-xs font-medium text-fg-muted">Proposed by the rules</dt>
+                    <dd className="m-0 mt-0.5 text-[0.9375rem] font-semibold break-words text-fg">
+                      {assessment.proposed_type
+                        ? CONFLICT_TYPE[assessment.proposed_type]
+                        : "No proposal"}
+                      {rules ? (
+                        <span className="text-xs font-normal text-fg-subtle"> ({rules})</span>
+                      ) : null}
+                    </dd>
+                  </div>
+                </div>
+                <div
+                  className={cn(
+                    "flex items-start gap-3 rounded-xl border px-4 py-3 shadow-card",
+                    assessment.conflict_type
+                      ? "border-success/30 bg-success-soft/50"
+                      : "border-dashed border-border-strong bg-surface",
+                  )}
+                >
+                  <UserCheck
+                    aria-hidden="true"
+                    className={cn(
+                      "mt-0.5 size-5 shrink-0",
+                      assessment.conflict_type ? "text-success" : "text-fg-subtle",
+                    )}
+                  />
+                  <div className="min-w-0">
+                    <dt className="text-xs font-medium text-fg-muted">Decided by a reviewer</dt>
+                    <dd className="m-0 mt-0.5 text-[0.9375rem] font-semibold break-words text-fg">
+                      {assessment.conflict_type
+                        ? CONFLICT_TYPE[assessment.conflict_type]
+                        : "Not decided yet"}
+                    </dd>
+                  </div>
                 </div>
               </dl>
               {assessment.decision ? (
@@ -527,45 +729,81 @@ export function ConflictPage() {
                   tone={assessment.status === "dismissed" ? "info" : "success"}
                   title={assessment.status === "dismissed" ? "Dismissed" : "Decision"}
                 >
-                  <p className="no-margin">{assessment.decision}</p>
+                  <p className="m-0 break-words text-fg">{assessment.decision}</p>
                   {assessment.decision_rationale ? (
-                    <p className="muted small no-margin">{assessment.decision_rationale}</p>
+                    <p className="m-0 mt-1 text-[0.8125rem] break-words">
+                      {assessment.decision_rationale}
+                    </p>
                   ) : null}
                   {assessment.decided_at ? (
-                    <p className="muted small no-margin">{formatDate(assessment.decided_at)}</p>
+                    <p className="m-0 mt-1 text-xs text-fg-subtle">
+                      {formatDate(assessment.decided_at)}
+                    </p>
                   ) : null}
                 </Notice>
               ) : null}
-              <div className="grid-2">
+              <div className="grid gap-6 lg:grid-cols-2">
                 <SideCard workspaceId={workspaceId} letter="A" side={a} />
                 <SideCard workspaceId={workspaceId} letter="B" side={b} />
               </div>
-              <section aria-labelledby="conditions-heading" className="section">
-                <h3 id="conditions-heading">Conditions</h3>
+              <Section
+                title="Conditions"
+                icon={ListChecks}
+                description="How the settings of the two sides compare. A difference in a key condition can explain a disagreement."
+                flush
+              >
                 <ConditionTable assessment={assessment} />
-              </section>
-              <section aria-labelledby="explanations-heading" className="section">
-                <h3 id="explanations-heading">What else could explain it</h3>
+              </Section>
+              <Section
+                title="What else could explain it"
+                icon={Lightbulb}
+                description={
+                  assessment.alternative_explanations.length > 0
+                    ? `${plural(assessment.alternative_explanations.length, "explanation")} offered by the rules.`
+                    : undefined
+                }
+                flush={assessment.alternative_explanations.length > 0}
+              >
                 {assessment.alternative_explanations.length === 0 ? (
-                  <p className="muted">The rules found no other explanation to offer.</p>
+                  <p className="m-0 text-[0.8125rem] text-fg-muted">
+                    The rules found no other explanation to offer.
+                  </p>
                 ) : (
-                  <ul className="item-list">
+                  <ul className="m-0 list-none divide-y divide-border p-0">
                     {assessment.alternative_explanations.map((explanation, index) => (
-                      <li key={`${explanation.kind}-${index}`} className="item">
-                        <p className="no-margin">{explanation.text}</p>
-                        <p className="muted small no-margin">{humanize(explanation.kind)}</p>
+                      <li
+                        key={`${explanation.kind}-${index}`}
+                        className="flex items-start gap-3 px-5 py-3"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-semibold text-fg-muted"
+                        >
+                          {index + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="m-0 text-[0.8125rem] break-words text-fg">
+                            {explanation.text}
+                          </p>
+                          <Badge tone="neutral" className="mt-1.5">
+                            {humanize(explanation.kind)}
+                          </Badge>
+                        </div>
                       </li>
                     ))}
                   </ul>
                 )}
-              </section>
-              <section aria-labelledby="evidence-heading" className="section">
-                <h3 id="evidence-heading">Evidence</h3>
-                <div className="grid-2">
+              </Section>
+              <Section
+                title="Evidence"
+                icon={Quote}
+                description="The passages each side rests on, with a link to the highlighted span in the PDF."
+              >
+                <div className="grid gap-6 lg:grid-cols-2">
                   <EvidenceList workspaceId={workspaceId} items={evidenceA} letter="A" />
                   <EvidenceList workspaceId={workspaceId} items={evidenceB} letter="B" />
                 </div>
-              </section>
+              </Section>
               <Decide
                 key={assessment.row_version}
                 workspaceId={workspaceId}

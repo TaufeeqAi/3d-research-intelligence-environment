@@ -12,6 +12,7 @@ type Schemas = components["schemas"];
 export type Problem = Schemas["Problem"];
 export type Me = Schemas["Me"];
 export type Workspace = Schemas["Workspace"];
+export type WorkspaceOverview = Schemas["WorkspaceOverview"];
 export type Project = Schemas["Project"];
 export type Paper = Schemas["Paper"];
 export type PaperVersion = Schemas["PaperVersion"];

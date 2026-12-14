@@ -1,0 +1,208 @@
+/*
+ * Design tokens of the research workspace, for Tailwind CSS v4.
+ *
+ * Import after Tailwind:  @import "tailwindcss";  @import "@research/ui/theme.css";
+ * Colours are semantic (surface, fg, accent, success…) so light and dark themes swap values
+ * without changing a component. The dark theme applies under html.dark; the app decides
+ * between light, dark and the system setting (see apps/web/src/lib/theme.ts).
+ */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f2f4f7;
+  --surface-3: #e9ecf1;
+  --border: #e3e6eb;
+  --border-strong: #cfd4dc;
+  --fg: #111827;
+  --fg-muted: #4b5565;
+  --fg-subtle: #6b7383;
+
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-fg: #ffffff;
+  --accent-soft: #eef0ff;
+  --accent-soft-fg: #3730a3;
+
+  --success: #067647;
+  --success-soft: #ebfaf1;
+  --warning: #b54708;
+  --warning-soft: #fff7e6;
+  --danger: #b42318;
+  --danger-soft: #fef1f0;
+  --info: #175cd3;
+  --info-soft: #edf5ff;
+
+  --sidebar: #fbfbfc;
+  --overlay: rgb(15 18 25 / 0.45);
+  --ring: rgb(79 70 229 / 0.45);
+  --highlight: rgb(250 204 21 / 0.38);
+  --highlight-border: #d97706;
+
+  color-scheme: light;
+}
+
+.dark {
+  --background: #0b0d12;
+  --surface: #12151c;
+  --surface-2: #181c25;
+  --surface-3: #212633;
+  --border: #252b37;
+  --border-strong: #353c4b;
+  --fg: #e8eaef;
+  --fg-muted: #a6aebe;
+  --fg-subtle: #7f8899;
+
+  --accent: #8b93ff;
+  --accent-hover: #a9afff;
+  --accent-fg: #0b0d12;
+  --accent-soft: rgb(139 147 255 / 0.14);
+  --accent-soft-fg: #c9ccff;
+
+  --success: #4ad28f;
+  --success-soft: rgb(74 210 143 / 0.12);
+  --warning: #fbb43c;
+  --warning-soft: rgb(251 180 60 / 0.12);
+  --danger: #ff7a70;
+  --danger-soft: rgb(255 122 112 / 0.12);
+  --info: #5fb4ff;
+  --info-soft: rgb(95 180 255 / 0.12);
+
+  --sidebar: #0e1117;
+  --overlay: rgb(0 0 0 / 0.6);
+  --ring: rgb(139 147 255 / 0.5);
+  --highlight: rgb(250 204 21 / 0.28);
+  --highlight-border: #f59e0b;
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-fg: var(--accent-soft-fg);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-sidebar: var(--sidebar);
+  --color-overlay: var(--overlay);
+  --color-ring: var(--ring);
+  --color-highlight: var(--highlight);
+  --color-highlight-border: var(--highlight-border);
+}
+
+@theme {
+  --font-sans:
+    "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    sans-serif;
+  --font-mono:
+    ui-monospace, "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.04);
+  --shadow-pop: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 4px 8px -4px rgb(16 24 40 / 0.08);
+
+  --animate-fade-in: fade-in 120ms ease-out;
+  --animate-pop-in: pop-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-slide-in-right: slide-in-right 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-slide-in-left: slide-in-left 200ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes slide-in-right {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes slide-in-left {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: none;
+    }
+  }
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    border-color: var(--border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    background: var(--background);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--fg);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

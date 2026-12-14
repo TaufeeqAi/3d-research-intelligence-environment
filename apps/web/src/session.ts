@@ -43,7 +43,11 @@ export interface Session {
   /** The development sign-in subject, or null when nobody is signed in. */
   subject: string | null;
   api: ApiClient;
-  signIn(subject: string): void;
+  /**
+   * Checks that the subject names an active registered user, then signs in as them. Rejects
+   * with an ApiError (401 for an unknown subject) or a TypeError when the API is unreachable.
+   */
+  signIn(subject: string): Promise<void>;
   signOut(): void;
 }
 

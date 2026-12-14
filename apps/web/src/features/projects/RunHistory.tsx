@@ -1,12 +1,25 @@
 import type { ResearchRun } from "@research/api-client";
-import { EmptyState, StatusBadge, type StatusTone } from "@research/ui";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  DataTable,
+  EmptyState,
+  StatusBadge,
+  type Column,
+  type StatusTone,
+} from "@research/ui";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, ChevronLeft, ChevronRight, History, MessageSquarePlus } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { QueryState } from "../../components/QueryState";
 import { unwrap } from "../../lib/api";
-import { formatDate, plural } from "../../lib/format";
+import { formatDate, formatRelative, plural } from "../../lib/format";
 import { paths } from "../../routes";
 import { useApi } from "../../session";
 import { AnswerView } from "./AnswerView";
@@ -28,6 +41,53 @@ function runOutcome(run: ResearchRun): { label: string; tone: StatusTone } {
   }
 }
 
+function runColumns(workspaceId: string, projectId: string): Column<ResearchRun>[] {
+  return [
+    {
+      id: "question",
+      header: "Question",
+      rowHeader: true,
+      sortValue: (run) => run.question,
+      className: "min-w-80 max-w-[48rem]",
+      cell: (run) => (
+        <Link
+          to={paths.run(workspaceId, projectId, run.id)}
+          className="line-clamp-2 font-medium text-fg hover:text-accent"
+          title={run.question}
+        >
+          {run.question}
+        </Link>
+      ),
+    },
+    {
+      id: "outcome",
+      header: "Outcome",
+      sortValue: (run) => runOutcome(run).label,
+      cell: (run) => {
+        const outcome = runOutcome(run);
+        return <StatusBadge tone={outcome.tone}>{outcome.label}</StatusBadge>;
+      },
+    },
+    {
+      id: "sources",
+      header: "Sources",
+      align: "right",
+      sortValue: (run) => run.answer?.citations.length,
+      className: "tabular-nums text-fg-muted",
+      cell: (run) => (run.answer ? run.answer.citations.length : "—"),
+    },
+    {
+      id: "asked",
+      header: "Asked",
+      sortValue: (run) => run.created_at,
+      className: "whitespace-nowrap text-fg-muted",
+      cell: (run) => (
+        <span title={formatDate(run.created_at)}>{formatRelative(run.created_at)}</span>
+      ),
+    },
+  ];
+}
+
 export function RunHistory() {
   const { workspaceId, project } = useProject();
   const api = useApi();
@@ -44,61 +104,81 @@ export function RunHistory() {
         }),
       ),
   });
+  const askPath = paths.project(workspaceId, project.id, "ask");
 
   return (
-    <section aria-labelledby="runs-heading" className="section">
-      <h2 id="runs-heading">Saved answers</h2>
-      <p className="muted small">
-        Every question asked in this project is kept with its answer and sources, exactly as given.
-      </p>
-      <QueryState query={runs} what="saved answers">
-        {({ items }) =>
-          items.length === 0 && offset === 0 ? (
-            <EmptyState title="No questions asked yet">
-              <Link to={paths.project(workspaceId, project.id, "ask")}>Ask a question</Link> about
-              the project's papers.
-            </EmptyState>
-          ) : (
-            <>
-              <ul className="item-list">
-                {items.map((run) => {
-                  const outcome = runOutcome(run);
-                  return (
-                    <li key={run.id} className="item">
-                      <Link to={paths.run(workspaceId, project.id, run.id)} className="item__title">
-                        {run.question}
-                      </Link>
-                      <div className="item__meta">
-                        <StatusBadge tone={outcome.tone}>{outcome.label}</StatusBadge>
-                        <span className="muted small">
-                          {formatDate(run.created_at)}
-                          {run.answer ? ` · ${plural(run.answer.citations.length, "source")}` : ""}
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="pager">
-                <button
-                  type="button"
-                  disabled={offset === 0}
-                  onClick={() => setOffset(Math.max(0, offset - PAGE))}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  disabled={items.length < PAGE}
-                  onClick={() => setOffset(offset + PAGE)}
-                >
-                  Next
-                </button>
-              </div>
-            </>
-          )
-        }
-      </QueryState>
+    <section aria-labelledby="runs-heading">
+      <Card>
+        <CardHeader>
+          <div className="min-w-0">
+            <CardTitle id="runs-heading">Saved answers</CardTitle>
+            <CardDescription>
+              Every question asked in this project is kept with its answer and sources, exactly as
+              given.
+            </CardDescription>
+          </div>
+          <Button asChild variant="secondary" size="sm">
+            <Link to={askPath}>
+              <MessageSquarePlus />
+              New question
+            </Link>
+          </Button>
+        </CardHeader>
+        <div className={runs.isSuccess ? undefined : "px-5 py-4"}>
+          <QueryState query={runs} what="saved answers">
+            {({ items }) =>
+              items.length === 0 && offset === 0 ? (
+                <CardContent>
+                  <EmptyState title="No questions asked yet" icon={History}>
+                    <Link to={askPath}>Ask a question</Link> about the project's papers.
+                  </EmptyState>
+                </CardContent>
+              ) : (
+                <>
+                  <DataTable
+                    caption="Saved answers"
+                    columns={runColumns(workspaceId, project.id)}
+                    rows={items}
+                    rowKey={(run) => run.id}
+                    empty={
+                      <p className="m-0 px-5 py-6 text-center text-[0.8125rem] text-fg-muted">
+                        No more saved answers.
+                      </p>
+                    }
+                  />
+                  <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
+                    <p className="m-0 text-xs text-fg-subtle">
+                      {items.length > 0
+                        ? `Showing ${offset + 1}–${offset + items.length}`
+                        : `Nothing past ${plural(offset, "answer")}`}
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={offset === 0}
+                        onClick={() => setOffset(Math.max(0, offset - PAGE))}
+                      >
+                        <ChevronLeft />
+                        Previous
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={items.length < PAGE}
+                        onClick={() => setOffset(offset + PAGE)}
+                      >
+                        Next
+                        <ChevronRight />
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              )
+            }
+          </QueryState>
+        </div>
+      </Card>
     </section>
   );
 }
@@ -119,16 +199,30 @@ export function RunView() {
   });
 
   return (
-    <section aria-labelledby="run-heading" className="section">
-      <p className="small no-margin">
-        <Link to={paths.project(workspaceId, project.id, "runs")}>All saved answers</Link>
-      </p>
+    <section aria-labelledby="run-heading" className="grid gap-4">
+      <div>
+        <Button asChild variant="ghost" size="sm" className="-ml-2">
+          <Link to={paths.project(workspaceId, project.id, "runs")}>
+            <ArrowLeft />
+            All saved answers
+          </Link>
+        </Button>
+      </div>
       <QueryState query={run} what="answer">
         {(data) => (
-          <>
-            <h2 id="run-heading">{data.question}</h2>
-            <AnswerView workspaceId={workspaceId} run={data} projectName={project.name} />
-          </>
+          <Card>
+            <CardHeader>
+              <h2
+                id="run-heading"
+                className="m-0 max-w-[80ch] text-lg leading-snug font-semibold text-balance text-fg"
+              >
+                {data.question}
+              </h2>
+            </CardHeader>
+            <CardContent className="py-5">
+              <AnswerView workspaceId={workspaceId} run={data} projectName={project.name} />
+            </CardContent>
+          </Card>
         )}
       </QueryState>
     </section>

@@ -7,6 +7,7 @@ from app.application.ports import PrincipalDirectory, UnitOfWorkFactory
 from app.domain.common.errors import InvalidInputError, NotFoundError, UnauthenticatedError
 from app.domain.common.ids import new_id
 from app.domain.identity.models import Principal, Project, ProjectPaper, Workspace
+from app.domain.identity.overview import WorkspaceOverview
 from app.domain.identity.policy import Permission, authorize
 from app.domain.library.identifiers import PaperIdentifier
 from app.domain.library.models import Paper
@@ -48,6 +49,12 @@ class IdentityService:
     def get_workspace(self, principal: Principal, workspace_id: UUID) -> Workspace:
         with self._uow.begin(principal.tenant_id) as uow:
             return open_workspace(uow, principal, workspace_id, Permission.READ)
+
+    def workspace_overview(self, principal: Principal, workspace_id: UUID) -> WorkspaceOverview:
+        """How much the workspace holds and what waits for people, in one read."""
+        with self._uow.begin(principal.tenant_id) as uow:
+            open_workspace(uow, principal, workspace_id, Permission.READ)
+            return uow.overview.workspace_overview(workspace_id)
 
     def create_workspace(self, principal: Principal, organization_id: UUID, name: str) -> Workspace:
         authorize(principal, organization_id, Permission.MANAGE_WORKSPACES)

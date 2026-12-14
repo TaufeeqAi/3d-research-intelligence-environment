@@ -90,6 +90,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workspace Overview
+         * @description Counts of the workspace's papers, ingestion, extracted records and open work.
+         */
+        get: operations["getWorkspaceOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/projects": {
         parameters: {
             query?: never;
@@ -5285,6 +5305,46 @@ export interface components {
             /** Items */
             items: components["schemas"]["Workspace"][];
         };
+        /**
+         * WorkspaceOverview
+         * @description How much a workspace holds, and what waits for people. Each map lists only the
+         *     statuses that occur. Ingestion counts the latest job of each paper version; claims, results
+         *     and relationships count current records; conflicts count current assessments.
+         */
+        WorkspaceOverview: {
+            /** Papers */
+            papers: number;
+            /** Paper Versions */
+            paper_versions: number;
+            /** Projects */
+            projects: number;
+            /** Entities */
+            entities: number;
+            /** Ingestion */
+            ingestion: {
+                [key: string]: number;
+            };
+            /** Claims */
+            claims: {
+                [key: string]: number;
+            };
+            /** Results */
+            results: {
+                [key: string]: number;
+            };
+            /** Relationships */
+            relationships: {
+                [key: string]: number;
+            };
+            /** Conflicts */
+            conflicts: {
+                [key: string]: number;
+            };
+            /** Hypotheses */
+            hypotheses: {
+                [key: string]: number;
+            };
+        };
     };
     responses: never;
     parameters: never;
@@ -5560,6 +5620,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getWorkspaceOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOverview"];
                 };
             };
             /** @description Not authenticated */

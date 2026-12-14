@@ -348,6 +348,18 @@ class PostgresLibraryRepository:
         )
         return changed.rowcount == 1
 
+    def fill_paper_year(self, workspace_id: UUID, paper_id: UUID, year: int) -> bool:
+        changed = self._connection.execute(
+            update(papers)
+            .where(
+                papers.c.workspace_id == workspace_id,
+                papers.c.id == paper_id,
+                papers.c.year.is_(None),
+            )
+            .values(year=year)
+        )
+        return changed.rowcount == 1
+
     def add_authors(
         self, paper_id: UUID, tenant_id: UUID, workspace_id: UUID, names: Sequence[str]
     ) -> int:

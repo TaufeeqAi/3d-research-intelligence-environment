@@ -1,3 +1,5 @@
+import { EmptyState } from "@research/ui";
+import { Compass } from "lucide-react";
 import { Link, Navigate, Route, Routes } from "react-router";
 
 import { AppShell, RequireSession } from "./components/AppShell";
@@ -11,6 +13,7 @@ import { EntitiesPage } from "./features/entities/EntitiesPage";
 import { EntityPage } from "./features/entities/EntityPage";
 import { ExplorePage } from "./features/explore/ExplorePage";
 import { HomePage } from "./features/home/HomePage";
+import { OverviewPage } from "./features/overview/OverviewPage";
 import { IngestionPage } from "./features/ingestion/IngestionPage";
 import { LibraryPage } from "./features/library/LibraryPage";
 import { PaperPage } from "./features/papers/PaperPage";
@@ -31,12 +34,12 @@ import { paths } from "./routes";
 
 function NotFound() {
   return (
-    <div className="stack">
-      <h1>Page not found</h1>
-      <p>
+    <EmptyState title="Page not found" icon={Compass}>
+      <p>The address may be mistyped, or the page has moved.</p>
+      <p className="mt-3">
         <Link to={paths.home()}>Back to your workspaces</Link>
       </p>
-    </div>
+    </EmptyState>
   );
 }
 
@@ -53,7 +56,8 @@ export function App() {
         <Route element={<RequireSession />}>
           <Route index element={<HomePage />} />
           <Route path="/w/:workspaceId" element={<WorkspaceLayout />}>
-            <Route index element={<Navigate to="library" replace />} />
+            <Route index element={<Navigate to="overview" replace />} />
+            <Route path="overview" element={<OverviewPage />} />
             <Route path="library" element={<LibraryPage />} />
             <Route path="ingestion" element={<IngestionPage />} />
             <Route path="papers/:paperId" element={<PaperPage />} />

@@ -1,5 +1,7 @@
 import type { IngestionJob, Upload } from "@research/api-client";
+import { Badge, Button, cn, Panel, Spinner } from "@research/ui";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { CircleAlert, CloudUpload, FileText, Upload as UploadIcon } from "lucide-react";
 import { useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Link } from "react-router";
 
@@ -73,6 +75,7 @@ export function UploadPanel({ workspaceId }: { workspaceId: string }) {
     setBusy(false);
     await queryClient.invalidateQueries({ queryKey: ["w", workspaceId, "papers"] });
     await queryClient.invalidateQueries({ queryKey: ["w", workspaceId, "jobs"] });
+    await queryClient.invalidateQueries({ queryKey: ["w", workspaceId, "overview"] });
   }
 
   function choose(event: ChangeEvent<HTMLInputElement>) {
@@ -87,10 +90,17 @@ export function UploadPanel({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <section className="section" aria-labelledby={`${inputId}-heading`}>
-      <h2 id={`${inputId}-heading`}>Upload papers</h2>
+    <Panel
+      title="Upload papers"
+      description="Each PDF is validated, parsed, extracted, checked against its text and indexed for search."
+    >
       <div
-        className={`dropzone${dragging ? " dropzone--active" : ""}`}
+        className={cn(
+          "flex flex-col items-center gap-3 rounded-xl border-[1.5px] border-dashed px-6 py-9 text-center transition-colors",
+          dragging
+            ? "border-accent bg-accent-soft"
+            : "border-border-strong bg-surface-2/60 hover:border-fg-subtle/50",
+        )}
         onDragOver={(event) => {
           event.preventDefault();
           setDragging(true);
@@ -98,47 +108,83 @@ export function UploadPanel({ workspaceId }: { workspaceId: string }) {
         onDragLeave={() => setDragging(false)}
         onDrop={drop}
       >
-        <p>Drop PDF files here, or</p>
-        <label htmlFor={inputId} className="button button--primary">
-          Choose files
-        </label>
+        <span
+          aria-hidden="true"
+          className="inline-flex size-11 items-center justify-center rounded-full bg-surface text-accent shadow-xs ring-1 ring-border"
+        >
+          <CloudUpload className="size-5" />
+        </span>
+        <p className="m-0 text-sm font-medium text-fg">Drop PDF files here, or</p>
         <input
           ref={input}
           id={inputId}
-          className="visually-hidden"
+          className="peer sr-only"
           type="file"
           accept="application/pdf,.pdf"
           multiple
           disabled={busy}
           onChange={choose}
         />
-        <p className="muted small">Uploading the same file again does not create a second copy.</p>
+        <Button
+          asChild
+          variant="primary"
+          className="cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-1 peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
+        >
+          <label htmlFor={inputId}>
+            <UploadIcon />
+            Choose files
+          </label>
+        </Button>
+        <p className="m-0 text-xs text-fg-subtle">
+          PDF only. Uploading the same file again does not create a second copy.
+        </p>
       </div>
       {attempts.length > 0 ? (
-        <ul className="upload-list" aria-label="Uploads in this session" aria-live="polite">
+        <ul
+          className="m-0 mt-4 grid list-none gap-2 p-0"
+          aria-label="Uploads in this session"
+          aria-live="polite"
+        >
           {attempts.map((attempt) => {
             const job = attempt.upload?.job ? jobById.get(attempt.upload.job.id) : undefined;
             return (
-              <li key={attempt.key} className="upload-list__item">
-                <span className="upload-list__name">{attempt.name}</span>
+              <li
+                key={attempt.key}
+                className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-surface px-3 py-2.5"
+              >
+                <FileText aria-hidden="true" className="size-4 shrink-0 text-fg-subtle" />
+                <span className="min-w-0 flex-1 text-[0.8125rem] font-medium break-all text-fg">
+                  {attempt.name}
+                </span>
                 {attempt.error ? (
-                  <span className="text-error">{attempt.error}</span>
+                  <span className="flex items-center gap-1.5 text-[0.8125rem] text-danger">
+                    <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+                    {attempt.error}
+                  </span>
                 ) : !attempt.upload ? (
-                  <span className="muted">Uploading…</span>
+                  <span className="flex items-center gap-1.5 text-[0.8125rem] text-fg-muted">
+                    <Spinner />
+                    Uploading…
+                  </span>
                 ) : (
-                  <>
+                  <span className="flex flex-wrap items-center gap-2">
                     {!attempt.upload.created ? (
-                      <span className="muted">Already in the library</span>
+                      <Badge tone="neutral">Already in the library</Badge>
                     ) : null}
                     {job ? <IngestionBadge state={job.state} /> : null}
-                    <Link to={paths.paper(workspaceId, attempt.upload.paper_id)}>Open paper</Link>
-                  </>
+                    <Link
+                      to={paths.paper(workspaceId, attempt.upload.paper_id)}
+                      className="text-[0.8125rem] font-medium"
+                    >
+                      Open paper
+                    </Link>
+                  </span>
                 )}
               </li>
             );
           })}
         </ul>
       ) : null}
-    </section>
+    </Panel>
   );
 }

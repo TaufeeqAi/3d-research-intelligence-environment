@@ -1,8 +1,54 @@
 import type { ApiClient, ReadinessResponse } from "@research/api-client";
-import { Panel, StatusBadge, type StatusTone } from "@research/ui";
+import { Button, Panel, StatusBadge, type StatusTone } from "@research/ui";
 import { useQuery } from "@tanstack/react-query";
+import {
+  Boxes,
+  Database,
+  HardDrive,
+  RefreshCw,
+  Search,
+  Server,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
 
 type ReadinessResult = { reachable: true; body: ReadinessResponse } | { reachable: false };
+
+const DEPENDENCY_ICON: Record<string, LucideIcon> = {
+  database: Database,
+  search_index: Search,
+  qdrant: Search,
+  object_storage: HardDrive,
+  storage: HardDrive,
+  redis: Workflow,
+  queue: Workflow,
+};
+
+function StatusRow({
+  icon: Icon,
+  name,
+  children,
+}: {
+  icon: LucideIcon;
+  name: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-3 px-5 py-3">
+      <span
+        aria-hidden="true"
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-muted"
+      >
+        <Icon className="size-4" />
+      </span>
+      <dt className="min-w-0 flex-1 text-[0.8125rem] font-medium text-fg capitalize">
+        {name.replaceAll("_", " ")}
+      </dt>
+      <dd className="m-0 shrink-0">{children}</dd>
+    </div>
+  );
+}
 
 export function SystemStatus({ client }: { client: ApiClient }) {
   const health = useQuery({
@@ -29,22 +75,37 @@ export function SystemStatus({ client }: { client: ApiClient }) {
   });
 
   const apiTone: StatusTone = health.isPending ? "pending" : health.isSuccess ? "ok" : "error";
+  const checking = health.isFetching || readiness.isFetching;
 
   return (
-    <Panel title="System status" description="Connection from this client to the research API.">
-      <dl className="status-list">
-        <div>
-          <dt>API</dt>
-          <dd>
-            <StatusBadge tone={apiTone}>
-              {health.isPending
-                ? "Checking"
-                : health.isSuccess
-                  ? `Reachable (v${health.data.version}, ${health.data.environment})`
-                  : "Unreachable"}
-            </StatusBadge>
-          </dd>
-        </div>
+    <Panel
+      title="System status"
+      description="Connection from this client to the research API."
+      actions={
+        <Button
+          size="sm"
+          disabled={checking}
+          onClick={() => {
+            void health.refetch();
+            void readiness.refetch();
+          }}
+        >
+          <RefreshCw className={checking ? "animate-spin" : undefined} />
+          Check again
+        </Button>
+      }
+      flush
+    >
+      <dl className="m-0 divide-y divide-border">
+        <StatusRow icon={Server} name="API">
+          <StatusBadge tone={apiTone}>
+            {health.isPending
+              ? "Checking"
+              : health.isSuccess
+                ? `Reachable (v${health.data.version}, ${health.data.environment})`
+                : "Unreachable"}
+          </StatusBadge>
+        </StatusRow>
         <ReadinessRows result={readiness.data} pending={readiness.isPending} />
       </dl>
     </Panel>
@@ -60,35 +121,26 @@ function ReadinessRows({
 }) {
   if (pending || !result) {
     return (
-      <div>
-        <dt>Dependencies</dt>
-        <dd>
-          <StatusBadge tone="pending" />
-        </dd>
-      </div>
+      <StatusRow icon={Boxes} name="Dependencies">
+        <StatusBadge tone="pending" />
+      </StatusRow>
     );
   }
   if (!result.reachable) {
     return (
-      <div>
-        <dt>Dependencies</dt>
-        <dd>
-          <StatusBadge tone="error">Unknown (API unreachable)</StatusBadge>
-        </dd>
-      </div>
+      <StatusRow icon={Boxes} name="Dependencies">
+        <StatusBadge tone="error">Unknown (API unreachable)</StatusBadge>
+      </StatusRow>
     );
   }
   return (
     <>
       {Object.entries(result.body.checks).map(([name, state]) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>
-            <StatusBadge tone={state === "ok" ? "ok" : "error"}>
-              {state === "ok" ? "Available" : "Unavailable"}
-            </StatusBadge>
-          </dd>
-        </div>
+        <StatusRow key={name} icon={DEPENDENCY_ICON[name] ?? Boxes} name={name}>
+          <StatusBadge tone={state === "ok" ? "ok" : "error"}>
+            {state === "ok" ? "Available" : "Unavailable"}
+          </StatusBadge>
+        </StatusRow>
       ))}
     </>
   );

@@ -6,6 +6,8 @@ import type {
   ProposalRequest,
   ReviewDecision,
 } from "@research/api-client";
+import { Button, cn, Field, Input, Select, Spinner, Textarea, toast } from "@research/ui";
+import { Ban, CircleCheck, Gavel, PencilLine, Plus, Save, Trash2, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { ActionError } from "../../components/QueryState";
@@ -19,6 +21,12 @@ import {
   useProjectResults,
 } from "./hooks";
 import { EVIDENCE_ROLE, REVIEW_DECISION } from "./labels";
+
+/** A form set apart in a card of its own. */
+const formCard = "grid gap-4 rounded-xl border border-border bg-surface p-5 shadow-card";
+/** A form inside a section that already has a card. */
+const formPlain = "grid gap-4";
+const formActions = "flex flex-wrap items-center gap-2";
 
 function lines(text: string): string[] {
   return text
@@ -52,11 +60,9 @@ function ResultPicker({
   const table = useProjectResults(workspaceId, projectId, metricId);
   const rows = table.data?.items ?? [];
   return (
-    <div className="form--inline">
-      <div className="field">
-        <label htmlFor={`${idPrefix}-metric`}>Metric</label>
-        <select
-          id={`${idPrefix}-metric`}
+    <div className="grid gap-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+      <Field id={`${idPrefix}-metric`} label="Metric">
+        <Select
           value={metricId ?? table.data?.metric?.id ?? ""}
           onChange={(event) => {
             setMetricId(event.target.value || null);
@@ -68,12 +74,10 @@ function ResultPicker({
               {usage.metric.canonical_name}
             </option>
           ))}
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor={`${idPrefix}-result`}>{label}</label>
-        <select
-          id={`${idPrefix}-result`}
+        </Select>
+      </Field>
+      <Field id={`${idPrefix}-result`} label={label}>
+        <Select
           value={value?.id ?? ""}
           onChange={(event) => onChange(rows.find((row) => row.id === event.target.value) ?? null)}
         >
@@ -83,8 +87,8 @@ function ResultPicker({
               {resultLabel(row)}
             </option>
           ))}
-        </select>
-      </div>
+        </Select>
+      </Field>
     </div>
   );
 }
@@ -149,47 +153,63 @@ export function EditForm({
             { params: { path: target }, body },
           ),
         ),
-      { onSuccess: onDone },
+      {
+        onSuccess: () => {
+          toast.success("Changes saved");
+          onDone();
+        },
+      },
     );
   }
 
   const searched = hypothesis.coverage_record_id !== null;
   return (
-    <form className="form card" onSubmit={submit} aria-label="Edit the hypothesis">
-      {TEXT_FIELDS.map((field) => (
-        <div className="field" key={field}>
-          <label htmlFor={`edit-${field}`}>{TEXT_LABEL[field]}</label>
-          <textarea
+    <form className={formCard} onSubmit={submit} aria-label="Edit the hypothesis">
+      <p className="m-0 flex items-center gap-2 text-[0.9375rem] font-semibold text-fg">
+        <PencilLine aria-hidden="true" className="size-4 text-accent" />
+        Edit the text
+      </p>
+      <div className="grid gap-4 md:grid-cols-2">
+        {TEXT_FIELDS.map((field) => (
+          <Field
+            key={field}
             id={`edit-${field}`}
-            rows={field === "statement" || field === "predicted_observation" ? 2 : 3}
-            required={field === "statement"}
-            value={values[field]}
-            onChange={(event) => setValues({ ...values, [field]: event.target.value })}
+            label={TEXT_LABEL[field]}
+            className={
+              field === "statement" || field === "motivation" ? "md:col-span-2" : undefined
+            }
+          >
+            <Textarea
+              rows={field === "statement" || field === "predicted_observation" ? 2 : 3}
+              required={field === "statement"}
+              value={values[field]}
+              onChange={(event) => setValues({ ...values, [field]: event.target.value })}
+            />
+          </Field>
+        ))}
+        <Field id="edit-assumptions" label="Assumptions (one per line)" className="md:col-span-2">
+          <Textarea
+            rows={3}
+            value={assumptions}
+            onChange={(event) => setAssumptions(event.target.value)}
           />
-        </div>
-      ))}
-      <div className="field">
-        <label htmlFor="edit-assumptions">Assumptions (one per line)</label>
-        <textarea
-          id="edit-assumptions"
-          rows={3}
-          value={assumptions}
-          onChange={(event) => setAssumptions(event.target.value)}
-        />
+        </Field>
       </div>
       {searched ? (
-        <p className="muted small no-margin">
+        <p className="m-0 text-xs text-warning">
           Changing the statement or the prediction clears the record of what was searched; search
           for counter-evidence again afterwards.
         </p>
       ) : null}
-      <div className="actions">
-        <button type="submit" className="button button--primary" disabled={action.isPending}>
+      <div className={formActions}>
+        <Button type="submit" variant="primary" disabled={action.isPending}>
+          {action.isPending ? <Spinner className="text-current" /> : <Save />}
           Save
-        </button>
-        <button type="button" className="button button--quiet" onClick={onDone}>
+        </Button>
+        <Button variant="ghost" onClick={onDone}>
+          <X />
           Cancel
-        </button>
+        </Button>
       </div>
       <ActionError error={action.error} onReload={reloading(action, onReload)} />
     </form>
@@ -243,39 +263,35 @@ export function EvidenceForm({
           setRow(null);
           setClaimId("");
           setNote("");
+          toast.success("Evidence added");
         },
       },
     );
   }
 
   return (
-    <form className="form card" onSubmit={submit} aria-label="Add evidence">
-      <div className="field">
-        <label htmlFor="evidence-role">Role</label>
-        <select
-          id="evidence-role"
-          value={role}
-          onChange={(event) => setRole(event.target.value as EvidenceRole)}
-        >
-          {(Object.keys(EVIDENCE_ROLE) as EvidenceRole[]).map((option) => (
-            <option key={option} value={option}>
-              {EVIDENCE_ROLE[option]}
+    <form className={formPlain} onSubmit={submit} aria-label="Add evidence">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="evidence-role" label="Role">
+          <Select value={role} onChange={(event) => setRole(event.target.value as EvidenceRole)}>
+            {(Object.keys(EVIDENCE_ROLE) as EvidenceRole[]).map((option) => (
+              <option key={option} value={option}>
+                {EVIDENCE_ROLE[option]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field id="evidence-kind" label="Evidence">
+          <Select
+            value={kind}
+            onChange={(event) => setKind(event.target.value as "result" | "claim")}
+          >
+            <option value="result">A reported result</option>
+            <option value="claim" disabled={claimItems.length === 0}>
+              A claim of this project or its papers
             </option>
-          ))}
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor="evidence-kind">Evidence</label>
-        <select
-          id="evidence-kind"
-          value={kind}
-          onChange={(event) => setKind(event.target.value as "result" | "claim")}
-        >
-          <option value="result">A reported result</option>
-          <option value="claim" disabled={claimItems.length === 0}>
-            A claim of this project or its papers
-          </option>
-        </select>
+          </Select>
+        </Field>
       </div>
       {kind === "result" ? (
         <ResultPicker
@@ -299,14 +315,14 @@ export function EvidenceForm({
           <ClaimLimitNote truncated={claims.data?.truncated ?? false} />
         </>
       )}
-      <div className="field">
-        <label htmlFor="evidence-note">Note (optional)</label>
-        <input id="evidence-note" value={note} onChange={(event) => setNote(event.target.value)} />
-      </div>
-      <div className="actions">
-        <button type="submit" className="button" disabled={!chosen || action.isPending}>
+      <Field id="evidence-note" label="Note (optional)">
+        <Input value={note} onChange={(event) => setNote(event.target.value)} />
+      </Field>
+      <div className={formActions}>
+        <Button type="submit" variant="primary" disabled={!chosen || action.isPending}>
+          {action.isPending ? <Spinner className="text-current" /> : <Plus />}
           Add the evidence
-        </button>
+        </Button>
       </div>
       <ActionError error={action.error} onReload={reloading(action, onReload)} />
     </form>
@@ -350,58 +366,53 @@ export function CriterionForm({
           setOutcome("");
           setRule("");
           setProposal("");
+          toast.success("Criterion added");
         },
       },
     );
   }
 
   return (
-    <form className="form card" onSubmit={submit} aria-label="Add a falsification criterion">
-      <div className="field">
-        <label htmlFor="criterion-outcome">Observable outcome</label>
-        <textarea
-          id="criterion-outcome"
-          rows={2}
-          required
-          value={outcome}
-          onChange={(event) => setOutcome(event.target.value)}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="criterion-rule">Decision rule that would refute the hypothesis</label>
-        <textarea
-          id="criterion-rule"
-          rows={2}
-          required
-          value={rule}
-          onChange={(event) => setRule(event.target.value)}
-        />
+    <form className={formPlain} onSubmit={submit} aria-label="Add a falsification criterion">
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field id="criterion-outcome" label="Observable outcome">
+          <Textarea
+            rows={2}
+            required
+            value={outcome}
+            onChange={(event) => setOutcome(event.target.value)}
+          />
+        </Field>
+        <Field id="criterion-rule" label="Decision rule that would refute the hypothesis">
+          <Textarea
+            rows={2}
+            required
+            value={rule}
+            onChange={(event) => setRule(event.target.value)}
+          />
+        </Field>
       </div>
       {hypothesis.proposals.length > 0 ? (
-        <div className="field">
-          <label htmlFor="criterion-proposal">Tested by (optional)</label>
-          <select
-            id="criterion-proposal"
-            value={proposal}
-            onChange={(event) => setProposal(event.target.value)}
-          >
+        <Field id="criterion-proposal" label="Tested by (optional)">
+          <Select value={proposal} onChange={(event) => setProposal(event.target.value)}>
             <option value="">No experiment proposal</option>
             {hypothesis.proposals.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.design_summary}
               </option>
             ))}
-          </select>
-        </div>
+          </Select>
+        </Field>
       ) : null}
-      <div className="actions">
-        <button
+      <div className={formActions}>
+        <Button
           type="submit"
-          className="button"
+          variant="primary"
           disabled={!outcome.trim() || !rule.trim() || action.isPending}
         >
+          {action.isPending ? <Spinner className="text-current" /> : <Plus />}
           Add the criterion
-        </button>
+        </Button>
       </div>
       <ActionError error={action.error} onReload={reloading(action, onReload)} />
     </form>
@@ -485,70 +496,58 @@ export function ProposalForm({
           setControls("");
           setSeeds("");
           setBaselines([]);
+          toast.success("Experiment proposal added");
         },
       },
     );
   }
 
   return (
-    <form className="form card" onSubmit={submit} aria-label="Propose an experiment">
-      <div className="field">
-        <label htmlFor="proposal-summary">Design</label>
-        <textarea
-          id="proposal-summary"
+    <form className={formPlain} onSubmit={submit} aria-label="Propose an experiment">
+      <Field id="proposal-summary" label="Design">
+        <Textarea
           rows={3}
           required
           value={summary}
           onChange={(event) => setSummary(event.target.value)}
         />
+      </Field>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field id="proposal-datasets" label="Datasets (one per line; “name: version” allowed)">
+          <Textarea
+            rows={2}
+            value={datasets}
+            onChange={(event) => setDatasets(event.target.value)}
+          />
+        </Field>
+        <Field id="proposal-metrics" label="Metrics (one per line, “name: protocol”)">
+          <Textarea rows={2} value={metrics} onChange={(event) => setMetrics(event.target.value)} />
+        </Field>
+        <Field id="proposal-conditions" label="Planned conditions (one per line, “key: value”)">
+          <Textarea
+            rows={3}
+            value={conditions}
+            onChange={(event) => setConditions(event.target.value)}
+          />
+        </Field>
+        <Field id="proposal-controls" label="Controls (one per line)">
+          <Textarea
+            rows={3}
+            value={controls}
+            onChange={(event) => setControls(event.target.value)}
+          />
+        </Field>
       </div>
-      <div className="field">
-        <label htmlFor="proposal-datasets">Datasets (one per line; “name: version” allowed)</label>
-        <textarea
-          id="proposal-datasets"
-          rows={2}
-          value={datasets}
-          onChange={(event) => setDatasets(event.target.value)}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="proposal-metrics">Metrics (one per line, “name: protocol”)</label>
-        <textarea
-          id="proposal-metrics"
-          rows={2}
-          value={metrics}
-          onChange={(event) => setMetrics(event.target.value)}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="proposal-conditions">Planned conditions (one per line, “key: value”)</label>
-        <textarea
-          id="proposal-conditions"
-          rows={3}
-          value={conditions}
-          onChange={(event) => setConditions(event.target.value)}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="proposal-controls">Controls (one per line)</label>
-        <textarea
-          id="proposal-controls"
-          rows={2}
-          value={controls}
-          onChange={(event) => setControls(event.target.value)}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="proposal-seeds">Seeds (separated by commas)</label>
-        <input
-          id="proposal-seeds"
-          value={seeds}
-          onChange={(event) => setSeeds(event.target.value)}
-          aria-invalid={!seedsValid}
-        />
-      </div>
-      <fieldset className="stack-sm">
-        <legend>Baselines</legend>
+      <Field
+        id="proposal-seeds"
+        label="Seeds (separated by commas)"
+        className="sm:max-w-xs"
+        error={seedsValid ? undefined : "Seeds are whole numbers, zero or more."}
+      >
+        <Input value={seeds} onChange={(event) => setSeeds(event.target.value)} />
+      </Field>
+      <fieldset className="m-0 grid min-w-0 gap-3 rounded-lg border border-border p-4">
+        <legend className="px-1 text-[0.8125rem] font-semibold text-fg">Baselines</legend>
         <ResultPicker
           workspaceId={workspaceId}
           projectId={projectId}
@@ -557,55 +556,67 @@ export function ProposalForm({
           value={baseline}
           onChange={setBaseline}
         />
-        <div className="actions">
-          <button
-            type="button"
-            className="button"
+        <div className={formActions}>
+          <Button
+            size="sm"
             disabled={!baseline?.subject || baselines.some((row) => row.id === baseline.id)}
             onClick={() => {
               if (baseline?.subject) setBaselines([...baselines, baseline]);
               setBaseline(null);
             }}
           >
+            <Plus />
             Add the baseline
-          </button>
+          </Button>
         </div>
         {baselines.length > 0 ? (
-          <ul className="plain-list small">
+          <ul className="m-0 grid list-none gap-2 p-0">
             {baselines.map((row) => (
-              <li key={row.id}>
-                {resultLabel(row)}{" "}
-                <button
-                  type="button"
-                  className="button button--quiet"
+              <li
+                key={row.id}
+                className="flex items-start justify-between gap-2 rounded-md bg-surface-2/60 px-3 py-2 text-[0.8125rem]"
+              >
+                <span className="min-w-0 break-words text-fg">{resultLabel(row)}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-danger hover:bg-danger-soft hover:text-danger"
                   onClick={() => setBaselines(baselines.filter((item) => item.id !== row.id))}
                   aria-label={`Remove the baseline ${resultLabel(row)}`}
                 >
+                  <Trash2 />
                   Remove
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="muted small no-margin">
+          <p className="m-0 text-xs text-fg-subtle">
             A baseline is a method with a reported result; its comparability with the planned
             conditions is worked out when the proposal is saved.
           </p>
         )}
       </fieldset>
-      <div className="actions">
-        <button
+      <div className={formActions}>
+        <Button
           type="submit"
-          className="button"
+          variant="primary"
           disabled={!summary.trim() || !seedsValid || action.isPending}
         >
+          {action.isPending ? <Spinner className="text-current" /> : <Plus />}
           Add the proposal
-        </button>
+        </Button>
       </div>
       <ActionError error={action.error} onReload={reloading(action, onReload)} />
     </form>
   );
 }
+
+const DECISION_LOOK: Record<ReviewDecision, { icon: typeof Gavel; colour: string }> = {
+  approved: { icon: CircleCheck, colour: "text-success" },
+  changes_requested: { icon: PencilLine, colour: "text-warning" },
+  rejected: { icon: Ban, colour: "text-danger" },
+};
 
 export function ReviewForm({
   hypothesis,
@@ -623,60 +634,83 @@ export function ReviewForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    action.mutate((api) =>
-      unwrap(
-        api.POST(
-          "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/review",
-          {
-            params: { path: target },
-            body: {
-              expected_version: hypothesis.row_version,
-              decision,
-              rationale: rationale.trim() || null,
+    action.mutate(
+      (api) =>
+        unwrap(
+          api.POST(
+            "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/review",
+            {
+              params: { path: target },
+              body: {
+                expected_version: hypothesis.row_version,
+                decision,
+                rationale: rationale.trim() || null,
+              },
             },
-          },
+          ),
         ),
-      ),
+      { onSuccess: () => toast.success("Review recorded") },
     );
   }
 
   return (
-    <form className="form card" onSubmit={submit} aria-label="Review the hypothesis">
-      <fieldset className="stack-sm">
-        <legend>Decision</legend>
-        {(Object.keys(REVIEW_DECISION) as ReviewDecision[]).map((option) => (
-          <label key={option} className="field--inline">
-            <input
-              type="radio"
-              name="review-decision"
-              value={option}
-              checked={decision === option}
-              onChange={() => setDecision(option)}
-            />
-            {REVIEW_DECISION[option]}
-          </label>
-        ))}
+    <form
+      className="grid gap-4 rounded-lg border border-accent/30 bg-accent-soft/20 p-4"
+      onSubmit={submit}
+      aria-label="Review the hypothesis"
+    >
+      <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0">
+        <legend className="mb-2 p-0 text-[0.8125rem] font-semibold text-fg">Decision</legend>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {(Object.keys(REVIEW_DECISION) as ReviewDecision[]).map((option) => {
+            const { icon: Icon, colour } = DECISION_LOOK[option];
+            const chosen = decision === option;
+            return (
+              <label
+                key={option}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-[0.8125rem] font-medium transition-colors",
+                  chosen
+                    ? "border-accent bg-surface text-fg shadow-xs ring-1 ring-accent/40"
+                    : "border-border bg-surface text-fg-muted hover:border-border-strong hover:text-fg",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="review-decision"
+                  value={option}
+                  checked={chosen}
+                  onChange={() => setDecision(option)}
+                  className="size-4 accent-[var(--accent)]"
+                />
+                <Icon aria-hidden="true" className={cn("size-4", colour)} />
+                {REVIEW_DECISION[option]}
+              </label>
+            );
+          })}
+        </div>
       </fieldset>
-      <div className="field">
-        <label htmlFor="review-rationale">
-          Rationale{needsReason ? "" : " (optional when accepting)"}
-        </label>
-        <textarea
-          id="review-rationale"
+      <Field
+        id="review-rationale"
+        label={<>Rationale{needsReason ? "" : " (optional when accepting)"}</>}
+        hint={needsReason ? "Say why, so the authors know what to change." : undefined}
+      >
+        <Textarea
           rows={3}
           required={needsReason}
           value={rationale}
           onChange={(event) => setRationale(event.target.value)}
         />
-      </div>
-      <div className="actions">
-        <button
+      </Field>
+      <div className={formActions}>
+        <Button
           type="submit"
-          className="button button--primary"
+          variant={decision === "rejected" ? "danger" : "primary"}
           disabled={action.isPending || (needsReason && !rationale.trim())}
         >
+          {action.isPending ? <Spinner className="text-current" /> : <Gavel />}
           Record the review
-        </button>
+        </Button>
       </div>
       <ActionError error={action.error} onReload={reloading(action, onReload)} />
     </form>

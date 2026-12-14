@@ -7,10 +7,10 @@ import { useApi } from "../../session";
 export function SystemPage() {
   const api = useApi();
   return (
-    <div className="stack">
+    <div className="grid gap-6">
       <PageHeader
         title="System"
-        description="The connection from this client to the research API."
+        description="The connection from this client to the research API, and the services it depends on."
       />
       <SystemStatus client={api} />
       <ExplorerPreview />

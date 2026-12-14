@@ -2,11 +2,11 @@
   "name": "@research/ui",
   "version": "0.1.0",
   "private": true,
-  "description": "Shared React components and design tokens.",
+  "description": "Shared React components and design tokens (Tailwind CSS v4 and Radix primitives).",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./styles.css": "./src/styles.css"
+    "./theme.css": "./src/theme.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -26,5 +26,14 @@
     "react-dom": "^19.3.1",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "lucide-react": "^1.91.0",
+    "radix-ui": "^1.8.4",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3"
   }
 }

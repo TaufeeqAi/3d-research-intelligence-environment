@@ -1,7 +1,31 @@
 import type { DocumentSection, EvidenceSpan } from "@research/api-client";
-import { Notice } from "@research/ui";
+import {
+  Button,
+  cn,
+  EmptyState,
+  Input,
+  Notice,
+  Separator,
+  Skeleton,
+  Spinner,
+  Tooltip,
+} from "@research/ui";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  CircleX,
+  Crosshair,
+  FileSearch,
+  FileText,
+  ListTree,
+  Quote,
+  ShieldCheck,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { lazy, Suspense, useId, useState, type ReactNode } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
 
 import { ReviewBadge } from "../../components/Badges";
@@ -27,6 +51,7 @@ export function ReaderPage() {
   const claimId = params.get("claim");
   const [zoom, setZoom] = useState(1);
   const [pageCount, setPageCount] = useState<number | null>(null);
+  const pageInput = useId();
   const names = useVersionNames(workspaceId, [versionId]);
   const name = names.data?.get(versionId);
 
@@ -119,68 +144,115 @@ export function ReaderPage() {
   }
 
   const paperLink = name ? (
-    <Link to={paths.paper(workspaceId, name.paper_id, { version: versionId })}>
-      {name.paper_title} · {name.version_label}
+    <Link
+      to={paths.paper(workspaceId, name.paper_id, { version: versionId })}
+      className="block truncate font-medium text-fg hover:text-accent hover:no-underline"
+      title={`${name.paper_title} · ${name.version_label}`}
+    >
+      {name.paper_title} <span className="font-normal text-fg-subtle">· {name.version_label}</span>
     </Link>
-  ) : null;
+  ) : (
+    <Skeleton className="h-4 w-64" />
+  );
 
   return (
-    <div className="reader">
-      <aside className="reader__outline" aria-label="Sections">
-        <h2 className="small-heading">Sections</h2>
+    <div className="grid items-start gap-4 xl:grid-cols-[13rem_minmax(0,1fr)_19rem]">
+      <aside className={cn(PANE, "order-3 xl:order-none")} aria-label="Sections">
+        <PaneHeading icon={<ListTree />}>Sections</PaneHeading>
         {structure.data ? (
           <SectionList sections={structure.data.sections} current={page} onSelect={goTo} />
+        ) : parseRuns.isPending || structure.isPending ? (
+          <div className="grid gap-2" aria-busy="true">
+            <p className="sr-only">Loading…</p>
+            {Array.from({ length: 6 }, (_, index) => (
+              <Skeleton key={index} className="h-5" />
+            ))}
+          </div>
         ) : (
-          <p className="muted small">
-            {parseRuns.isPending || structure.isPending ? "Loading…" : "No sections were read."}
-          </p>
+          <p className="m-0 text-xs text-fg-subtle">No sections were read.</p>
         )}
       </aside>
-      <section className="reader__document" aria-label="Document">
-        <div className="reader__toolbar">
-          <div className="reader__title">{paperLink}</div>
-          <div className="toolbar-group" role="group" aria-label="Pages">
-            <button type="button" onClick={() => goTo(page - 1)} disabled={page <= 1}>
-              Previous page
-            </button>
-            <label className="field field--inline">
-              <span>Page</span>
-              <input
+      <section className="order-1 grid min-w-0 gap-3 xl:order-none" aria-label="Document">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-border bg-surface px-3 py-2 shadow-card">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <FileText aria-hidden="true" className="size-4 shrink-0 text-fg-subtle" />
+            <div className="min-w-0 flex-1 text-[0.8125rem]">{paperLink}</div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1" role="group" aria-label="Pages">
+              <Tooltip content="Previous page">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => goTo(page - 1)}
+                  disabled={page <= 1}
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft />
+                </Button>
+              </Tooltip>
+              <label htmlFor={pageInput} className="text-[0.8125rem] text-fg-muted">
+                Page
+              </label>
+              <Input
+                id={pageInput}
                 type="number"
                 min={1}
                 max={pageCount ?? undefined}
                 value={page}
                 onChange={(event) => goTo(Number(event.target.value) || 1)}
-                className="input--narrow"
+                className="h-8 w-16 px-2 text-center tabular-nums"
               />
-              {pageCount ? <span className="muted">of {pageCount}</span> : null}
-            </label>
-            <button
-              type="button"
-              onClick={() => goTo(page + 1)}
-              disabled={pageCount !== null && page >= pageCount}
-            >
-              Next page
-            </button>
-          </div>
-          <div className="toolbar-group" role="group" aria-label="Zoom">
-            <button
-              type="button"
-              onClick={() => setZoom(Math.max(0.5, zoom - ZOOM_STEP))}
-              aria-label="Zoom out"
-            >
-              −
-            </button>
-            <button type="button" onClick={() => setZoom(1)}>
-              {zoom === 1 ? "Fit width" : `${Math.round(zoom * 100)}%`}
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoom(Math.min(3, zoom + ZOOM_STEP))}
-              aria-label="Zoom in"
-            >
-              +
-            </button>
+              {pageCount ? (
+                <span className="text-[0.8125rem] whitespace-nowrap text-fg-muted">
+                  of {pageCount}
+                </span>
+              ) : null}
+              <Tooltip content="Next page">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => goTo(page + 1)}
+                  disabled={pageCount !== null && page >= pageCount}
+                  aria-label="Next page"
+                >
+                  <ChevronRight />
+                </Button>
+              </Tooltip>
+            </div>
+            <Separator orientation="vertical" className="h-5" />
+            <div className="flex items-center gap-1" role="group" aria-label="Zoom">
+              <Tooltip content="Zoom out">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => setZoom(Math.max(0.5, zoom - ZOOM_STEP))}
+                  disabled={zoom <= 0.5}
+                  aria-label="Zoom out"
+                >
+                  <ZoomOut />
+                </Button>
+              </Tooltip>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="min-w-20 tabular-nums"
+                onClick={() => setZoom(1)}
+              >
+                {zoom === 1 ? "Fit width" : `${Math.round(zoom * 100)}%`}
+              </Button>
+              <Tooltip content="Zoom in">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => setZoom(Math.min(3, zoom + ZOOM_STEP))}
+                  disabled={zoom >= 3}
+                  aria-label="Zoom in"
+                >
+                  <ZoomIn />
+                </Button>
+              </Tooltip>
+            </div>
           </div>
         </div>
         {version.isError ? (
@@ -192,7 +264,7 @@ export function ReaderPage() {
             {errorMessage(pdf.error)}
           </Notice>
         ) : pdf.data ? (
-          <Suspense fallback={<p className="loading">Loading the PDF viewer…</p>}>
+          <Suspense fallback={<Loading>Loading the PDF viewer…</Loading>}>
             <PdfDocument
               data={pdf.data}
               pageNumber={page}
@@ -202,10 +274,10 @@ export function ReaderPage() {
             />
           </Suspense>
         ) : (
-          <p className="loading">Loading the PDF…</p>
+          <Loading>Loading the PDF…</Loading>
         )}
       </section>
-      <aside className="reader__evidence" aria-label="Evidence">
+      <aside className={cn(PANE, "order-2 xl:order-none")} aria-label="Evidence">
         {spanId ? (
           <QueryState query={resolution} what="evidence span">
             {(found) => (
@@ -220,29 +292,43 @@ export function ReaderPage() {
         ) : claimId ? (
           <QueryState query={claim} what="claim">
             {(found) => (
-              <div className="stack-sm">
-                <h2 className="small-heading">Claim</h2>
-                <p>{found.proposition}</p>
-                <ReviewBadge status={found.review_status} />
-                <h3 className="small-heading">Evidence</h3>
-                {found.evidence.length === 0 ? <p className="muted">No evidence span.</p> : null}
+              <div className="grid gap-3">
+                <PaneHeading icon={<Quote />}>Claim</PaneHeading>
+                <p className="m-0 text-[0.8125rem] leading-relaxed text-fg">{found.proposition}</p>
+                <div>
+                  <ReviewBadge status={found.review_status} />
+                </div>
+                <PaneHeading icon={<FileSearch />} as="h3">
+                  Evidence
+                </PaneHeading>
+                {found.evidence.length === 0 ? (
+                  <p className="m-0 text-xs text-fg-subtle">No evidence span.</p>
+                ) : null}
                 {found.evidence.map((link, index) => {
                   const span = claimSpans[index]?.data;
                   return (
-                    <div key={link.id} className="evidence-card">
-                      <p className="muted small">
-                        {humanize(link.evidence_role)} ·{" "}
-                        {VERIFICATION[link.verification_status] ?? link.verification_status}
+                    <div key={link.id} className="grid gap-2 rounded-lg border border-border p-3">
+                      <p className="m-0 flex flex-wrap items-center gap-1.5 text-xs text-fg-subtle">
+                        <span className="capitalize">{humanize(link.evidence_role)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {VERIFICATION[link.verification_status] ?? link.verification_status}
+                        </span>
                       </p>
                       {span ? (
                         <>
-                          <blockquote>{span.exact_text}</blockquote>
-                          <button type="button" onClick={() => goTo(span.page_start)}>
+                          <blockquote className={QUOTE}>{span.exact_text}</blockquote>
+                          <Button
+                            size="sm"
+                            className="justify-self-start"
+                            onClick={() => goTo(span.page_start)}
+                          >
+                            <Crosshair />
                             Show on page {span.page_start}
-                          </button>
+                          </Button>
                         </>
                       ) : (
-                        <p className="loading">Loading…</p>
+                        <Loading>Loading…</Loading>
                       )}
                     </div>
                   );
@@ -251,13 +337,49 @@ export function ReaderPage() {
             )}
           </QueryState>
         ) : (
-          <p className="muted small">
-            Open a claim, result or answer citation with “Open in PDF” to see its evidence
-            highlighted here.
-          </p>
+          <EmptyState title="No evidence selected" icon={FileSearch} compact>
+            <p>
+              Open a claim, result or answer citation with “Open in PDF” to see its evidence
+              highlighted here.
+            </p>
+          </EmptyState>
         )}
       </aside>
     </div>
+  );
+}
+
+/** A side pane of the reader; on wide screens it stays in view while the page scrolls. */
+const PANE =
+  "min-w-0 rounded-xl border border-border bg-surface p-4 shadow-card xl:sticky xl:top-[4.5rem] xl:max-h-[calc(100vh-5.5rem)] xl:overflow-y-auto";
+
+/** A quoted passage of a paper, marked like its highlight on the page. */
+const QUOTE =
+  "m-0 rounded-r-lg border-l-3 border-highlight-border bg-surface-2 px-3 py-2 text-[0.8125rem] leading-relaxed text-fg";
+
+function PaneHeading({
+  icon,
+  children,
+  as: Heading = "h2",
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+  as?: "h2" | "h3";
+}) {
+  return (
+    <Heading className="m-0 mb-2 flex items-center gap-1.5 text-[0.6875rem] font-semibold tracking-wide text-fg-subtle uppercase [&_svg]:size-3.5">
+      {icon}
+      {children}
+    </Heading>
+  );
+}
+
+function Loading({ children }: { children: ReactNode }) {
+  return (
+    <p className="m-0 flex items-center gap-2 py-4 text-[0.8125rem] text-fg-muted" aria-busy="true">
+      <Spinner />
+      {children}
+    </p>
   );
 }
 
@@ -271,22 +393,34 @@ function SectionList({
   onSelect: (page: number) => void;
 }) {
   const titled = sections.filter((section) => section.heading_text && section.page_start);
-  if (titled.length === 0) return <p className="muted small">No section headings were read.</p>;
+  if (titled.length === 0) {
+    return <p className="m-0 text-xs text-fg-subtle">No section headings were read.</p>;
+  }
   return (
-    <ol className="outline">
-      {titled.map((section) => (
-        <li key={section.id} style={{ paddingLeft: `${Math.max(0, section.level - 1) * 12}px` }}>
-          <button
-            type="button"
-            className="outline__item"
-            aria-current={section.page_start === current ? "true" : undefined}
-            onClick={() => onSelect(section.page_start!)}
-          >
-            <span>{section.heading_text}</span>
-            <span className="muted small">p. {section.page_start}</span>
-          </button>
-        </li>
-      ))}
+    <ol className="m-0 grid list-none gap-0.5 p-0">
+      {titled.map((section) => {
+        const isCurrent = section.page_start === current;
+        return (
+          <li key={section.id} style={{ paddingLeft: `${Math.max(0, section.level - 1) * 12}px` }}>
+            <button
+              type="button"
+              aria-current={isCurrent ? "true" : undefined}
+              onClick={() => onSelect(section.page_start!)}
+              className={cn(
+                "flex w-full items-baseline justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[0.8125rem]",
+                isCurrent
+                  ? "bg-accent-soft text-accent-soft-fg"
+                  : "text-fg-muted hover:bg-surface-2 hover:text-fg",
+              )}
+            >
+              <span className="min-w-0 break-words">{section.heading_text}</span>
+              <span className="shrink-0 text-xs text-fg-subtle tabular-nums">
+                p. {section.page_start}
+              </span>
+            </button>
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -307,29 +441,42 @@ function SpanDetails({
       ? `page ${span.page_start}`
       : `pages ${span.page_start}–${span.page_end}`;
   return (
-    <div className="stack-sm">
-      <h2 className="small-heading">Evidence span</h2>
-      <blockquote>{span.exact_text}</blockquote>
-      <p className="muted small">
-        {humanize(span.span_kind)} on {pages}
+    <div className="grid gap-3">
+      <PaneHeading icon={<FileSearch />}>Evidence span</PaneHeading>
+      <blockquote className={QUOTE}>{span.exact_text}</blockquote>
+      <p className="m-0 text-xs text-fg-subtle">
+        <span className="capitalize">{humanize(span.span_kind)}</span> on {pages}
       </p>
-      <button type="button" onClick={onShow}>
+      <Button size="sm" className="justify-self-start" onClick={onShow}>
+        <Crosshair />
         Show on {pages}
-      </button>
-      <h3 className="small-heading">Location checks</h3>
-      <p className="small">
-        {resolved
-          ? "The span was found where it says it is."
-          : "Not every check passed; read the span with care."}
-      </p>
-      <ul className="checks">
-        {rules.map((rule) => (
-          <li key={rule.rule} className={rule.passed ? "check check--ok" : "check check--failed"}>
-            <span>{rule.passed ? "Passed" : "Failed"}</span> {rule.rule}
-            {rule.reason ? <span className="muted small"> — {rule.reason}</span> : null}
-          </li>
-        ))}
-      </ul>
+      </Button>
+      <div className="mt-2 border-t border-border pt-3">
+        <PaneHeading icon={<ShieldCheck />} as="h3">
+          Location checks
+        </PaneHeading>
+        <Notice tone={resolved ? "success" : "warning"} className="px-3 py-2 text-xs">
+          {resolved
+            ? "The span was found where it says it is."
+            : "Not every check passed; read the span with care."}
+        </Notice>
+        <ul className="m-0 mt-3 grid list-none gap-1.5 p-0 text-xs">
+          {rules.map((rule) => (
+            <li key={rule.rule} className="flex items-start gap-1.5">
+              {rule.passed ? (
+                <CircleCheck aria-hidden="true" className="mt-px size-3.5 shrink-0 text-success" />
+              ) : (
+                <CircleX aria-hidden="true" className="mt-px size-3.5 shrink-0 text-danger" />
+              )}
+              <span className="min-w-0">
+                <span className="sr-only">{rule.passed ? "Passed" : "Failed"} </span>
+                <span className="text-fg">{rule.rule}</span>
+                {rule.reason ? <span className="text-fg-subtle"> — {rule.reason}</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

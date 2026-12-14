@@ -58,7 +58,9 @@ from app.domain.graph.models import (
 from app.domain.graphrag.models import Community, CommunityMember, GraphRagIndex, NodeKey
 from app.domain.graphrag.reports import CommunityInput, ReporterIdentity, ReportOutcome
 from app.domain.identity.models import Principal, Project, ProjectPaper, Workspace
+from app.domain.identity.overview import WorkspaceOverview
 from app.domain.ingestion.models import IngestionJob
+from app.domain.library.corpus import SourceRecord
 from app.domain.library.identifiers import PaperIdentifier
 from app.domain.library.models import DocumentAsset, EvidenceSpan, Paper, PaperVersion, ParseRun
 from app.domain.research.counterevidence import CounterOutcome, JudgeIdentity
@@ -182,6 +184,10 @@ class LibraryRepository(Protocol):
     def add_spans(self, spans: Sequence[EvidenceSpan]) -> None: ...
     def update_paper_title(self, paper: Paper, title: str) -> bool:
         """Replace the title unless the paper changed since it was read."""
+        ...
+
+    def fill_paper_year(self, workspace_id: UUID, paper_id: UUID, year: int) -> bool:
+        """Set the year of a paper that has none. False when it already has one."""
         ...
 
     def add_authors(
@@ -730,6 +736,12 @@ class AnalysisRepository(Protocol):
     def list_reviews(self, object_type: ReviewableType, object_id: UUID) -> list[HumanReview]: ...
 
 
+class OverviewRepository(Protocol):
+    def workspace_overview(self, workspace_id: UUID) -> WorkspaceOverview:
+        """Counts of the workspace's records, for its overview page."""
+        ...
+
+
 class UnitOfWork(Protocol):
     @property
     def analysis(self) -> AnalysisRepository: ...
@@ -750,6 +762,8 @@ class UnitOfWork(Protocol):
     @property
     def retrieval(self) -> RetrievalRepository: ...
     @property
+    def overview(self) -> OverviewRepository: ...
+    @property
     def activity(self) -> ActivityLog: ...
 
 
@@ -767,6 +781,20 @@ class BlobStore(Protocol):
     def put(self, key: str, data: bytes, media_type: str) -> None: ...
     def get(self, key: str) -> bytes: ...
     def exists(self, key: str) -> bool: ...
+
+
+class PaperSource(Protocol):
+    """A public source of papers (arXiv): what it records about a paper, and its PDF."""
+
+    def describe(self, arxiv_ids: Sequence[str]) -> dict[str, SourceRecord]:
+        """The newest version of each paper the source knows, by identifier; identifiers it
+        does not know are left out. Raises UnavailableError when the source cannot be used."""
+        ...
+
+    def fetch(self, record: SourceRecord, max_bytes: int) -> bytes:
+        """The PDF of that version. Raises UnavailableError when it cannot be had, and
+        PayloadTooLargeError when it is larger than ``max_bytes``."""
+        ...
 
 
 class DocumentParser(Protocol):

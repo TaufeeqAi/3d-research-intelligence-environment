@@ -166,8 +166,8 @@ describe("journey A: building a library", () => {
     renderApp(`/w/${W}/papers/${paper().id}?tab=claims`, api);
 
     const accepted = await screen.findByText("WorldSim keeps scenes consistent for 500 frames.");
-    expect(accepted.closest(".tray")).toBeNull();
     const tray = screen.getByRole("region", { name: "Unverified claims" });
+    expect(tray.contains(accepted)).toBe(false);
     expect(within(tray).getByText("WorldSim generalizes to unseen robots.")).toBeTruthy();
     expect(within(tray).getByText(/waiting for review \(1\)/)).toBeTruthy();
     expect(screen.getByText("Rejected claims (1)")).toBeTruthy();

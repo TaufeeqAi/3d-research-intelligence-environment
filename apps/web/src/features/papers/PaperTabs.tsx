@@ -5,8 +5,20 @@ import type {
   ResearchQuestion,
   Result,
 } from "@research/api-client";
-import { EmptyState } from "@research/ui";
+import { Badge, EmptyState, Input, Panel, Spinner } from "@research/ui";
 import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowRight,
+  BookMarked,
+  FileSearch,
+  FileText,
+  Gauge,
+  GitFork,
+  Quote,
+  Search,
+  TriangleAlert,
+} from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { IngestionBadge, ReviewBadge } from "../../components/Badges";
@@ -21,6 +33,7 @@ import {
   formatDate,
   humanize,
   jobError,
+  plural,
   predicateLabel,
 } from "../../lib/format";
 import { paths } from "../../routes";
@@ -30,6 +43,11 @@ interface VersionTabProps {
   workspaceId: string;
   versionId: string;
 }
+
+/** A record in a list of extracted items. */
+const ITEM = "min-w-0 rounded-lg border border-border bg-surface px-4 py-3";
+/** The row under a record's text: status, provenance and evidence. */
+const META = "m-0 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5";
 
 function reviewLink(workspaceId: string) {
   return <Link to={paths.review(workspaceId)}>Open the review queue</Link>;
@@ -41,6 +59,14 @@ function refPath(workspaceId: string, type: string, id: string): string | null {
   if (type === "paper") return paths.paper(workspaceId, id);
   return null;
 }
+
+const VERSION_SOURCE: Record<PaperVersion["source"], string> = {
+  arxiv: "arXiv",
+  publisher: "Publisher",
+  user_upload: "Uploaded by a user",
+  institutional_repository: "Institutional repository",
+  other: "Other",
+};
 
 export function RefName({
   workspaceId,
@@ -55,7 +81,87 @@ export function RefName({
 }) {
   const text = label ?? `${humanize(type)} ${id.slice(0, 8)}`;
   const to = refPath(workspaceId, type, id);
-  return to ? <Link to={to}>{text}</Link> : <span>{text}</span>;
+  return to ? (
+    <Link to={to} className="font-medium">
+      {text}
+    </Link>
+  ) : (
+    <span className="font-medium">{text}</span>
+  );
+}
+
+/** A labelled list of facts, one per row. */
+function Facts({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-[0.8125rem]">
+      {rows.map(([term, value]) => (
+        <div key={term} className="contents">
+          <dt className="text-fg-subtle">{term}</dt>
+          <dd className="m-0 min-w-0 text-fg">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Rows({ children }: { children: ReactNode }) {
+  return <ul className="m-0 grid list-none gap-3 p-0">{children}</ul>;
+}
+
+function Muted({ children }: { children: ReactNode }) {
+  return <p className="m-0 text-[0.8125rem] text-fg-muted">{children}</p>;
+}
+
+/** Narrows a long list by the words typed; the list itself stays as the API gave it. */
+function useFilter<T>(items: readonly T[], text: (item: T) => string) {
+  const [query, setQuery] = useState("");
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown =
+    words.length === 0
+      ? items
+      : items.filter((item) => {
+          const haystack = text(item).toLowerCase();
+          return words.every((word) => haystack.includes(word));
+        });
+  return { query, setQuery, shown };
+}
+
+function FilterBox({
+  label,
+  value,
+  onChange,
+  shown,
+  total,
+  noun,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  shown: number;
+  total: number;
+  noun: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="relative w-full max-w-sm">
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-subtle"
+        />
+        <Input
+          type="search"
+          aria-label={label}
+          placeholder={label}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="pl-8"
+        />
+      </div>
+      <p className="m-0 text-xs text-fg-subtle" aria-live="polite">
+        {shown === total ? plural(total, noun) : `${shown} of ${plural(total, noun)}`}
+      </p>
+    </div>
+  );
 }
 
 // ------------------------------------------------------------------------ overview
@@ -95,101 +201,116 @@ export function OverviewTab({
   });
 
   return (
-    <div className="grid-2">
-      <section className="section" aria-labelledby="versions-heading">
-        <h2 id="versions-heading">Versions</h2>
-        <ul className="item-list">
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Panel title="Versions" description="Each file of this paper that was uploaded.">
+        <Rows>
           {versions.map((version) => (
-            <li key={version.id} className="item">
-              <p className="item__title">
-                {version.version_label}{" "}
-                {version.id === versionId ? <span className="tag">shown</span> : null}
+            <li key={version.id} className={ITEM}>
+              <p className="m-0 flex flex-wrap items-center gap-2 font-medium text-fg">
+                {version.version_label}
+                {version.id === versionId ? <Badge tone="accent">Shown</Badge> : null}
               </p>
-              <p className="muted small">
-                {humanize(version.version_kind)} · {humanize(version.source)} · added{" "}
-                {formatDate(version.created_at)}
-              </p>
-              <p className="muted small mono" title="SHA-256 of the file">
-                {version.content_hash.slice(0, 16)}…
-              </p>
+              <div className="mt-2">
+                <Facts
+                  rows={[
+                    ["Kind", <span className="capitalize">{humanize(version.version_kind)}</span>],
+                    ["Source", VERSION_SOURCE[version.source]],
+                    ["Added", formatDate(version.created_at)],
+                    [
+                      "SHA-256",
+                      <span className="font-mono text-xs" title="SHA-256 of the file">
+                        {version.content_hash.slice(0, 16)}…
+                      </span>,
+                    ],
+                  ]}
+                />
+              </div>
             </li>
           ))}
-        </ul>
-      </section>
-      <section className="section" aria-labelledby="ingestion-heading">
-        <h2 id="ingestion-heading">Ingestion of this version</h2>
+        </Rows>
+      </Panel>
+      <Panel title="Ingestion of this version" description="Each run through the pipeline.">
         <QueryState query={jobs} what="ingestion history">
           {({ items }) =>
             items.length === 0 ? (
-              <p className="muted">Never ingested.</p>
+              <Muted>Never ingested.</Muted>
             ) : (
-              <ul className="item-list">
+              <Rows>
                 {items.map((job) => (
-                  <li key={job.id} className="item">
-                    <p className="item__title">
+                  <li key={job.id} className={ITEM}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <IngestionBadge state={job.state} />
-                    </p>
-                    <p className="muted small">
-                      Started {formatDate(job.created_at)} · attempt {job.attempt_count}
+                      <span className="text-xs text-fg-subtle">attempt {job.attempt_count}</span>
+                    </div>
+                    <p className="m-0 mt-1.5 text-[0.8125rem] text-fg-muted">
+                      Started {formatDate(job.created_at)}
                       {job.failed_stage ? ` · failed at ${job.failed_stage.toLowerCase()}` : ""}
                     </p>
-                    {jobError(job) ? <p className="small text-error">{jobError(job)}</p> : null}
+                    {jobError(job) ? (
+                      <p className="m-0 mt-1.5 flex items-start gap-1.5 text-[0.8125rem] text-danger">
+                        <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                        {jobError(job)}
+                      </p>
+                    ) : null}
                   </li>
                 ))}
-              </ul>
+              </Rows>
             )
           }
         </QueryState>
-      </section>
-      <section className="section" aria-labelledby="parse-heading">
-        <h2 id="parse-heading">Parsing</h2>
+      </Panel>
+      <Panel title="Parsing" description="How the PDF was read into sections and passages.">
         <QueryState query={parses} what="parse runs">
           {({ items }) =>
             items.length === 0 ? (
-              <p className="muted">Not parsed yet.</p>
+              <Muted>Not parsed yet.</Muted>
             ) : (
-              <ul className="item-list">
+              <Rows>
                 {items.map((run) => (
-                  <li key={run.id} className="item">
-                    <p className="item__title">
-                      {run.parser_name} {run.parser_version}
+                  <li key={run.id} className={ITEM}>
+                    <p className="m-0 font-medium text-fg">
+                      {run.parser_name}{" "}
+                      <span className="font-mono text-xs text-fg-subtle">{run.parser_version}</span>
                     </p>
-                    <p className="muted small">
-                      {humanize(run.status)} · {run.page_count ?? "?"} pages ·{" "}
-                      {formatDate(run.created_at)}
+                    <p className="m-0 mt-1 text-[0.8125rem] text-fg-muted">
+                      <span className="capitalize">{humanize(run.status)}</span> ·{" "}
+                      {run.page_count ?? "?"} pages · {formatDate(run.created_at)}
                     </p>
                   </li>
                 ))}
-              </ul>
+              </Rows>
             )
           }
         </QueryState>
-      </section>
-      <section className="section" aria-labelledby="extraction-heading">
-        <h2 id="extraction-heading">Extraction runs</h2>
+      </Panel>
+      <Panel
+        title="Extraction runs"
+        description="The model or rules that read claims and results, with their versions."
+      >
         <QueryState query={extractions} what="extraction runs">
           {({ items }) =>
             items.length === 0 ? (
-              <p className="muted">Nothing extracted yet.</p>
+              <Muted>Nothing extracted yet.</Muted>
             ) : (
-              <ul className="item-list">
+              <Rows>
                 {items.map((run) => (
-                  <li key={run.id} className="item">
-                    <p className="item__title">
+                  <li key={run.id} className={ITEM}>
+                    <p className="m-0 font-medium text-fg">
                       {run.provider} · {run.model_name}
                       {run.model_version ? ` ${run.model_version}` : ""}
                     </p>
-                    <p className="muted small">
+                    <p className="m-0 mt-1 text-[0.8125rem] text-fg-muted">
                       Prompt {run.prompt_name} {run.prompt_version} · schema {run.schema_name}{" "}
-                      {run.schema_version} · {humanize(run.status)}
+                      {run.schema_version} ·{" "}
+                      <span className="capitalize">{humanize(run.status)}</span>
                     </p>
                   </li>
                 ))}
-              </ul>
+              </Rows>
             )
           }
         </QueryState>
-      </section>
+      </Panel>
     </div>
   );
 }
@@ -212,48 +333,85 @@ export function ClaimsTab({ workspaceId, versionId }: VersionTabProps) {
 
   return (
     <QueryState query={claims} what="claims">
-      {({ items }) => {
-        if (items.length === 0) return <EmptyState title="No claims extracted from this version" />;
-        const byType = new Map<string, ClaimSummary[]>();
-        for (const claim of items)
-          byType.set(claim.claim_type, [...(byType.get(claim.claim_type) ?? []), claim]);
-        return (
-          <div className="stack">
-            {[...byType.entries()].map(([type, group]) => (
-              <section key={type} className="section" aria-labelledby={`claims-${type}`}>
-                <h2 id={`claims-${type}`}>{CLAIM_TYPE[type] ?? humanize(type)}</h2>
-                <ReviewGroups
-                  items={group}
-                  status={(claim) => claim.review_status}
-                  noun="claims"
-                  reviewLink={reviewLink(workspaceId)}
-                  render={(claim) => (
-                    <li key={claim.id} className="item">
-                      <p className="item__title">{claim.proposition}</p>
-                      <p className="item__meta">
-                        <ReviewBadge status={claim.review_status} />
-                        <span className="muted small">{humanize(claim.epistemic_status)}</span>
-                        {claim.qualifiers.length > 0 ? (
-                          <span className="muted small">
-                            Qualified: {claim.qualifiers.join("; ")}
-                          </span>
-                        ) : null}
-                        <Link
-                          className="evidence-link"
-                          to={paths.reader(workspaceId, versionId, { claim: claim.id })}
-                        >
-                          Open in PDF
-                        </Link>
-                      </p>
-                    </li>
-                  )}
-                />
-              </section>
-            ))}
-          </div>
-        );
-      }}
+      {({ items }) =>
+        items.length === 0 ? (
+          <EmptyState title="No claims extracted from this version" icon={Quote}>
+            <p>Claims appear here once the paper has been extracted.</p>
+          </EmptyState>
+        ) : (
+          <ClaimGroups workspaceId={workspaceId} versionId={versionId} items={items} />
+        )
+      }
     </QueryState>
+  );
+}
+
+function ClaimGroups({
+  workspaceId,
+  versionId,
+  items,
+}: VersionTabProps & { items: ClaimSummary[] }) {
+  const { query, setQuery, shown } = useFilter(
+    items,
+    (claim) => `${claim.proposition} ${claim.qualifiers.join(" ")}`,
+  );
+  const byType = new Map<string, ClaimSummary[]>();
+  for (const claim of shown)
+    byType.set(claim.claim_type, [...(byType.get(claim.claim_type) ?? []), claim]);
+
+  return (
+    <div className="grid gap-6">
+      <FilterBox
+        label="Filter claims"
+        value={query}
+        onChange={setQuery}
+        shown={shown.length}
+        total={items.length}
+        noun="claim"
+      />
+      {byType.size === 0 ? (
+        <EmptyState title="No claim matches" icon={Search} compact>
+          <p>Try fewer or different words.</p>
+        </EmptyState>
+      ) : null}
+      {[...byType.entries()].map(([type, group]) => (
+        <Panel
+          key={type}
+          title={CLAIM_TYPE[type] ?? humanize(type)}
+          actions={<Badge tone="neutral">{plural(group.length, "claim")}</Badge>}
+        >
+          <ReviewGroups
+            items={group}
+            status={(claim) => claim.review_status}
+            noun="claims"
+            reviewLink={reviewLink(workspaceId)}
+            render={(claim) => (
+              <li key={claim.id} className={ITEM}>
+                <p className="m-0 leading-relaxed text-fg">{claim.proposition}</p>
+                <div className={META}>
+                  <ReviewBadge status={claim.review_status} />
+                  <span className="text-xs text-fg-subtle capitalize">
+                    {humanize(claim.epistemic_status)}
+                  </span>
+                  {claim.qualifiers.length > 0 ? (
+                    <span className="text-xs text-fg-muted">
+                      Qualified: {claim.qualifiers.join("; ")}
+                    </span>
+                  ) : null}
+                  <Link
+                    className="inline-flex items-center gap-1 text-[0.8125rem] font-medium whitespace-nowrap"
+                    to={paths.reader(workspaceId, versionId, { claim: claim.id })}
+                  >
+                    <FileSearch aria-hidden="true" className="size-3.5 shrink-0" />
+                    Open in PDF
+                  </Link>
+                </div>
+              </li>
+            )}
+          />
+        </Panel>
+      ))}
+    </div>
   );
 }
 
@@ -274,9 +432,14 @@ export function ResultsTab({ workspaceId, versionId }: VersionTabProps) {
     <QueryState query={results} what="results">
       {({ items }) =>
         items.length === 0 ? (
-          <EmptyState title="No results extracted from this version" />
+          <EmptyState title="No results extracted from this version" icon={Gauge}>
+            <p>Reported numbers appear here with the conditions they were measured under.</p>
+          </EmptyState>
         ) : (
-          <section className="section" aria-label="Reported results">
+          <Panel
+            title="Reported results"
+            description="Each number as printed, with its experiment's conditions and the passage it came from."
+          >
             <ReviewGroups
               items={items}
               status={(result) => result.review_status}
@@ -285,7 +448,7 @@ export function ResultsTab({ workspaceId, versionId }: VersionTabProps) {
                 <ResultItem key={result.id} workspaceId={workspaceId} result={result} />
               )}
             />
-          </section>
+          </Panel>
         )
       }
     </QueryState>
@@ -294,36 +457,45 @@ export function ResultsTab({ workspaceId, versionId }: VersionTabProps) {
 
 function ResultItem({ workspaceId, result }: { workspaceId: string; result: Result }) {
   return (
-    <li className="item">
-      <p className="item__title">
-        {result.subject?.canonical_name ?? "Unnamed method"}:{" "}
-        {result.metric?.canonical_name ?? "metric"}{" "}
-        <strong>
+    <li className={ITEM}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="m-0 min-w-0 text-fg">
+          <span className="font-medium">{result.subject?.canonical_name ?? "Unnamed method"}</span>
+          <span className="text-fg-subtle"> · </span>
+          <span className="text-fg-muted">{result.metric?.canonical_name ?? "metric"}</span>
+        </p>
+        <p className="m-0 font-mono text-base font-semibold text-fg tabular-nums">
           {result.value_text}
           {result.unit ? ` ${result.unit}` : ""}
-        </strong>
-      </p>
-      <p className="item__meta">
+        </p>
+      </div>
+      <div className={META}>
         <ReviewBadge status={result.review_status} />
-        <span className="muted small">
-          {result.experiment.label}
-          {result.value_origin === "copied_from_cited_work" ? " · copied from a cited paper" : ""}
-          {result.value_matches_evidence === false
-            ? " · the number does not match its evidence"
-            : ""}
-        </span>
+        <span className="text-xs text-fg-subtle">{result.experiment.label}</span>
+        {result.value_origin === "copied_from_cited_work" ? (
+          <Badge tone="info">Copied from a cited paper</Badge>
+        ) : null}
+        {result.value_matches_evidence === false ? (
+          <Badge tone="warning">
+            <TriangleAlert aria-hidden="true" />
+            The number does not match its evidence
+          </Badge>
+        ) : null}
         <EvidenceLinks
           workspaceId={workspaceId}
           versionId={result.paper_version_id}
           spanIds={result.evidence.map((link) => link.evidence_span_id)}
         />
-      </p>
+      </div>
       {result.experiment.conditions.length > 0 ? (
-        <dl className="conditions">
+        <dl className="m-0 mt-3 flex flex-wrap gap-1.5">
           {result.experiment.conditions.map((condition) => (
-            <div key={condition.key}>
-              <dt>{humanize(condition.key)}</dt>
-              <dd>{conditionText(condition)}</dd>
+            <div
+              key={condition.key}
+              className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 text-xs"
+            >
+              <dt className="text-fg-subtle capitalize">{humanize(condition.key)}</dt>
+              <dd className="m-0 min-w-0 truncate text-fg">{conditionText(condition)}</dd>
             </div>
           ))}
         </dl>
@@ -352,29 +524,33 @@ export function QuestionsTab({ workspaceId, versionId }: VersionTabProps) {
     <QueryState query={questions} what="research questions">
       {({ items }) =>
         items.length === 0 ? (
-          <EmptyState title="No research questions extracted from this version" />
+          <EmptyState title="No research questions extracted from this version" icon={BookMarked}>
+            <p>The questions a paper sets out to answer appear here once it has been extracted.</p>
+          </EmptyState>
         ) : (
-          <section className="section" aria-label="Research questions">
+          <Panel title="Research questions" description="What the paper sets out to answer.">
             <ReviewGroups<ResearchQuestion>
               items={items}
               status={(question) => question.review_status}
               noun="research questions"
               render={(question) => (
-                <li key={question.id} className="item">
-                  <p className="item__title">{question.question_text}</p>
-                  <p className="item__meta">
+                <li key={question.id} className={ITEM}>
+                  <p className="m-0 leading-relaxed text-fg">{question.question_text}</p>
+                  <div className={META}>
                     <ReviewBadge status={question.review_status} />
-                    <span className="muted small">{humanize(question.question_kind)}</span>
+                    <span className="text-xs text-fg-subtle capitalize">
+                      {humanize(question.question_kind)}
+                    </span>
                     <EvidenceLinks
                       workspaceId={workspaceId}
                       versionId={question.paper_version_id}
                       spanIds={question.evidence.map((link) => link.evidence_span_id)}
                     />
-                  </p>
+                  </div>
                 </li>
               )}
             />
-          </section>
+          </Panel>
         )
       }
     </QueryState>
@@ -390,15 +566,18 @@ export function RelationshipItem({
   item: Relationship;
 }) {
   return (
-    <li className="item">
-      <p className="item__title">
+    <li className={ITEM}>
+      <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-fg">
         <RefName
           workspaceId={workspaceId}
           type={item.subject_type}
           id={item.subject_id}
           label={item.subject_label}
-        />{" "}
-        <span className="predicate">{predicateLabel(item.predicate)}</span>{" "}
+        />
+        <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs text-fg-muted">
+          <span className="italic">{predicateLabel(item.predicate)}</span>
+          <ArrowRight aria-hidden="true" className="size-3" />
+        </span>
         <RefName
           workspaceId={workspaceId}
           type={item.object_type}
@@ -406,9 +585,9 @@ export function RelationshipItem({
           label={item.object_label}
         />
       </p>
-      <p className="item__meta">
+      <div className={META}>
         <ReviewBadge status={item.review_status} />
-        <span className="muted small">
+        <span className="text-xs text-fg-subtle">
           {BASIS[item.basis] ?? item.basis}
           {item.inference_rule ? ` (${item.inference_rule})` : ""}
         </span>
@@ -419,7 +598,7 @@ export function RelationshipItem({
             spanIds={item.evidence.map((link) => link.evidence_span_id)}
           />
         ) : null}
-      </p>
+      </div>
     </li>
   );
 }
@@ -443,17 +622,22 @@ export function RelationshipsTab({ workspaceId, versionId }: VersionTabProps) {
     <QueryState query={relationships} what="relationships">
       {({ items }) => {
         if (items.length === 0)
-          return <EmptyState title="No relationships read from this version" />;
+          return (
+            <EmptyState title="No relationships read from this version" icon={GitFork}>
+              <p>Methods, datasets and metrics the paper uses appear here once it is extracted.</p>
+            </EmptyState>
+          );
         const byPredicate = new Map<string, Relationship[]>();
         for (const item of items)
           byPredicate.set(item.predicate, [...(byPredicate.get(item.predicate) ?? []), item]);
         return (
-          <div className="stack">
+          <div className="grid gap-6">
             {[...byPredicate.entries()].map(([predicate, group]) => (
-              <section key={predicate} className="section" aria-labelledby={`rel-${predicate}`}>
-                <h2 id={`rel-${predicate}`} className="capitalize">
-                  {predicateLabel(predicate)}
-                </h2>
+              <Panel
+                key={predicate}
+                title={<span className="first-letter:uppercase">{predicateLabel(predicate)}</span>}
+                actions={<Badge tone="neutral">{group.length}</Badge>}
+              >
                 <ReviewGroups
                   items={group}
                   status={(item) => item.review_status}
@@ -463,7 +647,7 @@ export function RelationshipsTab({ workspaceId, versionId }: VersionTabProps) {
                     <RelationshipItem key={item.id} workspaceId={workspaceId} item={item} />
                   )}
                 />
-              </section>
+              </Panel>
             ))}
           </div>
         );
@@ -506,50 +690,74 @@ export function CitationsTab({
   );
 
   return (
-    <div className="stack">
-      <section className="section" aria-labelledby="cited-by-heading">
-        <h2 id="cited-by-heading">Cited by papers in this workspace</h2>
+    <div className="grid gap-6">
+      <Panel
+        title="Cited by papers in this workspace"
+        description="Papers in the library whose reference lists name this one."
+      >
         {citedBy.isError ? (
-          <p className="muted">The knowledge graph has not been built for this workspace yet.</p>
-        ) : citingPapers.length === 0 ? (
-          <p className="muted">
-            {citedBy.isPending ? "Loading…" : "No paper in this workspace cites it."}
+          <Muted>The knowledge graph has not been built for this workspace yet.</Muted>
+        ) : citedBy.isPending ? (
+          <p className="m-0 flex items-center gap-2 text-[0.8125rem] text-fg-muted">
+            <Spinner />
+            Loading…
           </p>
+        ) : citingPapers.length === 0 ? (
+          <Muted>No paper in this workspace cites it.</Muted>
         ) : (
-          <ul className="item-list">
+          <ul className="m-0 grid list-none gap-1 p-0">
             {citingPapers.map((node) => (
-              <li key={node.id} className="item">
-                <Link to={paths.paper(workspaceId, node.canonical_id)}>{node.label}</Link>
+              <li key={node.id}>
+                <Link
+                  to={paths.paper(workspaceId, node.canonical_id)}
+                  className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-fg hover:bg-surface-2 hover:no-underline"
+                >
+                  <FileText aria-hidden="true" className="size-4 shrink-0 text-fg-subtle" />
+                  <span className="min-w-0 truncate">{node.label}</span>
+                </Link>
               </li>
             ))}
           </ul>
         )}
-      </section>
-      <section className="section" aria-labelledby="references-heading">
-        <h2 id="references-heading">References</h2>
-        <QueryState query={citations} what="references">
-          {({ items }) =>
-            items.length === 0 ? (
-              <p className="muted">No reference list was read from this version.</p>
+      </Panel>
+      <QueryState query={citations} what="references">
+        {({ items }) => (
+          <Panel
+            title="References"
+            actions={
+              items.length > 0 ? (
+                <Badge tone="neutral">{plural(items.length, "entry", "entries")}</Badge>
+              ) : null
+            }
+            description="The reference list read from this version, linked to papers in the library."
+          >
+            {items.length === 0 ? (
+              <Muted>No reference list was read from this version.</Muted>
             ) : (
-              <ol className="references">
+              <ol className="m-0 grid list-none gap-3 p-0">
                 {items.map((citation) => (
-                  <li key={citation.id} className="item">
-                    <p className="item__title">
-                      {citation.label ? <span className="muted">{citation.label} </span> : null}
+                  <li key={citation.id} className={ITEM}>
+                    <p className="m-0 text-[0.8125rem] leading-relaxed text-fg">
+                      {citation.label ? (
+                        <span className="mr-1.5 font-mono text-xs text-fg-subtle">
+                          {citation.label}
+                        </span>
+                      ) : null}
                       {citation.raw_reference_text}
                     </p>
-                    <p className="item__meta">
+                    <div className={META}>
                       {citation.resolved_paper_id ? (
-                        <Link to={paths.paper(workspaceId, citation.resolved_paper_id)}>
+                        <Link
+                          to={paths.paper(workspaceId, citation.resolved_paper_id)}
+                          className="text-[0.8125rem] font-medium"
+                        >
                           In this workspace
                         </Link>
                       ) : (
-                        <span className="muted small">Not in this workspace</span>
+                        <Badge tone="outline">Not in this workspace</Badge>
                       )}
-                      <span className="muted small">
-                        Cited in {citation.mention_span_ids.length} sentence
-                        {citation.mention_span_ids.length === 1 ? "" : "s"}
+                      <span className="text-xs text-fg-subtle">
+                        Cited in {plural(citation.mention_span_ids.length, "sentence")}
                       </span>
                       {citation.mention_span_ids.length > 0 ? (
                         <EvidenceLinks
@@ -558,14 +766,14 @@ export function CitationsTab({
                           spanIds={citation.mention_span_ids.slice(0, 5)}
                         />
                       ) : null}
-                    </p>
+                    </div>
                   </li>
                 ))}
               </ol>
-            )
-          }
-        </QueryState>
-      </section>
+            )}
+          </Panel>
+        )}
+      </QueryState>
     </div>
   );
 }

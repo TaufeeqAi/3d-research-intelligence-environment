@@ -1,4 +1,6 @@
 import type { ComparedResult, ResultComparison } from "@research/api-client";
+import { Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@research/ui";
+import { ArrowRight, Table2 } from "lucide-react";
 import { Link } from "react-router";
 
 import { ReviewBadge } from "../../components/Badges";
@@ -27,24 +29,40 @@ function Row({
   row: ComparedResult;
 }) {
   return (
-    <tr id={resultAnchor(runId, row.result_id)}>
-      <th scope="row">
-        <Link to={paths.paper(workspaceId, row.paper_id, { version: row.paper_version_id })}>
+    <TableRow
+      id={resultAnchor(runId, row.result_id)}
+      className={
+        row.reference
+          ? "bg-accent-soft/40 target:bg-highlight [&>*:first-child]:shadow-[inset_3px_0_0_var(--accent)]"
+          : "target:bg-highlight"
+      }
+    >
+      <th scope="row" className="min-w-56 px-3 py-2.5 text-left align-top font-normal first:pl-4">
+        <Link
+          to={paths.paper(workspaceId, row.paper_id, { version: row.paper_version_id })}
+          className="font-medium text-fg hover:text-accent"
+        >
           {row.paper_title}
         </Link>
-        <span className="muted small"> · {row.version_label}</span>
+        <span className="text-xs text-fg-subtle"> · {row.version_label}</span>
       </th>
-      <td>{row.subject ?? <span className="muted">Method not named</span>}</td>
-      <td className="numeric">
-        {valueText(row)}
-        {row.reference ? <span className="tag">Reference</span> : null}
-        {row.value_origin === "copied_from_cited_work" ? (
-          <p className="muted small no-margin">copied from a cited work</p>
+      <TableCell className="min-w-32 align-top">
+        {row.subject ?? <span className="text-fg-subtle italic">Method not named</span>}
+      </TableCell>
+      <TableCell className="text-right align-top whitespace-nowrap tabular-nums">
+        <span className="font-medium">{valueText(row)}</span>
+        {row.reference ? (
+          <Badge tone="accent" className="ml-1.5">
+            Reference
+          </Badge>
         ) : null}
-      </td>
-      <td>
+        {row.value_origin === "copied_from_cited_work" ? (
+          <p className="m-0 mt-0.5 text-xs text-fg-subtle">copied from a cited work</p>
+        ) : null}
+      </TableCell>
+      <TableCell className="min-w-48 align-top">
         {row.conditions.length > 0 ? (
-          <ul className="plain-list small">
+          <ul className="m-0 grid list-none gap-0.5 p-0 text-xs text-fg-muted">
             {row.conditions.map((condition) => (
               <li key={condition.key}>
                 {humanize(condition.key)}: {conditionText(condition)}
@@ -52,30 +70,30 @@ function Row({
             ))}
           </ul>
         ) : (
-          <span className="muted">None recorded</span>
+          <span className="text-xs text-fg-subtle">None recorded</span>
         )}
         {row.conditions_accepted ? null : (
-          <p className="muted small no-margin">Not reviewed yet.</p>
+          <p className="m-0 mt-1 text-xs text-warning">Not reviewed yet.</p>
         )}
-      </td>
-      <td>
+      </TableCell>
+      <TableCell className="align-top">
         <ReviewBadge status={row.review_status} />
-      </td>
-      <td>
+      </TableCell>
+      <TableCell className="min-w-56 align-top">
         {row.comparability ? (
           <ComparabilityCell comparability={row.comparability} />
         ) : (
-          <span className="muted">{row.reference ? "Compared against" : "—"}</span>
+          <span className="text-xs text-fg-subtle">{row.reference ? "Compared against" : "—"}</span>
         )}
-      </td>
-      <td>
+      </TableCell>
+      <TableCell className="align-top">
         <EvidenceLinks
           workspaceId={workspaceId}
           spanIds={row.evidence_span_ids}
           versionId={row.paper_version_id}
         />
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -95,48 +113,67 @@ export function ReportedResults({
   comparisons: ResultComparison[];
 }) {
   return (
-    <section aria-labelledby={`results-${runId}`} className="section">
-      <h3 id={`results-${runId}`}>Reported results</h3>
-      <p className="muted small">
+    <section aria-labelledby={`results-${runId}`} className="border-t border-border pt-5">
+      <h3
+        id={`results-${runId}`}
+        className="m-0 flex items-center gap-2 text-sm font-semibold text-fg"
+      >
+        <Table2 aria-hidden="true" className="size-4 text-fg-subtle" />
+        Reported results
+      </h3>
+      <p className="m-0 mt-1 mb-3 max-w-[80ch] text-xs text-fg-muted">
         Values as the papers report them, with the conditions they were measured under. The best
         value is the reference; comparability says whether another row can be set beside it.
       </p>
-      {comparisons.map((comparison) => (
-        <div key={comparison.metric_id} className="table-wrap comparison">
-          <table className="table">
-            <caption>
-              {comparison.metric_name}
-              {DIRECTION[comparison.direction] ? (
-                <span className="muted small"> ({DIRECTION[comparison.direction]})</span>
-              ) : null}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Paper</th>
-                <th scope="col">Method</th>
-                <th scope="col" className="numeric">
-                  Value
-                </th>
-                <th scope="col">Conditions</th>
-                <th scope="col">Status</th>
-                <th scope="col">Comparability</th>
-                <th scope="col">Evidence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {comparison.rows.map((row) => (
-                <Row key={row.result_id} workspaceId={workspaceId} runId={runId} row={row} />
-              ))}
-            </tbody>
-          </table>
-          {comparison.truncated ? (
-            <p className="muted small">
-              More results were reported than are shown here; see the{" "}
-              <Link to={paths.project(workspaceId, projectId, "results")}>results table</Link>.
-            </p>
-          ) : null}
-        </div>
-      ))}
+      <div className="grid gap-4">
+        {comparisons.map((comparison) => (
+          <div
+            key={comparison.metric_id}
+            className="overflow-hidden rounded-lg border border-border"
+          >
+            <Table className="[&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4">
+              <caption className="border-b border-border bg-surface-2/60 px-4 py-2.5 text-left text-[0.8125rem] font-semibold text-fg">
+                {comparison.metric_name}
+                {DIRECTION[comparison.direction] ? (
+                  <span className="font-normal text-fg-subtle">
+                    {" "}
+                    ({DIRECTION[comparison.direction]})
+                  </span>
+                ) : null}
+              </caption>
+              <TableHeader>
+                <tr>
+                  <TableHead scope="col" className="first:pl-4">
+                    Paper
+                  </TableHead>
+                  <TableHead scope="col">Method</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Value
+                  </TableHead>
+                  <TableHead scope="col">Conditions</TableHead>
+                  <TableHead scope="col">Status</TableHead>
+                  <TableHead scope="col">Comparability</TableHead>
+                  <TableHead scope="col">Evidence</TableHead>
+                </tr>
+              </TableHeader>
+              <TableBody>
+                {comparison.rows.map((row) => (
+                  <Row key={row.result_id} workspaceId={workspaceId} runId={runId} row={row} />
+                ))}
+              </TableBody>
+            </Table>
+            {comparison.truncated ? (
+              <p className="m-0 flex items-center gap-1.5 border-t border-border bg-surface-2/40 px-4 py-2 text-xs text-fg-muted">
+                <ArrowRight aria-hidden="true" className="size-3.5" />
+                <span>
+                  More results were reported than are shown here; see the{" "}
+                  <Link to={paths.project(workspaceId, projectId, "results")}>results table</Link>.
+                </span>
+              </p>
+            ) : null}
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

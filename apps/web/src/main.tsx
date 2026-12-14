@@ -1,4 +1,4 @@
-import "@research/ui/styles.css";
+import "@fontsource-variable/inter";
 import "./styles.css";
 
 import { StrictMode } from "react";

@@ -1,7 +1,18 @@
 import type { GraphRagStatus } from "@research/api-client";
-import { EmptyState, Notice, StatusBadge } from "@research/ui";
+import {
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  Notice,
+  Panel,
+  Select,
+  StatusBadge,
+  toast,
+} from "@research/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { Boxes, FileText, RefreshCw, Search, SearchX, Shapes, X } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { PageHeader } from "../../components/PageHeader";
@@ -19,32 +30,11 @@ function levelLabel(level: number, deepest: number): string {
   return `Level ${level + 1}`;
 }
 
-function BuildButton({ workspaceId, busy }: { workspaceId: string; busy: boolean }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const build = useMutation({
-    mutationFn: () =>
-      unwrap(
-        api.POST("/api/v1/workspaces/{workspace_id}/graphrag/builds", {
-          params: { path: { workspace_id: workspaceId } },
-        }),
-      ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["w", workspaceId, "graphrag", "status"] }),
-  });
+function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="stack">
-      <div className="actions">
-        <button
-          type="button"
-          className="button button--primary"
-          disabled={busy || build.isPending}
-          onClick={() => build.mutate()}
-        >
-          {build.isPending ? "Requesting…" : "Rebuild the themes"}
-        </button>
-      </div>
-      <ActionError error={build.error} />
+    <div className="min-w-0">
+      <dt className="text-xs text-fg-subtle">{label}</dt>
+      <dd className="m-0 mt-0.5 text-[0.875rem] font-medium text-fg">{children}</dd>
     </div>
   );
 }
@@ -59,53 +49,88 @@ function IndexStatus({
   status: GraphRagStatus;
   canBuild: boolean;
 }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const build = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/api/v1/workspaces/{workspace_id}/graphrag/builds", {
+          params: { path: { workspace_id: workspaceId } },
+        }),
+      ),
+    onSuccess: () => {
+      toast.success("Theme rebuild requested");
+      return queryClient.invalidateQueries({
+        queryKey: ["w", workspaceId, "graphrag", "status"],
+      });
+    },
+  });
   const { current, active } = status;
   const latest = status.builds[0];
-  const button = canBuild ? <BuildButton workspaceId={workspaceId} busy={active !== null} /> : null;
 
   return (
-    <section aria-labelledby="index-heading" className="section">
-      <h2 id="index-heading" className="small-heading">
-        Theme index
-      </h2>
-      {current ? (
-        <p className="muted small">
-          Version {current.version}, built {formatDate(current.finished_at)} from the knowledge
-          graph: {plural(Number(current.counts.communities ?? 0), "group")} on{" "}
-          {plural(status.levels.length, "level")}. {reporterText(current)}.
-        </p>
-      ) : active ? null : (
-        <EmptyState title="No themes yet">
-          {canBuild
-            ? "Build the theme index to group the papers by what they share."
-            : "A workspace owner can build the theme index."}
-        </EmptyState>
-      )}
-      {status.stale ? (
-        <Notice tone="warning" title="The knowledge graph has changed">
-          Papers, entities or reviews changed after this index was built. Answers still use it, and
-          say so, until it is rebuilt.
-        </Notice>
-      ) : null}
-      {active ? (
-        <Notice tone="info" title="A new build is under way">
-          {active.status === "requested"
-            ? `Requested ${formatDate(active.created_at)}; waiting for the worker.`
-            : `Running since ${formatDate(active.started_at)}.`}
-        </Notice>
-      ) : null}
-      {latest?.status === "failed" ? (
-        <Notice tone="error" title="The last build failed">
-          {String(latest.error?.message ?? "The build stopped without finishing.")}
-        </Notice>
-      ) : null}
-      {latest?.status === "skipped" ? (
-        <p className="muted small">
-          The last build found nothing changed since version {current?.version ?? "—"}.
-        </p>
-      ) : null}
-      {button}
-    </section>
+    <Panel
+      title="Theme index"
+      description="Groups found in the knowledge graph, with a summary of each."
+      actions={
+        canBuild ? (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={active !== null || build.isPending}
+            onClick={() => build.mutate()}
+          >
+            <RefreshCw className={build.isPending ? "animate-spin" : undefined} />
+            {build.isPending ? "Requesting…" : "Rebuild the themes"}
+          </Button>
+        ) : null
+      }
+    >
+      <div className="grid gap-4">
+        {current ? (
+          <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+            <Fact label="Version">{current.version}</Fact>
+            <Fact label="Built">{formatDate(current.finished_at)}</Fact>
+            <Fact label="Groups">{plural(Number(current.counts.communities ?? 0), "group")}</Fact>
+            <Fact label="Levels">{plural(status.levels.length, "level")}</Fact>
+            <div className="col-span-full min-w-0">
+              <dt className="sr-only">Summaries</dt>
+              <dd className="m-0 text-[0.8125rem] text-fg-muted">{reporterText(current)}.</dd>
+            </div>
+          </dl>
+        ) : active ? null : (
+          <EmptyState title="No themes yet" icon={Shapes} compact>
+            {canBuild
+              ? "Build the theme index to group the papers by what they share."
+              : "A workspace owner can build the theme index."}
+          </EmptyState>
+        )}
+        {status.stale ? (
+          <Notice tone="warning" title="The knowledge graph has changed">
+            Papers, entities or reviews changed after this index was built. Answers still use it,
+            and say so, until it is rebuilt.
+          </Notice>
+        ) : null}
+        {active ? (
+          <Notice tone="info" title="A new build is under way">
+            {active.status === "requested"
+              ? `Requested ${formatDate(active.created_at)}; waiting for the worker.`
+              : `Running since ${formatDate(active.started_at)}.`}
+          </Notice>
+        ) : null}
+        {latest?.status === "failed" ? (
+          <Notice tone="error" title="The last build failed">
+            {String(latest.error?.message ?? "The build stopped without finishing.")}
+          </Notice>
+        ) : null}
+        {latest?.status === "skipped" ? (
+          <p className="m-0 text-[0.8125rem] text-fg-muted">
+            The last build found nothing changed since version {current?.version ?? "—"}.
+          </p>
+        ) : null}
+        <ActionError error={build.error} />
+      </div>
+    </Panel>
   );
 }
 
@@ -152,7 +177,7 @@ export function ThemesPage() {
   }
 
   return (
-    <div className="stack">
+    <div className="grid gap-6">
       <PageHeader
         title="Themes"
         description="Groups of papers and the methods, datasets and metrics they share, found in the knowledge graph. The summaries are generated guides, not evidence: each finding links to the passages it rests on, and answers cite only those passages."
@@ -166,22 +191,41 @@ export function ThemesPage() {
               canBuild={can("manage_workspaces")}
             />
             {status.current ? (
-              <section aria-labelledby="groups-heading" className="section">
-                <h2 id="groups-heading">Groups</h2>
-                <form className="form form--inline" onSubmit={search} role="search">
-                  <label className="field">
-                    <span>Name or word</span>
-                    <input
-                      type="search"
-                      value={draft}
-                      maxLength={200}
-                      onChange={(event) => setDraft(event.target.value)}
-                    />
-                  </label>
-                  <button type="submit">Search</button>
-                  <label className="field">
-                    <span>Level</span>
-                    <select
+              <Panel title="Groups" flush>
+                <div className="flex flex-wrap items-end gap-3 border-b border-border px-5 py-4">
+                  <form
+                    className="flex min-w-0 flex-1 basis-80 items-end gap-2"
+                    onSubmit={search}
+                    role="search"
+                  >
+                    <Field label="Name or word" className="min-w-0 flex-1">
+                      <Input
+                        type="search"
+                        value={draft}
+                        maxLength={200}
+                        onChange={(event) => setDraft(event.target.value)}
+                        placeholder="nuScenes, diffusion, FVD…"
+                      />
+                    </Field>
+                    <Button type="submit">
+                      <Search />
+                      Search
+                    </Button>
+                    {q ? (
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setDraft("");
+                          update({ q: "" });
+                        }}
+                      >
+                        <X />
+                        Clear
+                      </Button>
+                    ) : null}
+                  </form>
+                  <Field label="Level" className="w-full sm:w-64">
+                    <Select
                       value={level}
                       disabled={Boolean(q)}
                       onChange={(event) => update({ level: Number(event.target.value) })}
@@ -191,42 +235,58 @@ export function ThemesPage() {
                           {levelLabel(item.level, deepest)} ({item.communities})
                         </option>
                       ))}
-                    </select>
-                  </label>
-                </form>
-                <QueryState query={communities} what="groups">
-                  {({ items }) =>
-                    items.length === 0 ? (
-                      <EmptyState title={q ? "No group matches" : "No groups at this level"} />
-                    ) : (
-                      <ul className="item-list">
-                        {items.map((community) => (
-                          <li key={community.id} className="item">
-                            <p className="item__title">
-                              <Link to={paths.theme(workspaceId, community.id)}>
-                                {community.title}
-                              </Link>
-                            </p>
-                            <p className="item__meta">
-                              <StatusBadge
-                                tone={community.report_kind === "model" ? "pending" : "ok"}
-                              >
-                                {REPORT_KIND[community.report_kind]}
-                              </StatusBadge>
-                              <span className="muted small">
-                                {plural(community.paper_count, "paper")} ·{" "}
-                                {plural(community.entity_count, "entity", "entities")}
-                                {q ? ` · ${levelLabel(community.level, deepest)}` : ""}
-                              </span>
-                            </p>
-                            <p className="muted small no-margin">{community.summary}</p>
-                          </li>
-                        ))}
-                      </ul>
-                    )
-                  }
-                </QueryState>
-              </section>
+                    </Select>
+                  </Field>
+                </div>
+                <div className="px-5 py-4">
+                  <QueryState query={communities} what="groups">
+                    {({ items }) =>
+                      items.length === 0 ? (
+                        <EmptyState
+                          title={q ? "No group matches" : "No groups at this level"}
+                          icon={q ? SearchX : Boxes}
+                          compact
+                        >
+                          {q ? <p>Try another word, or clear the search.</p> : null}
+                        </EmptyState>
+                      ) : (
+                        <ul className="m-0 grid list-none gap-3 p-0 lg:grid-cols-2">
+                          {items.map((community) => (
+                            <li
+                              key={community.id}
+                              className="grid min-w-0 content-start gap-2 rounded-lg border border-border bg-surface px-4 py-3 transition-colors hover:border-border-strong"
+                            >
+                              <p className="m-0 line-clamp-2 font-semibold">
+                                <Link to={paths.theme(workspaceId, community.id)}>
+                                  {community.title}
+                                </Link>
+                              </p>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                                <StatusBadge
+                                  tone={community.report_kind === "model" ? "pending" : "ok"}
+                                >
+                                  {REPORT_KIND[community.report_kind]}
+                                </StatusBadge>
+                                <span className="inline-flex items-center gap-1 text-xs text-fg-subtle">
+                                  <FileText aria-hidden="true" className="size-3.5" />
+                                  <span>
+                                    {plural(community.paper_count, "paper")} ·{" "}
+                                    {plural(community.entity_count, "entity", "entities")}
+                                    {q ? ` · ${levelLabel(community.level, deepest)}` : ""}
+                                  </span>
+                                </span>
+                              </div>
+                              <p className="m-0 line-clamp-3 text-[0.8125rem] text-fg-muted">
+                                {community.summary}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      )
+                    }
+                  </QueryState>
+                </div>
+              </Panel>
             ) : null}
           </>
         )}

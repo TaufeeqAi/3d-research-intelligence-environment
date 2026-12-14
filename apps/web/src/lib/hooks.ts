@@ -14,6 +14,15 @@ export function useMe() {
   });
 }
 
+export function useWorkspaces() {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["workspaces"],
+    queryFn: () => unwrap(api.GET("/api/v1/workspaces")),
+    staleTime: 60_000,
+  });
+}
+
 export function useWorkspace(workspaceId: string) {
   const api = useApi();
   return useQuery({

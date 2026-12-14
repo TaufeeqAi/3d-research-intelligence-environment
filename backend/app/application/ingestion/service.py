@@ -3,6 +3,7 @@ the pipeline. The pipeline itself runs in the worker (``pipeline.py``)."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import PurePath
 from uuid import UUID
 
@@ -51,6 +52,23 @@ class UploadPaper:
     source: VersionSource = VersionSource.USER_UPLOAD
     access_basis: AccessBasis = AccessBasis.UNKNOWN
     origin_url: str | None = None
+    # The year the paper was published. A paper already in the library takes it only when
+    # it has no year yet: what a person entered is never replaced.
+    year: int | None = None
+    # The day this revision was released.
+    released_at: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReingestOutcome:
+    """What happened to one paper when a whole workspace was ingested again."""
+
+    paper_id: UUID
+    paper_title: str
+    version_id: UUID
+    job: IngestionJob | None
+    # Why no job was queued, when none was (the version is already being ingested).
+    skipped_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,12 +121,15 @@ class IngestionService:
             dict.fromkeys(normalize_identifier(scheme, raw) for scheme, raw in command.identifiers)
         )
         title = (command.title or "").strip()
+        if command.year is not None and not 1900 <= command.year <= 2200:
+            raise InvalidInputError("year must be between 1900 and 2200")
         sha256 = sha256_hex(data)
 
         with self._uow.begin(principal.tenant_id) as uow:
             workspace = open_workspace(uow, principal, workspace_id, Permission.WRITE_LIBRARY)
             existing = uow.library.find_version_by_hash(workspace_id, sha256)
             if existing is not None:
+                self._fill_year(uow, principal, workspace_id, existing.paper_id, command.year)
                 return self._existing(uow, existing)
 
         asset_id = new_id()
@@ -119,6 +140,7 @@ class IngestionService:
             workspace = open_workspace(uow, principal, workspace_id, Permission.WRITE_LIBRARY)
             existing = uow.library.find_version_by_hash(workspace_id, sha256)
             if existing is not None:  # uploaded concurrently by somebody else
+                self._fill_year(uow, principal, workspace_id, existing.paper_id, command.year)
                 return self._existing(uow, existing)
             now = self._clock()
             matches = uow.library.find_papers_by_identifiers(workspace_id, identifiers)
@@ -129,6 +151,7 @@ class IngestionService:
             if matches:
                 paper = uow.library.get_paper(workspace_id, next(iter(matches)))
                 assert paper is not None  # noqa: S101 - found by identifier just now
+                self._fill_year(uow, principal, workspace_id, paper.id, command.year)
             else:
                 paper = Paper(
                     id=new_id(),
@@ -137,7 +160,7 @@ class IngestionService:
                     title=(title or _placeholder_title(command.filename))[:500],
                     publication_type=PublicationType.OTHER,
                     venue=None,
-                    year=None,
+                    year=command.year,
                     retraction_status=RetractionStatus.NONE,
                     license=None,
                     access_basis=command.access_basis,
@@ -155,7 +178,7 @@ class IngestionService:
                 version_label=label,
                 version_kind=command.version_kind,
                 source=command.source,
-                released_at=None,
+                released_at=command.released_at,
                 supersedes_version_id=None,
                 primary_asset_id=asset_id,
                 content_hash=sha256,
@@ -234,6 +257,44 @@ class IngestionService:
             self._record(uow, principal, job, "ingestion_job.created")
         return job
 
+    def reingest_workspace(
+        self, principal: Principal, workspace_id: UUID, *, limit: int | None = None
+    ) -> list[ReingestOutcome]:
+        """Queue the latest version of every paper of the workspace for ingestion again.
+
+        Each version is queued in its own transaction, so one already being ingested is
+        reported and skipped without holding up the others. Stages whose inputs and versions
+        are unchanged reuse their output; after switching the extractor, only extraction and
+        what follows it runs again.
+        """
+        page = 200
+        papers: list[Paper] = []
+        with self._uow.begin(principal.tenant_id) as uow:
+            open_workspace(uow, principal, workspace_id, Permission.WRITE_LIBRARY)
+            while True:
+                batch = uow.library.list_papers(workspace_id, page, len(papers))
+                papers.extend(batch)
+                if len(batch) < page or (limit is not None and len(papers) >= limit):
+                    break
+            if limit is not None:
+                papers = papers[:limit]
+            latest = uow.library.latest_versions(workspace_id, [paper.id for paper in papers])
+
+        outcomes: list[ReingestOutcome] = []
+        for paper in papers:
+            version = latest.get(paper.id)
+            if version is None:  # pragma: no cover - every paper is created with a version
+                continue
+            try:
+                job = self.reingest(principal, workspace_id, version.id)
+            except ConflictError as error:
+                outcomes.append(
+                    ReingestOutcome(paper.id, paper.title, version.id, None, error.detail)
+                )
+            else:
+                outcomes.append(ReingestOutcome(paper.id, paper.title, version.id, job))
+        return outcomes
+
     # ------------------------------------------------------------------------ jobs
     def list_jobs(
         self,
@@ -302,6 +363,27 @@ class IngestionService:
             return saved
 
     # --------------------------------------------------------------------- helpers
+    @staticmethod
+    def _fill_year(
+        uow: UnitOfWork,
+        principal: Principal,
+        workspace_id: UUID,
+        paper_id: UUID,
+        year: int | None,
+    ) -> None:
+        """Give a paper that has no year the one the upload names."""
+        if year is None or not uow.library.fill_paper_year(workspace_id, paper_id, year):
+            return
+        uow.activity.record(
+            actor=principal,
+            action="paper.year_set",
+            object_type="paper",
+            object_id=paper_id,
+            workspace_id=workspace_id,
+            before={"year": None},
+            after={"year": year},
+        )
+
     def _existing(self, uow: UnitOfWork, version: PaperVersion) -> UploadRecord:
         asset = (
             uow.library.get_asset(version.workspace_id, version.primary_asset_id)

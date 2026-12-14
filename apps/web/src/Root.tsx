@@ -4,6 +4,7 @@ import { BrowserRouter, HashRouter } from "react-router";
 
 import { App } from "./App";
 import { SessionProvider } from "./SessionProvider";
+import { ThemeProvider } from "./ThemeProvider";
 
 /**
  * The app with everything around it. The desktop shell serves the files itself, where only
@@ -23,12 +24,14 @@ export function Root({
   );
   const Router = desktop ? HashRouter : BrowserRouter;
   return (
-    <QueryClientProvider client={queryClient}>
-      <SessionProvider baseUrl={apiBaseUrl}>
-        <Router>
-          <App />
-        </Router>
-      </SessionProvider>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <SessionProvider baseUrl={apiBaseUrl}>
+          <Router>
+            <App />
+          </Router>
+        </SessionProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }

@@ -1,5 +1,6 @@
 import type { IngestionState, Paper, ReviewStatus } from "@research/api-client";
-import { StatusBadge } from "@research/ui";
+import { Badge, StatusBadge } from "@research/ui";
+import { TriangleAlert } from "lucide-react";
 
 import { INGESTION_STATE, REVIEW_STATUS } from "../lib/format";
 
@@ -19,7 +20,13 @@ const RETRACTION: Partial<Record<Paper["retraction_status"], string>> = {
   corrected: "Corrected",
 };
 
+/** A paper's retraction or correction, in warning colours with an icon and its name. */
 export function RetractionTag({ status }: { status: Paper["retraction_status"] }) {
   const label = RETRACTION[status];
-  return label ? <span className="tag tag--warning">{label}</span> : null;
+  return label ? (
+    <Badge tone={status === "corrected" ? "info" : "warning"} className="align-middle">
+      <TriangleAlert aria-hidden="true" />
+      {label}
+    </Badge>
+  ) : null;
 }

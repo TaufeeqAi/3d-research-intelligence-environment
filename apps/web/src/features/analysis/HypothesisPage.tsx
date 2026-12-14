@@ -3,10 +3,49 @@ import type {
   ExperimentProposal,
   HypothesisDetail,
   HypothesisEvidence,
+  ReviewDecision,
 } from "@research/api-client";
-import { Notice, StatusBadge } from "@research/ui";
+import {
+  Badge,
+  Button,
+  cn,
+  Notice,
+  Progress,
+  Spinner,
+  StatusBadge,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  toast,
+  type BadgeTone,
+} from "@research/ui";
+import {
+  Archive,
+  BookOpen,
+  CircleCheck,
+  CircleDashed,
+  ClipboardCheck,
+  FlaskConical,
+  Gavel,
+  Info,
+  ListChecks,
+  PencilLine,
+  Quote,
+  ScanSearch,
+  SearchCheck,
+  Send,
+  Target,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import { EvidenceLink } from "../../components/EvidenceLink";
 import { ActionError, QueryState } from "../../components/QueryState";
@@ -16,7 +55,12 @@ import { useCan } from "../../lib/hooks";
 import { paths } from "../../routes";
 import { useProject } from "../projects/hooks";
 import { ComparabilityCell } from "../projects/ResultsTable";
-import { reloading, type Target, useHypothesis, useHypothesisAction } from "./hooks";
+import {
+  reloading,
+  type Target as HypothesisTarget,
+  useHypothesis,
+  useHypothesisAction,
+} from "./hooks";
 import { CriterionForm, EditForm, EvidenceForm, ProposalForm, ReviewForm } from "./HypothesisForms";
 import { OriginTag } from "./HypothesesPage";
 import {
@@ -27,66 +71,96 @@ import {
   conditionValueText,
   isCounterEvidence,
 } from "./labels";
+import { BackLink, Disclosure, Fact, Facts, Meta, Section } from "./parts";
+
+/** A quiet button for removing one part of a hypothesis; its accessible name says which. */
+const removeClass = "text-danger hover:bg-danger-soft hover:text-danger";
 
 function Checklist({ hypothesis }: { hypothesis: HypothesisDetail }) {
   const missing = new Set(hypothesis.missing_for_review.map((item) => item.key));
+  const done = REVIEW_REQUIREMENTS.filter((requirement) => !missing.has(requirement.key)).length;
+  const total = REVIEW_REQUIREMENTS.length;
   return (
-    <section aria-labelledby="checklist-heading" className="section">
-      <h3 id="checklist-heading">Before review</h3>
-      <ul className="checks">
+    <Section
+      title="Before review"
+      icon={ListChecks}
+      description={
+        done === total
+          ? "Everything review asks for is in place."
+          : `${done} of ${total} in place; review needs all of them.`
+      }
+    >
+      <Progress
+        value={done / total}
+        label="Requirements for review in place"
+        tone={done === total ? "success" : "warning"}
+      />
+      <ul className="m-0 mt-4 grid list-none gap-2.5 p-0">
         {REVIEW_REQUIREMENTS.map((requirement) => {
           const met = !missing.has(requirement.key);
           return (
-            <li key={requirement.key} className={`check ${met ? "check--ok" : "check--failed"}`}>
-              {requirement.label}
-              <span className="visually-hidden">{met ? " (done)" : " (missing)"}</span>
+            <li key={requirement.key} className="flex items-start gap-2.5 text-[0.8125rem]">
+              {met ? (
+                <CircleCheck aria-hidden="true" className="mt-px size-4 shrink-0 text-success" />
+              ) : (
+                <CircleDashed aria-hidden="true" className="mt-px size-4 shrink-0 text-warning" />
+              )}
+              <span className={met ? "text-fg" : "font-medium text-fg"}>
+                {requirement.label}
+                <span className="sr-only">{met ? " (done)" : " (missing)"}</span>
+              </span>
             </li>
           );
         })}
       </ul>
-    </section>
+    </Section>
   );
 }
 
 function Statement({ hypothesis }: { hypothesis: HypothesisDetail }) {
+  const term = "text-xs font-medium tracking-wide text-fg-muted uppercase";
+  const value = "m-0 mt-1 text-[0.8125rem] leading-relaxed break-words text-fg";
+  const notStated = <span className="text-fg-subtle italic">Not stated yet</span>;
   return (
-    <dl className="conditions">
-      {hypothesis.motivation ? (
-        <div>
-          <dt>Motivation</dt>
-          <dd>{hypothesis.motivation}</dd>
-        </div>
-      ) : null}
-      <div>
-        <dt>Null hypothesis</dt>
-        <dd>
-          {hypothesis.null_hypothesis ??
-            (hypothesis.null_not_applicable_reason ? (
-              <>None applies: {hypothesis.null_not_applicable_reason}</>
-            ) : (
-              <span className="muted">Not stated yet</span>
-            ))}
-        </dd>
-      </div>
-      <div>
-        <dt>Predicted observation</dt>
-        <dd>{hypothesis.predicted_observation ?? <span className="muted">Not stated yet</span>}</dd>
-      </div>
-      <div>
-        <dt>Assumptions</dt>
-        <dd>
-          {hypothesis.assumptions.length > 0 ? (
-            <ul className="plain-list">
-              {hypothesis.assumptions.map((assumption) => (
-                <li key={assumption}>{assumption}</li>
+    <Section title="Definition" icon={BookOpen}>
+      <dl className="m-0 grid gap-4 md:grid-cols-2">
+        {hypothesis.motivation ? (
+          <div className="md:col-span-2">
+            <dt className={term}>Motivation</dt>
+            <dd className={value}>{hypothesis.motivation}</dd>
+          </div>
+        ) : null}
+        <div className="rounded-lg border border-border bg-surface-2/40 p-3">
+          <dt className={term}>Null hypothesis</dt>
+          <dd className={value}>
+            {hypothesis.null_hypothesis ??
+              (hypothesis.null_not_applicable_reason ? (
+                <>None applies: {hypothesis.null_not_applicable_reason}</>
+              ) : (
+                notStated
               ))}
-            </ul>
-          ) : (
-            <span className="muted">None stated</span>
-          )}
-        </dd>
-      </div>
-    </dl>
+          </dd>
+        </div>
+        <div className="rounded-lg border border-border bg-surface-2/40 p-3">
+          <dt className={term}>Predicted observation</dt>
+          <dd className={value}>{hypothesis.predicted_observation ?? notStated}</dd>
+        </div>
+        <div className="md:col-span-2">
+          <dt className={term}>Assumptions</dt>
+          <dd className={value}>
+            {hypothesis.assumptions.length > 0 ? (
+              <ul className="m-0 grid list-disc gap-1 pl-5">
+                {hypothesis.assumptions.map((assumption) => (
+                  <li key={assumption}>{assumption}</li>
+                ))}
+              </ul>
+            ) : (
+              <span className="text-fg-subtle italic">None stated</span>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </Section>
   );
 }
 
@@ -94,54 +168,45 @@ function Statement({ hypothesis }: { hypothesis: HypothesisDetail }) {
 function Coverage({ hypothesis }: { hypothesis: HypothesisDetail }) {
   const coverage = hypothesis.coverage;
   return (
-    <section aria-labelledby="coverage-heading" className="tray">
-      <h3 id="coverage-heading" className="tray__title">
-        What was searched
-      </h3>
+    <Section title="What was searched" icon={ScanSearch} tone="notice">
       {coverage ? (
-        <>
-          <dl className="conditions">
-            <div>
-              <dt>Papers considered</dt>
-              <dd>{coverage.papers_considered}</dd>
-            </div>
-            <div>
-              <dt>Searches</dt>
-              <dd>
-                {coverage.queries.length > 0
-                  ? coverage.queries.map((query) => `“${query}”`).join(", ")
-                  : "none recorded"}
-                {coverage.retrieval_modes.length > 0
-                  ? ` (${coverage.retrieval_modes.join(", ")})`
-                  : ""}
-              </dd>
-            </div>
-            <div>
-              <dt>Other literature</dt>
-              <dd>
-                {coverage.external_sources.length === 0
-                  ? "None: no source outside this project was searched."
-                  : plural(coverage.external_sources.length, "external source")}
-              </dd>
-            </div>
-            <div>
-              <dt>Counter-evidence searched</dt>
-              <dd>{formatDate(hypothesis.counterevidence_searched_at)}</dd>
-            </div>
-            <div>
-              <dt>Corpus snapshot</dt>
-              <dd className="mono small">{coverage.corpus_snapshot_id}</dd>
-            </div>
-          </dl>
-          <p className="tray__text">{coverage.limitations}</p>
-        </>
+        <div className="grid gap-4">
+          <Facts stacked>
+            <Fact label="Papers considered">{coverage.papers_considered}</Fact>
+            <Fact label="Searches">
+              {coverage.queries.length > 0
+                ? coverage.queries.map((query) => `“${query}”`).join(", ")
+                : "none recorded"}
+              {coverage.retrieval_modes.length > 0
+                ? ` (${coverage.retrieval_modes.join(", ")})`
+                : ""}
+            </Fact>
+            <Fact label="Other literature">
+              {coverage.external_sources.length === 0
+                ? "None: no source outside this project was searched."
+                : plural(coverage.external_sources.length, "external source")}
+            </Fact>
+            <Fact label="Counter-evidence searched">
+              {formatDate(hypothesis.counterevidence_searched_at)}
+            </Fact>
+            <Fact label="Corpus snapshot">
+              <code className="font-mono text-xs break-all text-fg-muted">
+                {coverage.corpus_snapshot_id}
+              </code>
+            </Fact>
+          </Facts>
+          <p className="m-0 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft/50 px-3 py-2 text-xs leading-relaxed text-fg-muted">
+            <TriangleAlert aria-hidden="true" className="mt-px size-4 shrink-0 text-warning" />
+            <span>{coverage.limitations}</span>
+          </p>
+        </div>
       ) : (
-        <p className="tray__text">
+        <p className="m-0 text-[0.8125rem] text-fg-muted">
           Nothing has been searched for this hypothesis yet. Search for counter-evidence to record
           what was searched and what was found.
         </p>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -158,32 +223,46 @@ function EvidenceItem({
 }) {
   const counter = isCounterEvidence(item);
   return (
-    <li className="evidence-card">
-      <p className="no-margin">
-        {counter ? <span className="tag tag--warning">Counter-evidence</span> : null}{" "}
-        {item.label ??
-          (item.result_id ? "A reported result" : item.claim_id ? "A claim" : "A passage")}
-      </p>
-      {item.note ? <p className="muted small no-margin">{item.note}</p> : null}
-      <div className="source__foot">
-        <span className="muted small">
+    <li
+      className={cn(
+        "grid gap-2 rounded-lg border p-3",
+        counter ? "border-warning/35 bg-warning-soft/25" : "border-border bg-surface",
+      )}
+    >
+      <div className="flex flex-wrap items-start gap-2">
+        {counter ? (
+          <Badge tone="warning">
+            <TriangleAlert aria-hidden="true" />
+            Counter-evidence
+          </Badge>
+        ) : null}
+        <p className="m-0 min-w-0 flex-1 text-[0.8125rem] font-medium break-words text-fg">
+          {item.label ??
+            (item.result_id ? "A reported result" : item.claim_id ? "A claim" : "A passage")}
+        </p>
+      </div>
+      {item.note ? <p className="m-0 text-xs break-words text-fg-muted">{item.note}</p> : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Meta className="min-w-0 break-words">
           {item.paper_title ?? ""}
           {item.version_label ? `, ${item.version_label}` : ""}
           {item.page_start ? `, page ${item.page_start}` : ""}
-        </span>
-        <span className="actions">
+        </Meta>
+        <span className="flex items-center gap-2">
           {item.evidence_span_id ? (
             <EvidenceLink workspaceId={workspaceId} spanId={item.evidence_span_id} />
           ) : null}
           {canRemove ? (
-            <button
-              type="button"
-              className="button button--quiet"
+            <Button
+              variant="ghost"
+              size="sm"
+              className={removeClass}
               onClick={onRemove}
               aria-label={`Remove the evidence ${item.label ?? item.id}`}
             >
+              <Trash2 />
               Remove
-            </button>
+            </Button>
           ) : null}
         </span>
       </div>
@@ -191,7 +270,11 @@ function EvidenceItem({
   );
 }
 
-const ROLES: EvidenceRole[] = ["support", "refute", "context"];
+const ROLES: { role: EvidenceRole; icon: LucideIcon; colour: string }[] = [
+  { role: "support", icon: ThumbsUp, colour: "text-success" },
+  { role: "refute", icon: ThumbsDown, colour: "text-danger" },
+  { role: "context", icon: Info, colour: "text-info" },
+];
 
 function Evidence({
   workspaceId,
@@ -202,75 +285,92 @@ function Evidence({
 }: {
   workspaceId: string;
   hypothesis: HypothesisDetail;
-  target: Target;
+  target: HypothesisTarget;
   editable: boolean;
   onReload: () => void;
 }) {
   const action = useHypothesisAction(target);
   const counter = hypothesis.evidence.filter(isCounterEvidence).length;
   function remove(linkId: string) {
-    action.mutate((api) =>
-      unwrap(
-        api.DELETE(
-          "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/evidence/{link_id}",
-          {
-            params: {
-              path: { ...target, link_id: linkId },
-              query: { expected_version: hypothesis.row_version },
+    action.mutate(
+      (api) =>
+        unwrap(
+          api.DELETE(
+            "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/evidence/{link_id}",
+            {
+              params: {
+                path: { ...target, link_id: linkId },
+                query: { expected_version: hypothesis.row_version },
+              },
             },
-          },
+          ),
         ),
-      ),
+      { onSuccess: () => toast.success("Evidence removed") },
     );
   }
   return (
-    <section aria-labelledby="evidence-heading" className="section">
-      <h3 id="evidence-heading">Evidence</h3>
-      {hypothesis.counterevidence_searched_at ? (
-        <p className="muted small">
-          {counter > 0
-            ? `${plural(counter, "passage")} found by the counter-evidence search may contradict or qualify it.`
-            : "The counter-evidence search found none in the searched scope."}
-        </p>
-      ) : null}
-      <ActionError error={action.error} onReload={reloading(action, onReload)} />
-      {ROLES.map((role) => {
-        const items = hypothesis.evidence.filter((item) => item.evidence_role === role);
-        return (
-          <section key={role} aria-label={EVIDENCE_ROLE[role]}>
-            <h4 className="small-heading">
-              {EVIDENCE_ROLE[role]} ({items.length})
-            </h4>
-            {items.length === 0 ? (
-              <p className="muted small">None.</p>
-            ) : (
-              <ul className="evidence-list">
-                {items.map((item) => (
-                  <EvidenceItem
-                    key={item.id}
-                    workspaceId={workspaceId}
-                    item={item}
-                    canRemove={editable}
-                    onRemove={() => remove(item.id)}
-                  />
-                ))}
-              </ul>
+    <Section
+      title="Evidence"
+      icon={Quote}
+      description="Results and claims that support it, refute it or set its context, each with its source."
+    >
+      <div className="grid gap-5">
+        {hypothesis.counterevidence_searched_at ? (
+          <p
+            className={cn(
+              "m-0 flex items-start gap-2 rounded-lg px-3 py-2 text-xs",
+              counter > 0 ? "bg-warning-soft/60 text-fg" : "bg-surface-2 text-fg-muted",
             )}
-          </section>
-        );
-      })}
-      {editable ? (
-        <details>
-          <summary>Add evidence</summary>
-          <EvidenceForm
-            workspaceId={workspaceId}
-            hypothesis={hypothesis}
-            target={target}
-            onReload={onReload}
-          />
-        </details>
-      ) : null}
-    </section>
+          >
+            {counter > 0 ? (
+              <TriangleAlert aria-hidden="true" className="mt-px size-4 shrink-0 text-warning" />
+            ) : (
+              <CircleCheck aria-hidden="true" className="mt-px size-4 shrink-0 text-success" />
+            )}
+            {counter > 0
+              ? `${plural(counter, "passage")} found by the counter-evidence search may contradict or qualify it.`
+              : "The counter-evidence search found none in the searched scope."}
+          </p>
+        ) : null}
+        <ActionError error={action.error} onReload={reloading(action, onReload)} />
+        {ROLES.map(({ role, icon: Icon, colour }) => {
+          const items = hypothesis.evidence.filter((item) => item.evidence_role === role);
+          return (
+            <section key={role} aria-label={EVIDENCE_ROLE[role]} className="grid gap-2.5">
+              <h4 className="m-0 flex items-center gap-2 text-[0.8125rem] font-semibold text-fg">
+                <Icon aria-hidden="true" className={cn("size-4", colour)} />
+                {EVIDENCE_ROLE[role]} ({items.length})
+              </h4>
+              {items.length === 0 ? (
+                <p className="m-0 text-xs text-fg-subtle">None.</p>
+              ) : (
+                <ul className="m-0 grid list-none gap-2.5 p-0">
+                  {items.map((item) => (
+                    <EvidenceItem
+                      key={item.id}
+                      workspaceId={workspaceId}
+                      item={item}
+                      canRemove={editable}
+                      onRemove={() => remove(item.id)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+        {editable ? (
+          <Disclosure summary="Add evidence">
+            <EvidenceForm
+              workspaceId={workspaceId}
+              hypothesis={hypothesis}
+              target={target}
+              onReload={onReload}
+            />
+          </Disclosure>
+        ) : null}
+      </div>
+    </Section>
   );
 }
 
@@ -281,70 +381,89 @@ function Criteria({
   onReload,
 }: {
   hypothesis: HypothesisDetail;
-  target: Target;
+  target: HypothesisTarget;
   editable: boolean;
   onReload: () => void;
 }) {
   const action = useHypothesisAction(target);
   const proposals = new Map(hypothesis.proposals.map((item) => [item.id, item]));
   return (
-    <section aria-labelledby="criteria-heading" className="section">
-      <h3 id="criteria-heading">What would refute it</h3>
-      <ActionError error={action.error} onReload={reloading(action, onReload)} />
-      {hypothesis.criteria.length === 0 ? (
-        <p className="muted">No falsification criterion yet.</p>
-      ) : (
-        <ul className="item-list">
-          {hypothesis.criteria.map((criterion) => (
-            <li key={criterion.id} className="item">
-              <p className="no-margin">
-                <strong>If</strong> {criterion.observable_outcome}
-              </p>
-              <p className="no-margin">
-                <strong>Then</strong> {criterion.decision_rule}
-              </p>
-              {criterion.experiment_proposal_id ? (
-                <p className="muted small no-margin">
-                  Tested by:{" "}
-                  {proposals.get(criterion.experiment_proposal_id)?.design_summary ??
-                    "an experiment proposal"}
-                </p>
-              ) : null}
-              {editable ? (
-                <button
-                  type="button"
-                  className="button button--quiet"
-                  onClick={() =>
-                    action.mutate((api) =>
-                      unwrap(
-                        api.DELETE(
-                          "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/criteria/{criterion_id}",
-                          {
-                            params: {
-                              path: { ...target, criterion_id: criterion.id },
-                              query: { expected_version: hypothesis.row_version },
-                            },
-                          },
-                        ),
-                      ),
-                    )
-                  }
-                  aria-label={`Remove the criterion: ${criterion.observable_outcome}`}
-                >
-                  Remove
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {editable ? (
-        <details>
-          <summary>Add a falsification criterion</summary>
-          <CriterionForm hypothesis={hypothesis} target={target} onReload={onReload} />
-        </details>
-      ) : null}
-    </section>
+    <Section
+      title="What would refute it"
+      icon={Target}
+      description="Falsification criteria: an observable outcome and the rule that would refute the hypothesis."
+    >
+      <div className="grid gap-4">
+        <ActionError error={action.error} onReload={reloading(action, onReload)} />
+        {hypothesis.criteria.length === 0 ? (
+          <p className="m-0 text-[0.8125rem] text-fg-muted">No falsification criterion yet.</p>
+        ) : (
+          <ol className="m-0 grid list-none gap-3 p-0">
+            {hypothesis.criteria.map((criterion) => (
+              <li key={criterion.id} className="grid gap-2 rounded-lg border border-border p-3">
+                <div className="flex items-start gap-3">
+                  <dl className="m-0 grid min-w-0 flex-1 grid-cols-[3.25rem_minmax(0,1fr)] items-baseline gap-x-2 gap-y-2">
+                    <dt>
+                      <Badge tone="info">If</Badge>
+                    </dt>
+                    <dd className="m-0 text-[0.8125rem] break-words text-fg">
+                      {criterion.observable_outcome}
+                    </dd>
+                    <dt>
+                      <Badge tone="danger">Then</Badge>
+                    </dt>
+                    <dd className="m-0 text-[0.8125rem] break-words text-fg">
+                      {criterion.decision_rule}
+                    </dd>
+                  </dl>
+                  {editable ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={removeClass}
+                      onClick={() =>
+                        action.mutate(
+                          (api) =>
+                            unwrap(
+                              api.DELETE(
+                                "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/criteria/{criterion_id}",
+                                {
+                                  params: {
+                                    path: { ...target, criterion_id: criterion.id },
+                                    query: { expected_version: hypothesis.row_version },
+                                  },
+                                },
+                              ),
+                            ),
+                          { onSuccess: () => toast.success("Criterion removed") },
+                        )
+                      }
+                      aria-label={`Remove the criterion: ${criterion.observable_outcome}`}
+                    >
+                      <Trash2 />
+                      Remove
+                    </Button>
+                  ) : null}
+                </div>
+                {criterion.experiment_proposal_id ? (
+                  <p className="m-0 flex items-center gap-1.5 text-xs text-fg-muted">
+                    <FlaskConical aria-hidden="true" className="size-3.5 shrink-0" />
+                    Tested by:{" "}
+                    {proposals.get(criterion.experiment_proposal_id)?.design_summary ??
+                      "an experiment proposal"}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        )}
+        {editable ? (
+          <Disclosure summary="Add a falsification criterion">
+            <CriterionForm hypothesis={hypothesis} target={target} onReload={onReload} />
+          </Disclosure>
+        ) : null}
+      </div>
+    </Section>
   );
 }
 
@@ -371,26 +490,54 @@ function Proposal({
   proposal: ExperimentProposal;
   /** The row version of the hypothesis on screen. */
   version: number;
-  target: Target;
+  target: HypothesisTarget;
   editable: boolean;
   onReload: () => void;
 }) {
   const action = useHypothesisAction(target);
+  const none = (text: string) => <span className="text-fg-subtle italic">{text}</span>;
   return (
-    <li className="card stack-sm">
-      <p className="card__title no-margin">{proposal.design_summary}</p>
-      <dl className="conditions">
-        <div>
-          <dt>Datasets</dt>
-          <dd>{namedItems(proposal.datasets) || <span className="muted">None named</span>}</dd>
-        </div>
-        <div>
-          <dt>Metrics and protocols</dt>
-          <dd>{namedItems(proposal.metrics) || <span className="muted">None named</span>}</dd>
-        </div>
-        <div>
-          <dt>Planned conditions</dt>
-          <dd>
+    <li className="rounded-lg border border-border bg-surface">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+        <p className="m-0 min-w-0 flex-1 text-[0.875rem] font-semibold break-words text-fg">
+          {proposal.design_summary}
+        </p>
+        {editable ? (
+          <Button
+            variant="danger-outline"
+            size="sm"
+            disabled={action.isPending}
+            onClick={() =>
+              action.mutate(
+                (api) =>
+                  unwrap(
+                    api.DELETE(
+                      "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/proposals/{proposal_id}",
+                      {
+                        params: {
+                          path: { ...target, proposal_id: proposal.id },
+                          query: { expected_version: version },
+                        },
+                      },
+                    ),
+                  ),
+                { onSuccess: () => toast.success("Proposal removed") },
+              )
+            }
+            aria-label={`Remove the proposal: ${proposal.design_summary}`}
+          >
+            <Trash2 />
+            Remove the proposal
+          </Button>
+        ) : null}
+      </div>
+      <div className="grid gap-4 px-4 py-3">
+        <Facts>
+          <Fact label="Datasets">{namedItems(proposal.datasets) || none("None named")}</Fact>
+          <Fact label="Metrics and protocols">
+            {namedItems(proposal.metrics) || none("None named")}
+          </Fact>
+          <Fact label="Planned conditions">
             {proposal.planned_conditions.length > 0
               ? proposal.planned_conditions
                   .map(
@@ -403,83 +550,70 @@ function Proposal({
                   )
                   .join("; ")
               : "None planned"}
-          </dd>
-        </div>
-        <div>
-          <dt>Controls</dt>
-          <dd>{proposal.controls.join("; ") || <span className="muted">None</span>}</dd>
-        </div>
-        <div>
-          <dt>Seeds</dt>
-          <dd>{proposal.seeds.join(", ") || <span className="muted">None</span>}</dd>
-        </div>
-      </dl>
-      <h4 className="small-heading">Baselines</h4>
-      {proposal.baselines.length === 0 ? (
-        <p className="muted small no-margin">No baseline.</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <caption className="visually-hidden">
-              Baselines and whether their reported result is comparable with the planned conditions
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Method</th>
-                <th scope="col">Reported result</th>
-                <th scope="col">Comparability with the plan</th>
-              </tr>
-            </thead>
-            <tbody>
-              {proposal.baselines.map((baseline) => (
-                <tr key={baseline.id}>
-                  <th scope="row">{baseline.entity_name ?? "A method"}</th>
-                  <td>{baseline.result_label ?? <span className="muted">none</span>}</td>
-                  <td>
-                    {baseline.comparison ? (
-                      <ComparabilityCell comparability={baseline.comparison} />
-                    ) : (
-                      <span className="muted small">No reported result to compare</span>
-                    )}
-                  </td>
+          </Fact>
+          <Fact label="Controls">{proposal.controls.join("; ") || none("None")}</Fact>
+          <Fact label="Seeds">{proposal.seeds.join(", ") || none("None")}</Fact>
+        </Facts>
+        <div className="grid gap-2">
+          <h4 className="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">
+            Baselines
+          </h4>
+          {proposal.baselines.length === 0 ? (
+            <p className="m-0 text-xs text-fg-subtle">No baseline.</p>
+          ) : (
+            <Table frameClassName="rounded-lg border border-border">
+              <caption className="sr-only">
+                Baselines and whether their reported result is comparable with the planned
+                conditions
+              </caption>
+              <TableHeader>
+                <tr>
+                  <TableHead scope="col">Method</TableHead>
+                  <TableHead scope="col">Reported result</TableHead>
+                  <TableHead scope="col">Comparability with the plan</TableHead>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </TableHeader>
+              <TableBody>
+                {proposal.baselines.map((baseline) => (
+                  <TableRow key={baseline.id}>
+                    <TableHead
+                      scope="row"
+                      className="h-auto py-2.5 align-top text-[0.8125rem] font-medium whitespace-normal text-fg"
+                    >
+                      {baseline.entity_name ?? "A method"}
+                    </TableHead>
+                    <TableCell className="align-top break-words">
+                      {baseline.result_label ?? <span className="text-fg-subtle">none</span>}
+                    </TableCell>
+                    <TableCell className="align-top">
+                      {baseline.comparison ? (
+                        <ComparabilityCell comparability={baseline.comparison} />
+                      ) : (
+                        <span className="text-xs text-fg-subtle">
+                          No reported result to compare
+                        </span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </div>
-      )}
-      {editable ? (
-        <div className="actions">
-          <button
-            type="button"
-            className="button button--quiet"
-            onClick={() =>
-              action.mutate((api) =>
-                unwrap(
-                  api.DELETE(
-                    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/proposals/{proposal_id}",
-                    {
-                      params: {
-                        path: { ...target, proposal_id: proposal.id },
-                        query: { expected_version: version },
-                      },
-                    },
-                  ),
-                ),
-              )
-            }
-            aria-label={`Remove the proposal: ${proposal.design_summary}`}
-          >
-            Remove the proposal
-          </button>
-        </div>
-      ) : null}
-      <ActionError error={action.error} onReload={reloading(action, onReload)} />
+        <ActionError error={action.error} onReload={reloading(action, onReload)} />
+      </div>
     </li>
   );
 }
 
 type Move = "counterevidence-search" | "propose" | "submit" | "archive";
+
+const MOVED: Record<Move, string> = {
+  "counterevidence-search": "Counter-evidence search finished",
+  propose: "Hypothesis proposed",
+  submit: "Sent to a reviewer",
+  archive: "Hypothesis archived",
+};
 
 function Actions({
   workspaceId,
@@ -490,12 +624,13 @@ function Actions({
 }: {
   workspaceId: string;
   hypothesis: HypothesisDetail;
-  target: Target;
+  target: HypothesisTarget;
   onEdit: () => void;
   onReload: () => void;
 }) {
   const can = useCan(workspaceId);
   const action = useHypothesisAction(target);
+  const [last, setLast] = useState<Move | null>(null);
   const status = hypothesis.status;
   const editable = status === "draft" || status === "proposed";
   const canWrite = can("write_claims");
@@ -503,101 +638,104 @@ function Actions({
 
   function move(step: Move) {
     const body = { expected_version: hypothesis.row_version };
-    action.mutate((api) => {
-      switch (step) {
-        case "counterevidence-search":
-          return unwrap(
-            api.POST(
-              "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/counterevidence-search",
-              { params: { path: target }, body },
-            ),
-          );
-        case "propose":
-          return unwrap(
-            api.POST(
-              "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/propose",
-              { params: { path: target }, body },
-            ),
-          );
-        case "submit":
-          return unwrap(
-            api.POST(
-              "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/submit",
-              { params: { path: target }, body },
-            ),
-          );
-        case "archive":
-          return unwrap(
-            api.POST(
-              "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/archive",
-              { params: { path: target }, body },
-            ),
-          );
-      }
-    });
+    setLast(step);
+    action.mutate(
+      (api) => {
+        switch (step) {
+          case "counterevidence-search":
+            return unwrap(
+              api.POST(
+                "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/counterevidence-search",
+                { params: { path: target }, body },
+              ),
+            );
+          case "propose":
+            return unwrap(
+              api.POST(
+                "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/propose",
+                { params: { path: target }, body },
+              ),
+            );
+          case "submit":
+            return unwrap(
+              api.POST(
+                "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/submit",
+                { params: { path: target }, body },
+              ),
+            );
+          case "archive":
+            return unwrap(
+              api.POST(
+                "/api/v1/workspaces/{workspace_id}/projects/{project_id}/hypotheses/{hypothesis_id}/archive",
+                { params: { path: target }, body },
+              ),
+            );
+        }
+      },
+      { onSuccess: () => toast.success(MOVED[step]) },
+    );
   }
 
   const busy = action.isPending;
+  const icon = (step: Move, Icon: LucideIcon, onAccent = false) =>
+    busy && last === step ? (
+      <Spinner className={onAccent ? "text-current" : undefined} />
+    ) : (
+      <Icon />
+    );
   const buttons = [
     canWrite && editable ? (
-      <button key="edit" type="button" className="button" onClick={onEdit}>
+      <Button key="edit" onClick={onEdit}>
+        <PencilLine />
         Edit the text
-      </button>
+      </Button>
     ) : null,
     canWrite && editable ? (
-      <button
-        key="search"
-        type="button"
-        className="button"
-        disabled={busy}
-        onClick={() => move("counterevidence-search")}
-      >
+      <Button key="search" disabled={busy} onClick={() => move("counterevidence-search")}>
+        {icon("counterevidence-search", SearchCheck)}
         {hypothesis.counterevidence_searched_at
           ? "Search for counter-evidence again"
           : "Search for counter-evidence"}
-      </button>
+      </Button>
     ) : null,
     canWrite && status === "draft" ? (
-      <button
-        key="propose"
-        type="button"
-        className="button"
-        disabled={busy}
-        onClick={() => move("propose")}
-      >
+      <Button key="propose" variant="primary" disabled={busy} onClick={() => move("propose")}>
+        {icon("propose", Send, true)}
         Propose
-      </button>
+      </Button>
     ) : null,
     canWrite && status === "proposed" ? (
-      <button
+      <Button
         key="submit"
-        type="button"
-        className="button button--primary"
+        variant="primary"
         disabled={busy || !ready}
         aria-describedby={ready ? undefined : "submit-blocked"}
         onClick={() => move("submit")}
       >
+        {icon("submit", ClipboardCheck, true)}
         Submit for review
-      </button>
+      </Button>
     ) : null,
     can("manage_projects") && status !== "archived" && status !== "under_review" ? (
-      <button
+      <Button
         key="archive"
-        type="button"
-        className="button button--quiet"
+        variant="danger-outline"
+        className="sm:ml-auto"
         disabled={busy}
         onClick={() => move("archive")}
       >
+        {icon("archive", Archive)}
         Archive
-      </button>
+      </Button>
     ) : null,
   ].filter(Boolean);
   if (buttons.length === 0) return null;
   return (
-    <div className="stack-sm">
-      <div className="actions">{buttons}</div>
+    <div className="grid gap-3 rounded-xl border border-border bg-surface px-4 py-3 shadow-card">
+      <div className="flex flex-wrap items-center gap-2">{buttons}</div>
       {canWrite && status === "proposed" && !ready ? (
-        <p id="submit-blocked" className="muted small no-margin">
+        <p id="submit-blocked" className="m-0 flex items-center gap-1.5 text-xs text-fg-muted">
+          <Info aria-hidden="true" className="size-3.5 shrink-0 text-warning" />
           Submitting needs everything under Before review.
         </p>
       ) : null}
@@ -605,6 +743,12 @@ function Actions({
     </div>
   );
 }
+
+const OUTCOME_TONE: Record<ReviewDecision, BadgeTone> = {
+  approved: "success",
+  changes_requested: "warning",
+  rejected: "danger",
+};
 
 /**
  * The hypothesis workbench (workflow E): the statement and what would refute it, the evidence
@@ -617,7 +761,7 @@ export function HypothesisPage() {
   const hypothesis = useHypothesis(workspaceId, project.id, hypothesisId);
   const can = useCan(workspaceId);
   const [editing, setEditing] = useState(false);
-  const target: Target = {
+  const target: HypothesisTarget = {
     workspace_id: workspaceId,
     project_id: project.id,
     hypothesis_id: hypothesisId,
@@ -625,10 +769,8 @@ export function HypothesisPage() {
   const reload = () => void hypothesis.refetch();
 
   return (
-    <section aria-labelledby="hypothesis-heading" className="section">
-      <p className="small no-margin">
-        <Link to={paths.hypotheses(workspaceId, project.id)}>All hypotheses</Link>
-      </p>
+    <section aria-labelledby="hypothesis-heading" className="grid gap-6">
+      <BackLink to={paths.hypotheses(workspaceId, project.id)}>All hypotheses</BackLink>
       <QueryState query={hypothesis} what="hypothesis">
         {(data) => {
           const status = HYPOTHESIS_STATUS[data.status];
@@ -636,15 +778,22 @@ export function HypothesisPage() {
             can("write_claims") && (data.status === "draft" || data.status === "proposed");
           const basis = typeof data.basis["kind"] === "string" ? String(data.basis["kind"]) : null;
           return (
-            <div className="stack">
-              <h2 id="hypothesis-heading">{data.statement}</h2>
-              <div className="item__meta">
-                <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-                <OriginTag hypothesis={data} />
-                <span className="muted small">
-                  {formatDate(data.created_at)}
-                  {data.updated_at ? ` · changed ${formatDate(data.updated_at)}` : ""}
-                </span>
+            <div className="grid gap-6">
+              <div className="grid gap-2">
+                <h2
+                  id="hypothesis-heading"
+                  className="m-0 max-w-[90ch] text-xl leading-snug font-semibold tracking-tight break-words text-fg"
+                >
+                  {data.statement}
+                </h2>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                  <OriginTag hypothesis={data} />
+                  <Meta>
+                    {formatDate(data.created_at)}
+                    {data.updated_at ? ` · changed ${formatDate(data.updated_at)}` : ""}
+                  </Meta>
+                </div>
               </div>
               {data.origin === "system_generated" &&
               (data.status === "draft" || data.status === "proposed") ? (
@@ -666,81 +815,114 @@ export function HypothesisPage() {
                 onEdit={() => setEditing(true)}
                 onReload={reload}
               />
-              {editing && editable ? (
-                <EditForm
-                  key={data.row_version}
-                  hypothesis={data}
-                  target={target}
-                  onDone={() => setEditing(false)}
-                  onReload={reload}
-                />
-              ) : (
-                <Statement hypothesis={data} />
-              )}
-              <Checklist hypothesis={data} />
-              <Coverage hypothesis={data} />
-              <Criteria hypothesis={data} target={target} editable={editable} onReload={reload} />
-              <Evidence
-                workspaceId={workspaceId}
-                hypothesis={data}
-                target={target}
-                editable={editable}
-                onReload={reload}
-              />
-              <section aria-labelledby="proposals-heading" className="section">
-                <h3 id="proposals-heading">Experiments that would test it</h3>
-                {data.proposals.length === 0 ? (
-                  <p className="muted">No experiment proposal yet.</p>
-                ) : (
-                  <ul className="card-list plain-list">
-                    {data.proposals.map((proposal) => (
-                      <Proposal
-                        key={proposal.id}
-                        proposal={proposal}
-                        version={data.row_version}
-                        target={target}
-                        editable={editable}
-                        onReload={reload}
-                      />
-                    ))}
-                  </ul>
-                )}
-                {editable ? (
-                  <details>
-                    <summary>Propose an experiment</summary>
-                    <ProposalForm
-                      workspaceId={workspaceId}
+              <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+                <aside className="grid min-w-0 gap-6 xl:col-start-2 xl:row-start-1">
+                  <Checklist hypothesis={data} />
+                  <Coverage hypothesis={data} />
+                </aside>
+                <div className="grid min-w-0 gap-6 xl:col-start-1 xl:row-start-1">
+                  {editing && editable ? (
+                    <EditForm
+                      key={data.row_version}
                       hypothesis={data}
                       target={target}
+                      onDone={() => setEditing(false)}
                       onReload={reload}
                     />
-                  </details>
-                ) : null}
-              </section>
-              <section aria-labelledby="reviews-heading" className="section">
-                <h3 id="reviews-heading">Review</h3>
-                {data.reviews.length === 0 ? (
-                  <p className="muted">Not reviewed yet.</p>
-                ) : (
-                  <ol className="item-list">
-                    {data.reviews.map((review) => (
-                      <li key={review.id} className="item">
-                        <strong>{REVIEW_OUTCOME[review.decision]}</strong>
-                        <span className="muted small"> · {formatDate(review.created_at)}</span>
-                        {review.rationale ? <p className="no-margin">{review.rationale}</p> : null}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-                {data.status === "under_review" && can("review") ? (
-                  <ReviewForm
-                    key={data.row_version}
+                  ) : (
+                    <Statement hypothesis={data} />
+                  )}
+                  <Criteria
                     hypothesis={data}
                     target={target}
+                    editable={editable}
                     onReload={reload}
                   />
-                ) : null}
-              </section>
+                  <Evidence
+                    workspaceId={workspaceId}
+                    hypothesis={data}
+                    target={target}
+                    editable={editable}
+                    onReload={reload}
+                  />
+                  <Section
+                    title="Experiments that would test it"
+                    icon={FlaskConical}
+                    description="Designs with datasets, metrics, planned conditions and baselines whose comparability is worked out."
+                  >
+                    <div className="grid gap-4">
+                      {data.proposals.length === 0 ? (
+                        <p className="m-0 text-[0.8125rem] text-fg-muted">
+                          No experiment proposal yet.
+                        </p>
+                      ) : (
+                        <ul className="m-0 grid list-none gap-4 p-0">
+                          {data.proposals.map((proposal) => (
+                            <Proposal
+                              key={proposal.id}
+                              proposal={proposal}
+                              version={data.row_version}
+                              target={target}
+                              editable={editable}
+                              onReload={reload}
+                            />
+                          ))}
+                        </ul>
+                      )}
+                      {editable ? (
+                        <Disclosure summary="Propose an experiment" icon={FlaskConical}>
+                          <ProposalForm
+                            workspaceId={workspaceId}
+                            hypothesis={data}
+                            target={target}
+                            onReload={reload}
+                          />
+                        </Disclosure>
+                      ) : null}
+                    </div>
+                  </Section>
+                  <Section
+                    title="Review"
+                    icon={Gavel}
+                    description="Only a reviewer accepts a hypothesis; every review is kept."
+                  >
+                    <div className="grid gap-4">
+                      {data.reviews.length === 0 ? (
+                        <p className="m-0 text-[0.8125rem] text-fg-muted">Not reviewed yet.</p>
+                      ) : (
+                        <ol className="m-0 grid list-none gap-3 p-0">
+                          {data.reviews.map((review) => (
+                            <li
+                              key={review.id}
+                              className="grid gap-1.5 rounded-lg border border-border p-3"
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge tone={OUTCOME_TONE[review.decision]}>
+                                  {REVIEW_OUTCOME[review.decision]}
+                                </Badge>
+                                <Meta>{formatDate(review.created_at)}</Meta>
+                              </div>
+                              {review.rationale ? (
+                                <p className="m-0 text-[0.8125rem] break-words text-fg">
+                                  {review.rationale}
+                                </p>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                      {data.status === "under_review" && can("review") ? (
+                        <ReviewForm
+                          key={data.row_version}
+                          hypothesis={data}
+                          target={target}
+                          onReload={reload}
+                        />
+                      ) : null}
+                    </div>
+                  </Section>
+                </div>
+              </div>
             </div>
           );
         }}

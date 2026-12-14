@@ -14,6 +14,7 @@ export const paths = {
   signIn: (next?: string) => `/sign-in${query({ next })}`,
   system: () => "/system",
   workspace: (w: string) => `/w/${w}`,
+  overview: (w: string) => `/w/${w}/overview`,
   library: (w: string) => `/w/${w}/library`,
   ingestion: (w: string) => `/w/${w}/ingestion`,
   paper: (w: string, paper: string, params: { version?: string; tab?: string } = {}) =>

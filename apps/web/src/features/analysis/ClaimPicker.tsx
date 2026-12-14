@@ -1,4 +1,5 @@
 import type { ClaimSummary } from "@research/api-client";
+import { Field, Select } from "@research/ui";
 
 import { humanize } from "../../lib/format";
 import { useVersionNames } from "../../lib/hooks";
@@ -65,14 +66,8 @@ export function ClaimPicker({
     a.key === "project" ? -1 : b.key === "project" ? 1 : a.label.localeCompare(b.label),
   );
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        required={required}
-      >
+    <Field label={label} id={id}>
+      <Select value={value} onChange={(event) => onChange(event.target.value)} required={required}>
         <option value="">Choose a claim</option>
         {ordered.map((group) => (
           <optgroup key={group.key} label={group.label}>
@@ -83,8 +78,8 @@ export function ClaimPicker({
             ))}
           </optgroup>
         ))}
-      </select>
-    </div>
+      </Select>
+    </Field>
   );
 }
 
@@ -92,7 +87,7 @@ export function ClaimPicker({
 export function ClaimLimitNote({ truncated }: { truncated: boolean }) {
   if (!truncated) return null;
   return (
-    <p className="muted small no-margin">
+    <p className="m-0 text-xs text-fg-subtle">
       Only the first {CLAIM_LIMIT} claims in scope are offered here.
     </p>
   );

@@ -1,6 +1,29 @@
 import type { Comparability, ProjectResult, ProjectResultTable } from "@research/api-client";
-import { EmptyState, StatusBadge, type StatusTone } from "@research/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Checkbox,
+  cn,
+  EmptyState,
+  Field,
+  Select,
+  Spinner,
+  StatusBadge,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  toast,
+  type StatusTone,
+} from "@research/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Crosshair, Download, FileCode2, GitCompareArrows, Table2, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
@@ -56,10 +79,10 @@ export function ComparabilityCell({ comparability }: { comparability: Comparabil
   }
   for (const flag of comparability.flags) reasons.push(FLAG[flag] ?? humanize(flag));
   return (
-    <div className="comparability">
+    <div className="grid justify-items-start gap-1.5">
       <StatusBadge tone={level.tone}>{level.label}</StatusBadge>
       {reasons.length > 0 ? (
-        <ul className="comparability__reasons">
+        <ul className="m-0 grid list-disc gap-0.5 pl-4 text-xs leading-snug text-fg-muted marker:text-fg-subtle">
           {reasons.map((reason) => (
             <li key={reason}>{reason}</li>
           ))}
@@ -95,109 +118,127 @@ function rowName(row: ProjectResult): string {
   return `${row.paper_title}${row.subject ? `, ${row.subject.canonical_name}` : ""}`;
 }
 
+const CONDITION_STATE = {
+  differs: "bg-danger-soft/70 text-danger",
+  unconfirmed: "bg-warning-soft/70 text-warning",
+} as const;
+
 function ResultRow({ workspaceId, row, keys, isReference, onReference, selection }: RowProps) {
   const conditions = new Map(
     row.experiment.conditions.map((condition) => [condition.key, condition]),
   );
   const differing = new Set(row.comparability?.differing ?? []);
   const unconfirmed = new Set(row.comparability?.unconfirmed ?? []);
+  const selected = selection?.ids.includes(row.id) ?? false;
   return (
-    <tr
-      className={isReference ? "row--reference" : undefined}
+    <TableRow
       aria-current={isReference ? "true" : undefined}
+      data-selected={selected ? "true" : undefined}
+      className={cn(
+        "align-top",
+        isReference &&
+          "bg-accent-soft/40 hover:bg-accent-soft/50 [&>*:first-child]:shadow-[inset_3px_0_0_var(--accent)]",
+      )}
     >
       {selection ? (
-        <td>
-          <input
-            type="checkbox"
-            checked={selection.ids.includes(row.id)}
-            disabled={selection.ids.length >= 2 && !selection.ids.includes(row.id)}
+        <TableCell className="w-10 pt-3">
+          <Checkbox
+            checked={selected}
+            disabled={selection.ids.length >= 2 && !selected}
             onChange={() => selection.toggle(row.id)}
             aria-label={`Select ${rowName(row)} for a conflict assessment`}
           />
-        </td>
+        </TableCell>
       ) : null}
-      <th scope="row">
+      <th
+        scope="row"
+        className="max-w-80 min-w-60 px-3 py-2.5 text-left align-top font-normal first:pl-5"
+      >
         <Link
           to={paths.paper(workspaceId, row.paper_id, {
             version: row.paper_version_id,
             tab: "results",
           })}
+          className="line-clamp-2 font-medium text-fg hover:text-accent"
+          title={row.paper_title}
         >
           {row.paper_title}
         </Link>
-        <div className="muted small">
+        <div className="mt-0.5 text-xs text-fg-subtle">
           {row.version_label}
           {row.subject ? ` · ${row.subject.canonical_name}` : ""}
         </div>
       </th>
-      <td className="numeric">
-        {row.value_text}
-        {row.unit ? ` ${row.unit}` : ""}
+      <TableCell className="text-right whitespace-nowrap tabular-nums">
+        <span className="font-semibold">
+          {row.value_text}
+          {row.unit ? ` ${row.unit}` : ""}
+        </span>
         {row.value_origin === "copied_from_cited_work" ? (
-          <div className="muted small">copied</div>
+          <div className="text-xs text-fg-subtle">copied</div>
         ) : null}
-      </td>
+      </TableCell>
       {keys.map((key) => {
         const condition = conditions.get(key);
         const state = differing.has(key) ? "differs" : unconfirmed.has(key) ? "unconfirmed" : null;
         return (
-          <td key={key} className={state ? `cell--${state}` : undefined}>
-            {condition ? conditionText(condition) : <span className="muted">not reported</span>}
+          <TableCell key={key} className={cn("min-w-28 text-xs", state && CONDITION_STATE[state])}>
+            {condition ? (
+              conditionText(condition)
+            ) : (
+              <span className="text-fg-subtle italic">not reported</span>
+            )}
             {state === "differs" ? (
-              <span className="visually-hidden"> (differs from the reference)</span>
+              <span className="sr-only"> (differs from the reference)</span>
             ) : null}
-            {state === "unconfirmed" ? (
-              <span className="visually-hidden"> (not confirmed)</span>
-            ) : null}
-          </td>
+            {state === "unconfirmed" ? <span className="sr-only"> (not confirmed)</span> : null}
+          </TableCell>
         );
       })}
-      <td>
+      <TableCell>
         <ReviewBadge status={row.review_status} />
-      </td>
-      <td>
+      </TableCell>
+      <TableCell className="min-w-56">
         {isReference ? (
-          <strong>Reference</strong>
+          <Badge tone="accent">Reference</Badge>
         ) : row.comparability ? (
           <ComparabilityCell comparability={row.comparability} />
         ) : (
-          <span className="muted small">Choose a reference</span>
+          <span className="text-xs text-fg-subtle">Choose a reference</span>
         )}
-      </td>
-      <td>
-        <div className="stack-sm">
+      </TableCell>
+      <TableCell>
+        <div className="grid justify-items-start gap-1.5">
           <EvidenceLinks
             workspaceId={workspaceId}
             spanIds={row.evidence.map((link) => link.evidence_span_id)}
             versionId={row.paper_version_id}
           />
           {isReference ? (
-            <button
-              type="button"
-              className="button button--quiet"
-              onClick={() => onReference(null)}
-            >
+            <Button variant="ghost" size="sm" onClick={() => onReference(null)}>
+              <X />
               Clear reference
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
-              className="button button--quiet"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => onReference(row.id)}
               aria-label={`Compare every row with ${rowName(row)}`}
             >
+              <Crosshair />
               Compare with this
-            </button>
+            </Button>
           )}
         </div>
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
 function Matrix({
   workspaceId,
+  projectId,
   projectName,
   table,
   onMetric,
@@ -205,6 +246,7 @@ function Matrix({
   selection,
 }: {
   workspaceId: string;
+  projectId: string;
   projectName: string;
   table: ProjectResultTable;
   onMetric: (id: string) => void;
@@ -213,7 +255,18 @@ function Matrix({
 }) {
   if (table.metrics.length === 0) {
     return (
-      <EmptyState title="No results to compare yet">
+      <EmptyState
+        title="No results to compare yet"
+        icon={Table2}
+        className="m-5"
+        action={
+          <Button asChild variant="secondary">
+            <Link to={paths.project(workspaceId, projectId, "papers")}>
+              Manage the project's papers
+            </Link>
+          </Button>
+        }
+      >
         Results are read from the tables of the project's papers. Add papers whose results tables
         report a metric, then come back once they are processed.
       </EmptyState>
@@ -237,78 +290,86 @@ function Matrix({
 
   return (
     <>
-      <div className="toolbar">
-        <div className="field field--inline">
-          <label htmlFor="metric">Metric</label>
-          <select
-            id="metric"
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3">
+        <Field label="Metric" id="metric" inline>
+          <Select
             value={table.metric?.id ?? ""}
             onChange={(event) => onMetric(event.target.value)}
+            className="max-w-xs min-w-48"
           >
             {table.metrics.map((usage) => (
               <option key={usage.metric.id} value={usage.metric.id}>
                 {usage.metric.canonical_name} ({usage.result_count})
               </option>
             ))}
-          </select>
-        </div>
-        <div className="actions">
-          <button type="button" className="button" onClick={() => exportAs("csv")}>
+          </Select>
+        </Field>
+        {table.items.length > 0 ? (
+          <Badge tone="neutral">
+            {table.items.length} {table.items.length === 1 ? "result" : "results"}
+          </Badge>
+        ) : null}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => exportAs("csv")}>
+            <Download />
             Export CSV
-          </button>
-          <button type="button" className="button" onClick={() => exportAs("latex")}>
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => exportAs("latex")}>
+            <FileCode2 />
             Export LaTeX
-          </button>
+          </Button>
         </div>
       </div>
-      <p className="muted small">
+      <p className="m-0 border-b border-border bg-surface-2/40 px-5 py-2.5 text-xs leading-relaxed text-fg-muted">
         Best first{direction ? ` (${direction})` : ""}, from the latest version of each paper;
         rejected results are left out. Choose a reference row to see which results can be compared
         with it. The level is worked out from the recorded conditions by fixed rules, and inferred
         values never decide it.
       </p>
       {table.items.length === 0 ? (
-        <p className="muted">No result for {metricName}.</p>
+        <EmptyState compact className="m-5" title={`No result for ${metricName}`}>
+          Choose another metric above.
+        </EmptyState>
       ) : (
-        <div className="table-wrap">
-          <table className="table table--matrix">
-            <caption className="visually-hidden">
-              {metricName} reported by the papers in {projectName}
-            </caption>
-            <thead>
-              <tr>
-                {selection ? (
-                  <th scope="col">
-                    <span className="visually-hidden">Select for a conflict assessment</span>
-                  </th>
-                ) : null}
-                <th scope="col">Paper and method</th>
-                <th scope="col">{metricName}</th>
-                {keys.map((key) => (
-                  <th key={key} scope="col" className="capitalize">
-                    {humanize(key)}
-                  </th>
-                ))}
-                <th scope="col">Review</th>
-                <th scope="col">Comparability</th>
-                <th scope="col">Evidence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {table.items.map((row) => (
-                <ResultRow
-                  key={row.id}
-                  workspaceId={workspaceId}
-                  row={row}
-                  keys={keys}
-                  isReference={row.id === table.reference_result_id}
-                  onReference={onReference}
-                  selection={selection}
-                />
+        <Table frameClassName="max-h-[min(72vh,52rem)] overflow-auto rounded-b-xl">
+          <caption className="sr-only">
+            {metricName} reported by the papers in {projectName}
+          </caption>
+          <TableHeader className="sticky top-0 z-10 bg-surface-2 shadow-[inset_0_-1px_0_var(--border)]">
+            <tr>
+              {selection ? (
+                <TableHead scope="col" className="w-10">
+                  <span className="sr-only">Select for a conflict assessment</span>
+                </TableHead>
+              ) : null}
+              <TableHead scope="col">Paper and method</TableHead>
+              <TableHead scope="col" className="text-right">
+                {metricName}
+              </TableHead>
+              {keys.map((key) => (
+                <TableHead key={key} scope="col" className="capitalize">
+                  {humanize(key)}
+                </TableHead>
               ))}
-            </tbody>
-          </table>
-        </div>
+              <TableHead scope="col">Review</TableHead>
+              <TableHead scope="col">Comparability</TableHead>
+              <TableHead scope="col">Evidence</TableHead>
+            </tr>
+          </TableHeader>
+          <TableBody>
+            {table.items.map((row) => (
+              <ResultRow
+                key={row.id}
+                workspaceId={workspaceId}
+                row={row}
+                keys={keys}
+                isReference={row.id === table.reference_result_id}
+                onReference={onReference}
+                selection={selection}
+              />
+            ))}
+          </TableBody>
+        </Table>
       )}
     </>
   );
@@ -344,31 +405,39 @@ function AssessSelected({
       void queryClient.invalidateQueries({
         queryKey: ["w", workspaceId, "project", projectId, "conflicts"],
       });
+      toast.success("Conflict assessment opened");
       void navigate(paths.conflict(workspaceId, projectId, detail.id));
     },
   });
   return (
-    <div className="stack-sm">
-      <div className="toolbar">
-        <p className="muted small no-margin">
+    <div
+      className={cn(
+        "grid gap-2 border-b border-border px-5 py-3",
+        selected.length > 0 ? "bg-accent-soft/40" : "bg-surface-2/40",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <GitCompareArrows aria-hidden="true" className="size-4 shrink-0 text-fg-subtle" />
+        <p className="m-0 text-[0.8125rem] text-fg-muted">
           {selected.length === 2
             ? "Two results selected."
             : `Select two results to assess whether they conflict (${selected.length} of 2).`}
         </p>
-        <div className="actions">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {selected.length > 0 ? (
-            <button type="button" className="button button--quiet" onClick={onClear}>
+            <Button variant="ghost" size="sm" onClick={onClear}>
+              <X />
               Clear the selection
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
-            className="button"
+          <Button
+            size="sm"
             disabled={selected.length !== 2 || open.isPending}
             onClick={() => open.mutate(selected)}
           >
+            {open.isPending ? <Spinner /> : <GitCompareArrows />}
             Assess these two for a conflict
-          </button>
+          </Button>
         </div>
       </div>
       <ActionError error={open.error} />
@@ -422,28 +491,44 @@ export function ResultsTable() {
   }
 
   return (
-    <section aria-labelledby="results-heading" className="section">
-      <h2 id="results-heading">Compare results</h2>
-      {selection ? (
-        <AssessSelected
-          workspaceId={workspaceId}
-          projectId={project.id}
-          selected={selected}
-          onClear={() => setSelected([])}
-        />
-      ) : null}
-      <QueryState query={table} what="results">
-        {(data) => (
-          <Matrix
+    <section aria-labelledby="results-heading">
+      <Card>
+        <CardHeader>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <CardTitle id="results-heading">Compare results</CardTitle>
+              {table.isFetching && table.isSuccess ? <Spinner label="Updating" /> : null}
+            </div>
+            <CardDescription>
+              Every result the papers report for one metric, with the conditions it was measured
+              under.
+            </CardDescription>
+          </div>
+        </CardHeader>
+        {selection ? (
+          <AssessSelected
             workspaceId={workspaceId}
-            projectName={project.name}
-            table={data}
-            onMetric={(id) => update({ metric: id, reference: null })}
-            onReference={(id) => update({ metric: data.metric?.id ?? null, reference: id })}
-            selection={selection}
+            projectId={project.id}
+            selected={selected}
+            onClear={() => setSelected([])}
           />
-        )}
-      </QueryState>
+        ) : null}
+        <div className={table.isSuccess ? undefined : "px-5 py-4"}>
+          <QueryState query={table} what="results">
+            {(data) => (
+              <Matrix
+                workspaceId={workspaceId}
+                projectId={project.id}
+                projectName={project.name}
+                table={data}
+                onMetric={(id) => update({ metric: id, reference: null })}
+                onReference={(id) => update({ metric: data.metric?.id ?? null, reference: id })}
+                selection={selection}
+              />
+            )}
+          </QueryState>
+        </div>
+      </Card>
     </section>
   );
 }

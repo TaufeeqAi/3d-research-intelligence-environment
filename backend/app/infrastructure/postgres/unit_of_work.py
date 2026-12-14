@@ -32,6 +32,7 @@ from app.infrastructure.postgres.repositories.graphrag import PostgresGraphRagRe
 from app.infrastructure.postgres.repositories.identity import PostgresIdentityRepository
 from app.infrastructure.postgres.repositories.ingestion import PostgresIngestionRepository
 from app.infrastructure.postgres.repositories.library import PostgresLibraryRepository
+from app.infrastructure.postgres.repositories.overview import PostgresOverviewRepository
 from app.infrastructure.postgres.repositories.retrieval import PostgresRetrievalRepository
 from app.infrastructure.postgres.tables.governance import audit_events, outbox_events
 from app.infrastructure.postgres.tables.identity import memberships, users
@@ -161,6 +162,7 @@ class PostgresUnitOfWork:
         self._retrieval = PostgresRetrievalRepository(connection)
         self._graph = PostgresGraphRepository(connection)
         self._graphrag = PostgresGraphRagRepository(connection)
+        self._overview = PostgresOverviewRepository(connection)
         self._activity = PostgresActivityLog(connection, tenant_id)
 
     @property
@@ -198,6 +200,10 @@ class PostgresUnitOfWork:
     @property
     def graphrag(self) -> PostgresGraphRagRepository:
         return self._graphrag
+
+    @property
+    def overview(self) -> PostgresOverviewRepository:
+        return self._overview
 
     @property
     def activity(self) -> PostgresActivityLog:

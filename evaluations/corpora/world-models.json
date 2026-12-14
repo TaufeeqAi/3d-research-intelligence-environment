@@ -1,0 +1,118 @@
+{
+  "name": "world-models",
+  "description": "World models, model-based reinforcement learning and video prediction: open-access arXiv papers that report results on shared benchmarks (Atari 100k, DeepMind Control, BAIR robot pushing, Kinetics and UCF-101, Minecraft), so that results can be compared across papers.",
+  "papers": [
+    {
+      "arxiv_id": "1605.07157",
+      "title": "Unsupervised Learning for Physical Interaction through Video Prediction"
+    },
+    {
+      "arxiv_id": "1710.11252",
+      "title": "Stochastic Variational Video Prediction"
+    },
+    {
+      "arxiv_id": "1802.07687",
+      "title": "Stochastic Video Generation with a Learned Prior"
+    },
+    {
+      "arxiv_id": "1803.10122",
+      "title": "World Models"
+    },
+    {
+      "arxiv_id": "1811.04551",
+      "title": "Learning Latent Dynamics for Planning from Pixels"
+    },
+    {
+      "arxiv_id": "1903.00374",
+      "title": "Model-Based Reinforcement Learning for Atari"
+    },
+    {
+      "arxiv_id": "1906.08253",
+      "title": "When to Trust Your Model: Model-Based Policy Optimization"
+    },
+    {
+      "arxiv_id": "1911.08265",
+      "title": "Mastering Atari, Go, Chess and Shogi by Planning with a Learned Model"
+    },
+    {
+      "arxiv_id": "1911.12247",
+      "title": "Contrastive Learning of Structured World Models"
+    },
+    {
+      "arxiv_id": "1912.01603",
+      "title": "Dream to Control: Learning Behaviors by Latent Imagination"
+    },
+    {
+      "arxiv_id": "2010.02193",
+      "title": "Mastering Atari with Discrete World Models"
+    },
+    {
+      "arxiv_id": "2104.10157",
+      "title": "VideoGPT: Video Generation using VQ-VAE and Transformers"
+    },
+    {
+      "arxiv_id": "2106.13195",
+      "title": "FitVid: Overfitting in Pixel-Level Video Prediction"
+    },
+    {
+      "arxiv_id": "2203.04955",
+      "title": "Temporal Difference Learning for Model Predictive Control"
+    },
+    {
+      "arxiv_id": "2204.03458",
+      "title": "Video Diffusion Models"
+    },
+    {
+      "arxiv_id": "2206.11894",
+      "title": "MaskViT: Masked Visual Pre-Training for Video Prediction"
+    },
+    {
+      "arxiv_id": "2206.14176",
+      "title": "DayDreamer: World Models for Physical Robot Learning"
+    },
+    {
+      "arxiv_id": "2209.00588",
+      "title": "Transformers are Sample-Efficient World Models"
+    },
+    {
+      "arxiv_id": "2301.04104",
+      "title": "Mastering Diverse Domains through World Models"
+    },
+    {
+      "arxiv_id": "2303.07109",
+      "title": "Transformer-based World Models Are Happy With 100k Interactions"
+    },
+    {
+      "arxiv_id": "2309.17080",
+      "title": "GAIA-1: A Generative World Model for Autonomous Driving"
+    },
+    {
+      "arxiv_id": "2310.06114",
+      "title": "Learning Interactive Real-World Simulators"
+    },
+    {
+      "arxiv_id": "2310.09615",
+      "title": "STORM: Efficient Stochastic Transformer based World Models for Reinforcement Learning"
+    },
+    {
+      "arxiv_id": "2310.16828",
+      "title": "TD-MPC2: Scalable, Robust World Models for Continuous Control"
+    },
+    {
+      "arxiv_id": "2402.15391",
+      "title": "Genie: Generative Interactive Environments"
+    },
+    {
+      "arxiv_id": "2403.04253",
+      "title": "Mastering Memory Tasks with World Models"
+    },
+    {
+      "arxiv_id": "2404.08471",
+      "title": "Revisiting Feature Prediction for Learning Visual Representations from Video"
+    },
+    {
+      "arxiv_id": "2405.12399",
+      "title": "Diffusion for World Modeling: Visual Details Matter in Atari"
+    }
+  ]
+}

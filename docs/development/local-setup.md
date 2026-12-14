@@ -45,6 +45,38 @@ pnpm api:cli create-tenant --name "Example Lab" --slug example-lab \
                               # the header  X-Dev-Subject: alice
 ```
 
+### Load real papers (optional)
+
+A new workspace is empty. To start with real papers, load the seed corpus of 28 open-access arXiv
+papers on world models, model-based reinforcement learning and video prediction
+([evaluations/corpora](../../evaluations/corpora/world-models.json)):
+
+```bash
+pnpm api:cli seed-corpus --corpus ../evaluations/corpora/world-models.json --subject alice \
+    --workspace-name "World models" --project-name "World models"
+```
+
+The command checks every entry against the arXiv catalogue (add `--dry-run` to do only that),
+downloads the PDFs at most one request every three seconds, and uploads them as `alice` into the
+workspace and project, creating them when they do not exist. Each paper takes the title arXiv
+records and the year its first version appeared. Running it again stores nothing new; it only gives
+a year to a paper that has none.
+The papers are only queued: the worker (`pnpm api:worker`, below) parses, extracts and indexes
+them, which takes a few minutes per paper. With the default rule-based extractor they yield few
+claims and results; set `RESEARCH_EXTRACTOR=anthropic` and `ANTHROPIC_API_KEY` in `.env` before
+starting the worker for a full extraction, which is billed to that key per paper.
+
+Papers already ingested with the rule-based extractor can be extracted again with Claude: set
+those two values in `.env`, restart the worker, and queue every paper of the workspace again (the
+summary of `seed-corpus` prints the workspace id):
+
+```bash
+pnpm api:cli reingest --subject alice --workspace-id <workspace id>
+```
+
+Stages whose inputs did not change (parsing, for example) reuse their earlier output, so only
+extraction and what follows it runs again. A paper still being ingested is skipped and reported.
+
 Then, in three terminals:
 
 ```bash
@@ -117,11 +149,13 @@ The first desktop build compiles the Rust dependencies and takes several minutes
 |---|---|
 | Start / stop local services | `pnpm services:up` / `pnpm services:down` |
 | Run the API | `pnpm api:dev` |
+| Load the open-access papers of a seed corpus into a workspace | `pnpm api:cli seed-corpus --corpus ../evaluations/corpora/world-models.json --subject … --workspace-name … [--project-name …] [--dry-run] [--limit N]` |
 | Run the ingestion worker (until stopped / until the queue is empty) | `pnpm api:worker` / `pnpm api:worker -- --drain` |
 | Bring the search index in line with the stored papers of a workspace | `pnpm api:cli reindex --tenant-id … --workspace-id …` (add `--rebuild` to write every point again) |
 | Compare retrieval configurations on gold questions | `pnpm api:cli evaluate-retrieval --tenant-id … --workspace-id … --project-id … --questions <folder>` (A to D by default; `--configurations C,D,E,R` adds GraphRAG and routing, after a theme index build) |
 | Score conflict detection and assessment on gold contradiction pairs | `pnpm api:cli evaluate-conflicts --tenant-id … --workspace-id … --project-id … --pairs <folder>` (no search index needed) |
 | Check the structure and coverage disclosure of a project's hypotheses and gap analyses | `pnpm api:cli evaluate-hypotheses --tenant-id … --workspace-id … --project-id …` |
+| Queue every paper of a workspace for ingestion again (after changing the extractor) | `pnpm api:cli reingest --subject … --workspace-id …` (add `--limit N` for the N most recent papers) |
 | Build a workspace's knowledge graph again from its canonical records | `pnpm api:cli rebuild-graph --tenant-id … --workspace-id …` (add `--derive` for papers ingested before the graph existed) |
 | Check the knowledge graph against its records | `pnpm api:cli check-graph --tenant-id … --workspace-id …` |
 | Build the theme index (GraphRAG communities) of a workspace at once | `pnpm api:cli build-graphrag-index --tenant-id … --workspace-id …` (add `--force` to build when nothing changed); the web app's Themes page asks the worker for the same |

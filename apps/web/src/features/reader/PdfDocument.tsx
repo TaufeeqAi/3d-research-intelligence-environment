@@ -1,4 +1,6 @@
 import type { BoundingBox } from "@research/api-client";
+import { Spinner } from "@research/ui";
+import { CircleAlert } from "lucide-react";
 import {
   getDocument,
   GlobalWorkerOptions,
@@ -160,8 +162,21 @@ export default function PdfDocument({
 
   return (
     <div ref={frame} className="pdf-frame">
-      {error ? <p className="text-error">{error}</p> : null}
-      {!document && !error ? <p className="loading">Opening the PDF…</p> : null}
+      {error ? (
+        <p className="m-0 mb-3 flex items-center gap-2 text-[0.8125rem] text-danger" role="alert">
+          <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+          {error}
+        </p>
+      ) : null}
+      {!document && !error ? (
+        <p
+          className="m-0 mb-3 flex items-center gap-2 text-[0.8125rem] text-fg-muted"
+          aria-busy="true"
+        >
+          <Spinner />
+          Opening the PDF…
+        </p>
+      ) : null}
       <div className="pdf-page" style={style}>
         <canvas ref={canvas} aria-hidden="true" />
         <div ref={textLayer} className="textLayer" />

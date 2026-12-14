@@ -25,6 +25,9 @@ evaluations/
     annotation.schema.json      JSON Schema for one fully annotated paper version
     dev/                        (planned) dev-split annotated papers
     test/                       (planned) held-out test split; restricted access
+  corpora/
+    corpus.schema.json          JSON Schema for a seed corpus: arXiv identifiers and their titles
+    world-models.json           28 open-access papers on world models and video prediction
   datasets/                     (planned) corpus manifest: paper IDs, pinned versions, content hashes
   retrieval/                    (planned) retrieval experiment configurations A–E
   citation/                     (planned) citation-support judgment records
@@ -59,9 +62,21 @@ uv run python -m app.cli evaluate-hypotheses --tenant-id … --workspace-id … 
 
 A gold side is matched to the project's records by the SHA-256 in `content_hash` and, within that paper version, by metric and value (results) or by the quoted sentence (claims). A side that cannot be matched is reported and its pair counts as missed. How pairs are scored is in [`docs/architecture/research-intelligence.md`](../docs/architecture/research-intelligence.md) §10. The only pairs that exist are six synthetic fixtures for the test suite (`backend/tests/data/conflict_benchmark`); no pair file has been added to this folder yet.
 
+## Loading a seed corpus
+
+A seed corpus is a list of open-access arXiv papers, by identifier and title, that `seed-corpus` loads into a workspace so that the application has real papers to work on. It is not a benchmark: nothing in it is annotated, and the newest version of each paper is loaded, so the content hashes are not pinned.
+
+```bash
+cd backend
+uv run python -m app.cli seed-corpus --corpus ../evaluations/corpora/world-models.json \
+    --subject alice --workspace-name "World models" --project-name "World models" [--dry-run]
+```
+
+Before anything is downloaded, every entry is looked up in the arXiv catalogue and its title compared with the one in the file; an entry whose title differs, or that arXiv does not know, is skipped with the reason. The papers are uploaded on behalf of the named user, through the same upload as the web app, so a paper already in the workspace is not stored twice and every new one gets an ingestion job for the worker. Requests to arXiv are at least three seconds apart, and downloaded PDFs are kept under `backend/.data/corpora` so a second run downloads nothing again.
+
 ## Rules
 
-- **No PDFs in this folder.** The corpus manifest records identifiers and content hashes; documents live in private object storage.
+- **No PDFs in this folder.** The corpus manifest and the seed corpora record identifiers; documents live in private object storage.
 - **The `test` split is restricted.** Its item files are not stored in the main repository. Only the evaluation owner and its annotators have access; engineers see aggregate scores.
 - **Every file validates against its schema** before it enters a benchmark version.
 - **Every annotation records the guideline version** it was made under.
