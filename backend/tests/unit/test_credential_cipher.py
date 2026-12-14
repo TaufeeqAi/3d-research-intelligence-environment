@@ -16,7 +16,7 @@ from app.infrastructure.secrets.cipher import (
     parse_master_key,
 )
 
-KEY = "sk-test-0123456789abcdef"
+KEY = "sk-test-0123456789abcdef"  # gitleaks:allow (a fake key)
 
 
 def _context() -> bytes:

@@ -21,7 +21,7 @@ from app.domain.common.errors import InvalidInputError
 
 def test_a_model_choice_names_a_credential_and_a_model() -> None:
     credential = uuid4()
-    TaskChoice(ChoiceKind.MODEL, credential, "llama-3.3-70b-versatile")
+    TaskChoice(ChoiceKind.MODEL, credential, "llama-3.3-70b-versatile")  # gitleaks:allow
     with pytest.raises(InvalidInputError):
         TaskChoice(ChoiceKind.MODEL, credential, None)
     with pytest.raises(InvalidInputError):

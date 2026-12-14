@@ -19,7 +19,7 @@ beforeAll(() => {
   Element.prototype.scrollIntoView ??= () => {};
 });
 
-const KEY = "gsk_live_0123456789abcdefSECRET";
+const KEY = "gsk_live_0123456789abcdefSECRET"; // gitleaks:allow (a fake key)
 const CREDENTIAL = id(50);
 
 const ADMIN = me({

@@ -1,0 +1,7 @@
+# Findings that are fake keys in tests, not secrets. One fingerprint per line.
+d3edaf50fbf0de5c49c39bded7446d8526422e41:apps/web/src/test/aiSettings.test.tsx:generic-api-key:22
+d3edaf50fbf0de5c49c39bded7446d8526422e41:backend/tests/unit/test_llm_gateway.py:generic-api-key:114
+d3edaf50fbf0de5c49c39bded7446d8526422e41:backend/tests/unit/domain/test_ai_models.py:generic-api-key:24
+d3edaf50fbf0de5c49c39bded7446d8526422e41:backend/tests/unit/test_llm_factory.py:generic-api-key:51
+d3edaf50fbf0de5c49c39bded7446d8526422e41:backend/tests/unit/test_llm_factory.py:generic-api-key:75
+d3edaf50fbf0de5c49c39bded7446d8526422e41:backend/tests/unit/test_credential_cipher.py:generic-api-key:19

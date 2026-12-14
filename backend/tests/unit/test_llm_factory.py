@@ -48,7 +48,7 @@ def _endpoint(provider: ProviderId, **fields: Any) -> ModelEndpoint:
     return ModelEndpoint(
         provider=provider,
         base_url=PROVIDERS[provider].base_url,
-        api_key=fields.pop("api_key", "gsk-test-key-0123456789"),
+        api_key=fields.pop("api_key", "gsk-test-key-0123456789"),  # gitleaks:allow
         **fields,
     )
 
@@ -72,7 +72,7 @@ def test_the_deployment_key_and_a_stored_key_get_separate_clients() -> None:
     factory = _factory(clients)
     factory.synthesizer(_endpoint(ProviderId.ANTHROPIC, api_key="deployment-key"), "claude")
     factory.synthesizer(_endpoint(ProviderId.ANTHROPIC, credential_id=uuid4()), "claude")
-    assert clients.anthropic == ["deployment-key", "gsk-test-key-0123456789"]
+    assert clients.anthropic == ["deployment-key", "gsk-test-key-0123456789"]  # gitleaks:allow
 
 
 def test_anthropic_endpoints_get_the_claude_adapters() -> None:

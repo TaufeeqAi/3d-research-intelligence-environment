@@ -111,7 +111,7 @@ def _endpoint(provider: ProviderId, **fields: Any) -> ModelEndpoint:
     return ModelEndpoint(
         provider=provider,
         base_url=fields.pop("base_url", PROVIDERS[provider].base_url),
-        api_key=fields.pop("api_key", "sk-test-key-0123456789"),
+        api_key=fields.pop("api_key", "sk-test-key-0123456789"),  # gitleaks:allow
         **fields,
     )
 
