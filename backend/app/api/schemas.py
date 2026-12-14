@@ -6,11 +6,12 @@ appears in responses only.
 """
 
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
+from app.domain.ai.models import ApiStyle, ChoiceKind, CredentialStatus, ModelTask, ProviderId
 from app.domain.analysis.hypotheses import REVIEW_REQUIREMENTS
 from app.domain.identity.policy import Permission
 from app.domain.research.counterevidence import Relation
@@ -1723,3 +1724,133 @@ class HypothesisDetail(Hypothesis):
 
 
 REVIEW_REQUIREMENT_TEXT = dict(REVIEW_REQUIREMENTS)
+
+
+# ------------------------------------------------------------------------ model providers
+class ModelProvider(BaseModel):
+    """A provider whose key an organization can store."""
+
+    id: ProviderId
+    name: str
+    description: str
+    style: ApiStyle
+    # The endpoint a fixed provider is called at; the default of an editable one.
+    base_url: str | None
+    base_url_editable: bool
+    needs_key: bool
+    # Offers free models or a free tier.
+    free_tier: bool
+    # Where to create a key.
+    key_url: str | None
+
+
+class ModelProviderList(BaseModel):
+    items: list[ModelProvider]
+
+
+class ProviderCredential(Response):
+    """A stored provider key. The key itself is never returned: only its last characters."""
+
+    id: UUID
+    organization_id: UUID
+    provider: ProviderId
+    label: str
+    base_url: str | None
+    key_hint: str | None
+    status: CredentialStatus
+    # Rises whenever the key or the endpoint is replaced.
+    version: int
+    checked_at: datetime | None
+    check_error: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+CredentialLabel = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
+]
+BaseUrl = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class CredentialCreate(Request):
+    provider: ProviderId
+    label: CredentialLabel
+    # Write-only. Checked with the provider, then stored encrypted; never returned.
+    api_key: SecretStr | None = None
+    # Only for providers whose endpoint is editable (Ollama, an OpenAI-compatible endpoint).
+    base_url: BaseUrl | None = None
+
+
+class CredentialUpdate(Request):
+    """Rename a credential, or replace its key or endpoint. Fields left out keep their value."""
+
+    label: CredentialLabel | None = None
+    api_key: SecretStr | None = None
+    base_url: BaseUrl | None = None
+
+
+class ModelOption(BaseModel):
+    id: str
+    name: str | None
+    # Known to cost nothing: an OpenRouter :free model or a local one.
+    free: bool
+    context_window: int | None
+
+
+class ModelOptionList(BaseModel):
+    items: list[ModelOption]
+
+
+class CheckedCredential(BaseModel):
+    """A credential after the provider was asked about it, with the models the key can use."""
+
+    credential: ProviderCredential
+    models: list[ModelOption]
+
+
+class TaskChoiceIn(Request):
+    """``inherit`` removes the choice, so the task follows the level above."""
+
+    kind: ChoiceKind | Literal["inherit"]
+    credential_id: UUID | None = None
+    model: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+    max_output_tokens: Annotated[int, Field(ge=256, le=200_000)] | None = None
+
+
+class TaskChoice(BaseModel):
+    kind: ChoiceKind
+    # None for the server's own configuration, which uses the deployment's key.
+    credential_id: UUID | None
+    provider: ProviderId | None
+    model: str | None
+    max_output_tokens: int | None
+
+
+class TaskSetting(BaseModel):
+    task: ModelTask
+    name: str
+    description: str
+    # The choices a task accepts besides inheriting.
+    kinds: list[ChoiceKind]
+    # What the choice that is not a model is called.
+    builtin_name: str
+    organization: TaskChoice | None
+    workspace: TaskChoice | None
+    # What the deployment uses when neither the organization nor the workspace chose.
+    server: TaskChoice
+    effective: TaskChoice
+    source: Literal["workspace", "organization", "server"]
+
+
+class WorkspaceAiSettings(BaseModel):
+    organization_id: UUID
+    organization_name: str
+    workspace_id: UUID
+    # May store keys and set the organization's choices.
+    can_manage_organization: bool
+    # May override choices for this workspace.
+    can_manage_workspace: bool
+    # False when the server has no master key, so keys cannot be stored.
+    key_storage_ready: bool
+    credentials: list[ProviderCredential]
+    tasks: list[TaskSetting]

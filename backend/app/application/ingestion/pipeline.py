@@ -31,6 +31,7 @@ from app.application.ports import (
     DocumentParser,
     Extractor,
     SupportVerifier,
+    TaskModels,
     UnitOfWork,
     UnitOfWorkFactory,
 )
@@ -134,12 +135,17 @@ class IngestionPipeline:
         verifier: SupportVerifier | None,
         settings: PipelineSettings | None = None,
         clock: Clock = utc_now,
+        *,
+        models: TaskModels | None = None,
     ) -> None:
+        """``extractor`` and ``verifier`` are the deployment's own; ``models``, when given,
+        chooses per workspace instead (ADR-027)."""
         self._uow = uow
         self._stores = stores
         self._parser = parser
         self._extractor = extractor
         self._verifier = verifier
+        self._models = models
         self._settings = settings or PipelineSettings()
         self._clock = clock
         self._stages: dict[IngestionState, Callable[[IngestionJob, str], IngestionJob]] = {
@@ -309,8 +315,15 @@ class IngestionPipeline:
                 job, worker_id, {"parse_run_id": str(parse_run.id), "metadata": metadata}, uow
             )
 
+    def _adapters(self, job: IngestionJob) -> tuple[Extractor, SupportVerifier | None]:
+        """The workspace's extractor and support check, chosen when the stage starts."""
+        if self._models is None:
+            return self._extractor, self._verifier
+        return self._models.extraction(job.tenant_id, job.workspace_id)
+
     def _extract(self, job: IngestionJob, worker_id: str) -> IngestionJob:
-        identity = self._extractor.identity
+        extractor, _ = self._adapters(job)
+        identity = extractor.identity
         parse_run_id = UUID(job.stage_outputs["parse_run_id"])
         with self._uow.begin(job.tenant_id) as uow:
             existing = uow.extraction.find_succeeded_run(parse_run_id, identity.config_hash)
@@ -361,7 +374,7 @@ class IngestionPipeline:
 
         try:
             document = self._document(job, parse_run)
-            outcome = self._extractor.extract(document, token_budget=self._settings.token_budget)
+            outcome = extractor.extract(document, token_budget=self._settings.token_budget)
         except IngestionFailure as failure:
             with self._uow.begin(job.tenant_id) as uow:
                 uow.extraction.finish_run(
@@ -405,13 +418,14 @@ class IngestionPipeline:
 
         verdicts: dict[str, SupportVerdict] = {}
         verifier_info: dict[str, str] | None = None
-        if self._verifier is not None:
+        _, verifier = self._adapters(job)
+        if verifier is not None:
             questions = _support_questions(plan, document)
             if questions:
-                verdicts = {v.key: v for v in self._verifier.check(questions)}
+                verdicts = {v.key: v for v in verifier.check(questions)}
             verifier_info = {
-                "verifier_id": self._verifier.identity.verifier_id,
-                "version": self._verifier.identity.version,
+                "verifier_id": verifier.identity.verifier_id,
+                "version": verifier.identity.version,
             }
         record = artifacts.verification_record(plan, verdicts, verifier_info)
         run_id = UUID(job.stage_outputs["extraction_run_id"])

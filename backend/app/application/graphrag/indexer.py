@@ -31,6 +31,7 @@ from app.application.access import Clock, utc_now
 from app.application.ports import (
     CommunityReporter,
     OutboxMessage,
+    TaskModels,
     UnitOfWork,
     UnitOfWorkFactory,
 )
@@ -145,11 +146,26 @@ class GraphRagIndexer:
         reporter: CommunityReporter | None = None,
         settings: GraphRagSettings | None = None,
         clock: Clock = utc_now,
+        models: TaskModels | None = None,
     ) -> None:
+        """``reporter`` is the deployment's own; ``models``, when given, chooses per workspace
+        instead (ADR-027)."""
         self._uow = uow
         self._reporter = reporter
         self._settings = settings or GraphRagSettings()
         self._clock = clock
+        self._models = models
+
+    def for_workspace(self, tenant_id: UUID, workspace_id: UUID) -> GraphRagIndexer:
+        """This indexer with the report writer the workspace chose."""
+        if self._models is None:
+            return self
+        return GraphRagIndexer(
+            self._uow,
+            reporter=self._models.reporter(tenant_id, workspace_id),
+            settings=self._settings,
+            clock=self._clock,
+        )
 
     @property
     def settings(self) -> GraphRagSettings:
@@ -179,6 +195,7 @@ class GraphRagIndexer:
         With ``queue`` the worker runs it; without, the caller runs it at once. A build that is
         already requested or running is returned instead of a second one.
         """
+        versions = self.for_workspace(tenant_id, workspace_id).versions()
         with self._uow.begin(tenant_id) as uow:
             uow.graphrag.lock(workspace_id)
             active = self._live_build(uow, workspace_id)
@@ -189,7 +206,7 @@ class GraphRagIndexer:
                 workspace_id=workspace_id,
                 version=uow.graphrag.next_version(workspace_id),
                 configuration=configuration or self._settings.configuration,
-                versions=self.versions(),
+                versions=versions,
                 now=self._clock(),
                 created_by=actor.user_id if actor else None,
             )
@@ -256,6 +273,10 @@ class GraphRagIndexer:
         Returns the build in its final state. A requested build that is no longer waiting
         (another worker took it, or it was replaced) is returned unchanged.
         """
+        if self._models is not None:
+            return self.for_workspace(tenant_id, workspace_id).build(
+                tenant_id, workspace_id, index_id=index_id, actor=actor, force=force
+            )
         if index_id is None:
             created, fresh = self.request(tenant_id, workspace_id, actor=actor, queue=False)
             if not fresh:

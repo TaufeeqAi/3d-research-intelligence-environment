@@ -1794,6 +1794,173 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Model Providers
+         * @description The providers whose keys an organization can store.
+         */
+        get: operations["listModelProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workspace Ai Settings
+         * @description The organization's stored keys and, for each task, the choice of the workspace, of the
+         *     organization and of the server, and which one applies.
+         */
+        get: operations["getWorkspaceAiSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/ai/tasks/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Workspace Task Model
+         * @description Override what a task uses in this workspace; ``inherit`` removes the override.
+         */
+        put: operations["setWorkspaceTaskModel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/ai/tasks/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Organization Task Model
+         * @description Set what a task uses across the organization; ``inherit`` returns it to the server's
+         *     configuration.
+         */
+        put: operations["setOrganizationTaskModel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/ai/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Provider Credential
+         * @description Check a key with its provider and store it encrypted. Nothing is stored when the
+         *     provider refuses the key or cannot be reached (422, code provider_check_failed).
+         */
+        post: operations["createProviderCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/ai/credentials/{credential_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Provider Credential
+         * @description Remove a key that no task uses (409 while a task uses it).
+         */
+        delete: operations["deleteProviderCredential"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Provider Credential
+         * @description Rename a credential, or replace its key or endpoint after checking them.
+         */
+        patch: operations["updateProviderCredential"];
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/ai/credentials/{credential_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Provider Credential
+         * @description Ask the provider again whether it accepts the key, and record the answer.
+         */
+        post: operations["checkProviderCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/ai/credentials/{credential_id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Credential Models
+         * @description The models the stored key can use, as the provider lists them.
+         */
+        get: operations["listCredentialModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1992,6 +2159,12 @@ export interface components {
             /** Cost Estimate Usd */
             cost_estimate_usd: string | null;
         };
+        /**
+         * ApiStyle
+         * @description The wire protocol a provider speaks.
+         * @enum {string}
+         */
+        ApiStyle: "anthropic" | "openai_chat";
         /** AskRequest */
         AskRequest: {
             /** Question */
@@ -2096,6 +2269,20 @@ export interface components {
             /** Column */
             column: number;
         };
+        /**
+         * CheckedCredential
+         * @description A credential after the provider was asked about it, with the models the key can use.
+         */
+        CheckedCredential: {
+            credential: components["schemas"]["ProviderCredential"];
+            /** Models */
+            models: components["schemas"]["ModelOption"][];
+        };
+        /**
+         * ChoiceKind
+         * @enum {string}
+         */
+        ChoiceKind: "builtin" | "model" | "none";
         /**
          * ChunkType
          * @description What a retrieval chunk was cut from: running text, or one table with its caption.
@@ -2962,6 +3149,33 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** CredentialCreate */
+        CredentialCreate: {
+            provider: components["schemas"]["ProviderId"];
+            /** Label */
+            label: string;
+            /** Api Key */
+            api_key?: string | null;
+            /** Base Url */
+            base_url?: string | null;
+        };
+        /**
+         * CredentialStatus
+         * @enum {string}
+         */
+        CredentialStatus: "active" | "rejected";
+        /**
+         * CredentialUpdate
+         * @description Rename a credential, or replace its key or endpoint. Fields left out keep their value.
+         */
+        CredentialUpdate: {
+            /** Label */
+            label?: string | null;
+            /** Api Key */
+            api_key?: string | null;
+            /** Base Url */
+            base_url?: string | null;
         };
         /** CriterionRequest */
         CriterionRequest: {
@@ -4250,6 +4464,54 @@ export interface components {
             /** Result Count */
             result_count: number;
         };
+        /** ModelOption */
+        ModelOption: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string | null;
+            /** Free */
+            free: boolean;
+            /** Context Window */
+            context_window: number | null;
+        };
+        /** ModelOptionList */
+        ModelOptionList: {
+            /** Items */
+            items: components["schemas"]["ModelOption"][];
+        };
+        /**
+         * ModelProvider
+         * @description A provider whose key an organization can store.
+         */
+        ModelProvider: {
+            id: components["schemas"]["ProviderId"];
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            style: components["schemas"]["ApiStyle"];
+            /** Base Url */
+            base_url: string | null;
+            /** Base Url Editable */
+            base_url_editable: boolean;
+            /** Needs Key */
+            needs_key: boolean;
+            /** Free Tier */
+            free_tier: boolean;
+            /** Key Url */
+            key_url: string | null;
+        };
+        /** ModelProviderList */
+        ModelProviderList: {
+            /** Items */
+            items: components["schemas"]["ModelProvider"][];
+        };
+        /**
+         * ModelTask
+         * @enum {string}
+         */
+        ModelTask: "extraction" | "support_check" | "answer_drafting" | "counter_evidence" | "theme_reports";
         /** NamedItem */
         NamedItem: {
             /** Name */
@@ -4504,7 +4766,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "read" | "manage_workspaces" | "manage_projects" | "write_library" | "write_claims" | "review";
+        Permission: "read" | "manage_workspaces" | "manage_projects" | "write_library" | "write_claims" | "review" | "manage_ai_providers";
         /** PlannedCondition */
         PlannedCondition: {
             /** Key */
@@ -4700,6 +4962,51 @@ export interface components {
          * @enum {string}
          */
         ProposalStatus: "draft" | "proposed" | "accepted" | "rejected" | "archived";
+        /**
+         * ProviderCredential
+         * @description A stored provider key. The key itself is never returned: only its last characters.
+         */
+        ProviderCredential: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            provider: components["schemas"]["ProviderId"];
+            /** Label */
+            label: string;
+            /** Base Url */
+            base_url: string | null;
+            /** Key Hint */
+            key_hint: string | null;
+            status: components["schemas"]["CredentialStatus"];
+            /** Version */
+            version: number;
+            /** Checked At */
+            checked_at: string | null;
+            /** Check Error */
+            check_error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ProviderId
+         * @enum {string}
+         */
+        ProviderId: "anthropic" | "openai" | "gemini" | "groq" | "openrouter" | "together" | "mistral" | "deepseek" | "cerebras" | "huggingface" | "ollama" | "openai_compatible";
         /**
          * PublicationType
          * @enum {string}
@@ -5203,6 +5510,52 @@ export interface components {
          * @enum {string}
          */
         SupportBasis: "verbatim" | "table_row" | "support_check";
+        /** TaskChoice */
+        TaskChoice: {
+            kind: components["schemas"]["ChoiceKind"];
+            /** Credential Id */
+            credential_id: string | null;
+            provider: components["schemas"]["ProviderId"] | null;
+            /** Model */
+            model: string | null;
+            /** Max Output Tokens */
+            max_output_tokens: number | null;
+        };
+        /**
+         * TaskChoiceIn
+         * @description ``inherit`` removes the choice, so the task follows the level above.
+         */
+        TaskChoiceIn: {
+            /** Kind */
+            kind: components["schemas"]["ChoiceKind"] | "inherit";
+            /** Credential Id */
+            credential_id?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+        };
+        /** TaskSetting */
+        TaskSetting: {
+            task: components["schemas"]["ModelTask"];
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Kinds */
+            kinds: components["schemas"]["ChoiceKind"][];
+            /** Builtin Name */
+            builtin_name: string;
+            organization: components["schemas"]["TaskChoice"] | null;
+            workspace: components["schemas"]["TaskChoice"] | null;
+            server: components["schemas"]["TaskChoice"];
+            effective: components["schemas"]["TaskChoice"];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "workspace" | "organization" | "server";
+        };
         /**
          * UnsupportedStatement
          * @description Drafted but not shown as supported, with the reason (rule C4).
@@ -5289,6 +5642,31 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** WorkspaceAiSettings */
+        WorkspaceAiSettings: {
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Organization Name */
+            organization_name: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Can Manage Organization */
+            can_manage_organization: boolean;
+            /** Can Manage Workspace */
+            can_manage_workspace: boolean;
+            /** Key Storage Ready */
+            key_storage_ready: boolean;
+            /** Credentials */
+            credentials: components["schemas"]["ProviderCredential"][];
+            /** Tasks */
+            tasks: components["schemas"]["TaskSetting"][];
         };
         /** WorkspaceCreate */
         WorkspaceCreate: {
@@ -12553,6 +12931,661 @@ export interface operations {
             };
             /** @description Rule violated */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listModelProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelProviderList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getWorkspaceAiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAiSettings"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setWorkspaceTaskModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                task: components["schemas"]["ModelTask"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskChoiceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAiSettings"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setOrganizationTaskModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+                task: components["schemas"]["ModelTask"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskChoiceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createProviderCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckedCredential"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteProviderCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateProviderCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckedCredential"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    checkProviderCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckedCredential"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listCredentialModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOptionList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rule violated */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

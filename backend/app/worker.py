@@ -27,6 +27,7 @@ from app.composition import (
     graph_stack,
     graphrag_stack,
     ingestion_pipeline,
+    model_stack,
     retrieval_stack,
 )
 from app.core.config import Settings, get_settings
@@ -163,12 +164,14 @@ def default_worker_id() -> str:
 def build_worker(settings: Settings, database: Database) -> Worker:
     units_of_work = PostgresUnitOfWorkFactory(database.engine)
     stores = blob_store_factory(settings)
-    stack = retrieval_stack(settings, units_of_work, stores)
+    # The model of each task is chosen per workspace when its work starts (ADR-027).
+    models = model_stack(settings, units_of_work).models
+    stack = retrieval_stack(settings, units_of_work, stores, models=models)
     graph = graph_stack(units_of_work, stores)
-    communities = graphrag_stack(settings, units_of_work)
+    communities = graphrag_stack(settings, units_of_work, models=models)
     return Worker(
         PostgresWorkQueue(database.engine),
-        ingestion_pipeline(settings, units_of_work),
+        ingestion_pipeline(settings, units_of_work, models=models),
         worker_id=default_worker_id(),
         lease_seconds=settings.worker_lease_seconds,
         poll_seconds=settings.worker_poll_seconds,

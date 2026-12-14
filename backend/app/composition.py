@@ -6,6 +6,13 @@ from functools import cache
 from pathlib import Path
 from uuid import UUID
 
+from app.application.ai.routing import (
+    BuiltinAdapters,
+    DefaultAdapters,
+    RoutedTaskModels,
+    ServerChoice,
+)
+from app.application.ai.service import AiSettingsService
 from app.application.analysis.conflicts import ConflictService
 from app.application.analysis.gaps import GapService
 from app.application.analysis.hypotheses import HypothesisService
@@ -20,12 +27,14 @@ from app.application.ports import (
     ChunkIndex,
     CommunityReporter,
     CounterEvidenceJudge,
+    CredentialCipher,
     DocumentParser,
     Embedder,
     Extractor,
     Reranker,
     SupportVerifier,
     Synthesizer,
+    TaskModels,
     UnitOfWorkFactory,
 )
 from app.application.research.counterevidence import CounterEvidenceSearch, CounterSettings
@@ -33,6 +42,7 @@ from app.application.research.service import ResearchService, ResearchSettings
 from app.application.retrieval.indexing import IndexingService
 from app.application.retrieval.service import RetrievalService, RetrievalSettings
 from app.core.config import Settings
+from app.domain.ai.models import ChoiceKind, ModelTask, ProviderId
 from app.domain.graphrag.models import IndexConfiguration, ReviewPolicy
 from app.domain.research.planning import RuleBasedPlanner
 from app.domain.research.routing import parse_paths
@@ -101,7 +111,9 @@ def extraction_adapters(settings: Settings) -> tuple[Extractor, SupportVerifier 
     return BuiltinExtractor(), None
 
 
-def ingestion_pipeline(settings: Settings, uow: UnitOfWorkFactory) -> IngestionPipeline:
+def ingestion_pipeline(
+    settings: Settings, uow: UnitOfWorkFactory, *, models: TaskModels | None = None
+) -> IngestionPipeline:
     extractor, verifier = extraction_adapters(settings)
     return IngestionPipeline(
         uow,
@@ -114,6 +126,7 @@ def ingestion_pipeline(settings: Settings, uow: UnitOfWorkFactory) -> IngestionP
             lease_seconds=settings.worker_lease_seconds,
             token_budget=settings.extraction_token_budget,
         ),
+        models=models,
     )
 
 
@@ -212,8 +225,10 @@ def retrieval_stack(
     stores: Callable[[UUID], BlobStore],
     *,
     index: ChunkIndex | None = None,
+    models: TaskModels | None = None,
 ) -> RetrievalStack:
-    """``index`` lets a second stack in the same process share an in-memory index."""
+    """``index`` lets a second stack in the same process share an in-memory index; ``models``
+    chooses the model of each task per workspace (ADR-027)."""
     model = embedder(settings)
     chunking = ChunkingSettings()
     sparse = Bm25Encoder()
@@ -252,6 +267,7 @@ def retrieval_stack(
                 top_k=settings.counterevidence_top_k,
                 max_findings=settings.counterevidence_max_findings,
             ),
+            models=models,
         )
         if judge is not None
         else None
@@ -268,6 +284,7 @@ def retrieval_stack(
             max_statements=settings.research_max_statements,
             token_budget=settings.research_token_budget,
         ),
+        models=models,
     )
     return RetrievalStack(index, indexing, retrieval, research, counter)
 
@@ -326,7 +343,9 @@ def community_reporter(settings: Settings) -> CommunityReporter | None:
     return ClaudeCommunityReporter(client, model=settings.graphrag_report_model)
 
 
-def graphrag_stack(settings: Settings, uow: UnitOfWorkFactory) -> GraphRagStack:
+def graphrag_stack(
+    settings: Settings, uow: UnitOfWorkFactory, *, models: TaskModels | None = None
+) -> GraphRagStack:
     indexer = GraphRagIndexer(
         uow,
         reporter=community_reporter(settings),
@@ -341,5 +360,84 @@ def graphrag_stack(settings: Settings, uow: UnitOfWorkFactory) -> GraphRagStack:
             max_model_reports=settings.graphrag_max_model_reports,
             rebuild_on_change=settings.graphrag_rebuild_on_change,
         ),
+        models=models,
     )
     return GraphRagStack(indexer, GraphRagService(uow, indexer))
+
+
+# ---------------------------------------------------------------------- model providers
+@dataclass(frozen=True, slots=True)
+class ModelStack:
+    """Stored provider keys and the model each task uses (ADR-027)."""
+
+    cipher: CredentialCipher
+    # The adapters each workspace uses; pass to the stacks above.
+    models: TaskModels
+    settings: AiSettingsService
+
+
+def credential_cipher(settings: Settings) -> CredentialCipher:
+    from app.infrastructure.secrets.cipher import EnvelopeCipher
+
+    try:
+        return EnvelopeCipher.from_config(
+            _secret(settings.credentials_key), _secret(settings.credentials_previous_keys)
+        )
+    except ValueError as error:
+        raise ValueError(f"RESEARCH_CREDENTIALS_KEY: {error}") from error
+
+
+def server_choices(settings: Settings) -> dict[ModelTask, ServerChoice]:
+    """What the deployment's configuration uses for each task when nobody chose."""
+    claude = ProviderId.ANTHROPIC
+
+    def model_or(flag: str, model: str, otherwise: ChoiceKind) -> ServerChoice:
+        if flag == "anthropic":
+            return ServerChoice(ChoiceKind.MODEL, claude, model)
+        return ServerChoice(otherwise)
+
+    checked = "anthropic" in (settings.extractor, settings.synthesizer)
+    return {
+        ModelTask.EXTRACTION: model_or(
+            settings.extractor, settings.extraction_model, ChoiceKind.BUILTIN
+        ),
+        ModelTask.SUPPORT_CHECK: model_or(
+            "anthropic" if checked else "none", settings.verification_model, ChoiceKind.NONE
+        ),
+        ModelTask.ANSWER_DRAFTING: model_or(
+            settings.synthesizer, settings.synthesis_model, ChoiceKind.BUILTIN
+        ),
+        ModelTask.COUNTER_EVIDENCE: model_or(
+            settings.counterevidence,
+            settings.counterevidence_model,
+            ChoiceKind.NONE if settings.counterevidence == "none" else ChoiceKind.BUILTIN,
+        ),
+        ModelTask.THEME_REPORTS: model_or(
+            settings.graphrag_reporter, settings.graphrag_report_model, ChoiceKind.BUILTIN
+        ),
+    }
+
+
+def model_stack(settings: Settings, uow: UnitOfWorkFactory) -> ModelStack:
+    from app.domain.research.counterevidence import CueJudge
+    from app.infrastructure.extraction.builtin import BuiltinExtractor
+    from app.infrastructure.llm.factory import ProviderAdapterFactory
+    from app.infrastructure.llm.gateway import HttpProviderGateway
+    from app.infrastructure.synthesis.extractive import ExtractiveSynthesizer
+
+    extractor, extraction_verifier = extraction_adapters(settings)
+    synthesizer, answer_verifier = answer_adapters(settings)
+    defaults = DefaultAdapters(
+        extractor=extractor,
+        extraction_verifier=extraction_verifier,
+        synthesizer=synthesizer,
+        answer_verifier=answer_verifier,
+        judge=counterevidence_judge(settings),
+        reporter=community_reporter(settings),
+    )
+    builtins = BuiltinAdapters(BuiltinExtractor(), ExtractiveSynthesizer(), CueJudge())
+    cipher = credential_cipher(settings)
+    models = RoutedTaskModels(uow, cipher, ProviderAdapterFactory(), defaults, builtins)
+    gateway = HttpProviderGateway(allow_private=settings.private_model_endpoints_allowed)
+    service = AiSettingsService(uow, cipher, gateway, server_choices(settings))
+    return ModelStack(cipher, models, service)

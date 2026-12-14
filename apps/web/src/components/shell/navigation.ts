@@ -1,6 +1,7 @@
 import {
   Activity,
   Boxes,
+  BrainCircuit,
   ClipboardCheck,
   FolderKanban,
   LayoutDashboard,
@@ -97,7 +98,33 @@ export const WORKSPACE_GROUPS: SectionGroup[] = [
   },
 ];
 
-export const WORKSPACE_SECTIONS: WorkspaceSection[] = WORKSPACE_GROUPS.flatMap(
+/** Settings, shown at the bottom of the sidebar, below the projects. */
+export const SETTINGS_GROUP: SectionGroup = {
+  label: "Settings",
+  sections: [
+    {
+      segment: "settings",
+      label: "AI models",
+      icon: BrainCircuit,
+      to: paths.aiSettings,
+      keywords: [
+        "settings",
+        "llm",
+        "provider",
+        "api key",
+        "anthropic",
+        "claude",
+        "openai",
+        "gemini",
+        "groq",
+        "openrouter",
+        "ollama",
+      ],
+    },
+  ],
+};
+
+export const WORKSPACE_SECTIONS: WorkspaceSection[] = [...WORKSPACE_GROUPS, SETTINGS_GROUP].flatMap(
   (group) => group.sections,
 );
 

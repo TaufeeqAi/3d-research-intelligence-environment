@@ -44,6 +44,20 @@ export function CommandDialog({
   );
 }
 
+/** A searchable list shown in place, for example a picker inside a dialog. */
+export function Command({ className, ...props }: ComponentProps<typeof C>) {
+  return (
+    <C
+      loop
+      className={cn(
+        "flex flex-col overflow-hidden rounded-lg border border-border bg-surface",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export function CommandInput({ className, ...props }: ComponentProps<typeof C.Input>) {
   return (
     <div className="flex items-center gap-2 border-b border-border px-4">

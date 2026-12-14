@@ -63,12 +63,35 @@ records and the year its first version appeared. Running it again stores nothing
 a year to a paper that has none.
 The papers are only queued: the worker (`pnpm api:worker`, below) parses, extracts and indexes
 them, which takes a few minutes per paper. With the default rule-based extractor they yield few
-claims and results; set `RESEARCH_EXTRACTOR=anthropic` and `ANTHROPIC_API_KEY` in `.env` before
-starting the worker for a full extraction, which is billed to that key per paper.
+claims and results; choose a model for extraction in **Settings → AI models** (below), or set
+`RESEARCH_EXTRACTOR=anthropic` and `ANTHROPIC_API_KEY` in `.env`, before starting the worker for
+a full extraction, which is billed to that key per paper.
 
-Papers already ingested with the rule-based extractor can be extracted again with Claude: set
-those two values in `.env`, restart the worker, and queue every paper of the workspace again (the
-summary of `seed-corpus` prints the workspace id):
+### Models and provider keys
+
+An organization administrator stores provider keys and chooses the model of each task in
+**Settings → AI models** (ADR-027). Keys are stored encrypted under a master key that never goes
+into the database, so generate one first and put it in `.env`, then restart the API and the
+worker:
+
+```bash
+pnpm api:cli generate-credentials-key   # prints {"credentials_key": "..."}
+# .env: RESEARCH_CREDENTIALS_KEY=<that value>
+```
+
+On the page, **Add key** checks the key with the provider and stores it only if the provider
+accepts it; afterwards only its last four characters are shown. Anthropic, OpenAI, Google Gemini,
+Groq, OpenRouter, Together AI, Mistral, DeepSeek, Cerebras and Hugging Face take a key; Groq,
+OpenRouter (models ending in `:free`), Gemini, Cerebras and Mistral have free tiers, and Ollama runs
+open models on this machine with no key (`ollama serve`, endpoint `http://127.0.0.1:11434/v1`).
+Then choose, for each task, the built-in rules or a model: for the whole organization, or for one
+workspace. The support check must use a different model from extraction and answer drafting.
+Free tiers often limit tokens per minute below what a whole paper needs, so extraction with them
+can fail as `provider_error` (413 or 429); answer drafting and the support check fit them better.
+
+Papers already ingested with the rule-based extractor can be extracted again with a model: choose
+it for extraction (or set the two values in `.env`), restart the worker, and queue every paper of
+the workspace again (the summary of `seed-corpus` prints the workspace id):
 
 ```bash
 pnpm api:cli reingest --subject alice --workspace-id <workspace id>

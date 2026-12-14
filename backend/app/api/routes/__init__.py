@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.routes import (
+    ai,
     analysis,
     claims,
     documents,
@@ -26,3 +27,4 @@ api_router.include_router(research.router)
 api_router.include_router(graph.router)
 api_router.include_router(graphrag.router)
 api_router.include_router(analysis.router)
+api_router.include_router(ai.router)

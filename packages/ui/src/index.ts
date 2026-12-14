@@ -18,6 +18,7 @@ export {
   type PanelProps,
 } from "./components/card";
 export {
+  Command,
   CommandDialog,
   CommandEmpty,
   CommandGroup,

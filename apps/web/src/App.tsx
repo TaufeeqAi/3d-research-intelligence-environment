@@ -26,6 +26,7 @@ import { RunHistory, RunView } from "./features/projects/RunHistory";
 import { SearchPanel } from "./features/projects/SearchPanel";
 import { EvidenceRedirect, ReaderPage } from "./features/reader/ReaderPage";
 import { ReviewPage } from "./features/review/ReviewPage";
+import { AiSettingsPage } from "./features/settings/AiSettingsPage";
 import { SignInPage } from "./features/signin/SignInPage";
 import { SystemPage } from "./features/system/SystemPage";
 import { ThemePage } from "./features/themes/ThemePage";
@@ -85,6 +86,8 @@ export function App() {
               <Route path="hypotheses" element={<HypothesesPage />} />
               <Route path="hypotheses/:hypothesisId" element={<HypothesisPage />} />
             </Route>
+            <Route path="settings" element={<Navigate to="ai" replace />} />
+            <Route path="settings/ai" element={<AiSettingsPage />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Route>

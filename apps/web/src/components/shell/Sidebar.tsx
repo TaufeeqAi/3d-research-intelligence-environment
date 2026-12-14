@@ -18,7 +18,7 @@ import { useMe, useWorkspaces } from "../../lib/hooks";
 import { paths } from "../../routes";
 import { BrandMark } from "./BrandMark";
 import { useShellLocation } from "./location";
-import { sectionFor, WORKSPACE_GROUPS } from "./navigation";
+import { sectionFor, SETTINGS_GROUP, WORKSPACE_GROUPS, type SectionGroup } from "./navigation";
 
 const itemClass = cn(
   "group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[0.8125rem] font-medium text-fg-muted no-underline",
@@ -189,6 +189,40 @@ function ProjectLinks({
   );
 }
 
+function SectionLinks({
+  group,
+  workspaceId,
+  current,
+  inProject,
+  onNavigate,
+}: {
+  group: SectionGroup;
+  workspaceId: string;
+  current: string | undefined;
+  inProject: boolean;
+  onNavigate?: () => void;
+}) {
+  return (
+    <div>
+      <GroupLabel>{group.label}</GroupLabel>
+      <ul className="m-0 grid list-none gap-0.5 p-0">
+        {group.sections.map((item) => (
+          <li key={item.segment}>
+            <NavItem
+              to={item.to(workspaceId)}
+              current={current === item.segment && !(item.segment === "projects" && inProject)}
+              icon={<item.icon />}
+              onNavigate={onNavigate}
+            >
+              {item.label}
+            </NavItem>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** The app's navigation: the workspace, its sections and its projects. */
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { workspaceId, segment, projectId } = useShellLocation();
@@ -218,28 +252,23 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         {workspaceId ? (
           <>
             {WORKSPACE_GROUPS.map((group) => (
-              <div key={group.label}>
-                <GroupLabel>{group.label}</GroupLabel>
-                <ul className="m-0 grid list-none gap-0.5 p-0">
-                  {group.sections.map((item) => (
-                    <li key={item.segment}>
-                      <NavItem
-                        to={item.to(workspaceId)}
-                        current={
-                          section?.segment === item.segment &&
-                          !(item.segment === "projects" && projectId)
-                        }
-                        icon={<item.icon />}
-                        onNavigate={onNavigate}
-                      >
-                        {item.label}
-                      </NavItem>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <SectionLinks
+                key={group.label}
+                group={group}
+                workspaceId={workspaceId}
+                current={section?.segment}
+                inProject={Boolean(projectId)}
+                onNavigate={onNavigate}
+              />
             ))}
             <ProjectLinks workspaceId={workspaceId} projectId={projectId} onNavigate={onNavigate} />
+            <SectionLinks
+              group={SETTINGS_GROUP}
+              workspaceId={workspaceId}
+              current={section?.segment}
+              inProject={Boolean(projectId)}
+              onNavigate={onNavigate}
+            />
           </>
         ) : (
           <>

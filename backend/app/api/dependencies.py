@@ -6,6 +6,7 @@ import structlog
 from fastapi import Depends, Request
 from fastapi.security import APIKeyHeader
 
+from app.application.ai.service import AiSettingsService
 from app.application.analysis.conflicts import ConflictService
 from app.application.analysis.gaps import GapService
 from app.application.analysis.hypotheses import HypothesisService
@@ -103,6 +104,10 @@ def get_hypothesis_service(request: Request) -> HypothesisService:
     return cast(HypothesisService, request.app.state.hypotheses)
 
 
+def get_ai_settings_service(request: Request) -> AiSettingsService:
+    return cast(AiSettingsService, request.app.state.ai_settings)
+
+
 IdentityDep = Annotated[IdentityService, Depends(get_identity_service)]
 
 
@@ -134,4 +139,5 @@ GraphRagDep = Annotated[GraphRagService, Depends(get_graphrag_service)]
 ConflictsDep = Annotated[ConflictService, Depends(get_conflict_service)]
 GapsDep = Annotated[GapService, Depends(get_gap_service)]
 HypothesesDep = Annotated[HypothesisService, Depends(get_hypothesis_service)]
+AiSettingsDep = Annotated[AiSettingsService, Depends(get_ai_settings_service)]
 PrincipalDep = Annotated[Principal, Depends(get_principal)]

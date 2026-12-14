@@ -20,6 +20,8 @@
         --subject alice --workspace-name "World models" --project-name "World models" \
         [--dry-run] [--limit N]
     uv run python -m app.cli reingest --subject alice --workspace-id ... [--limit N]
+    uv run python -m app.cli generate-credentials-key
+    uv run python -m app.cli rewrap-credentials
 
 The first two use the schema-owner connection (RESEARCH_MIGRATION_DATABASE_URL), because the
 application role is not allowed to create tenants. The others work inside one tenant, through
@@ -28,7 +30,9 @@ The graph commands, the GraphRAG index build and the conflict and hypothesis eva
 no search index. ``seed-corpus`` uploads public papers on behalf of a registered user, through
 the same upload as the API; the worker then ingests them. ``reingest`` queues every paper of a
 workspace again as that user, for example after switching the extractor to a model; stages
-whose inputs did not change reuse their output.
+whose inputs did not change reuse their output. ``generate-credentials-key`` prints a new master
+key for stored provider keys; ``rewrap-credentials`` moves every stored key under the current
+master key after a rotation (ADR-027).
 """
 
 import argparse
@@ -39,7 +43,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 
 from app.application.evaluation.conflicts import ConflictEvaluation
 from app.application.evaluation.hypotheses import HypothesisAudit
@@ -53,7 +57,14 @@ from app.application.identity.service import IdentityService
 from app.application.ingestion.seeding import CorpusSeeder, SeedOutcome, SeedReport, SeedStatus
 from app.application.ingestion.service import IngestionService, ReingestOutcome
 from app.application.ports import PaperSource
-from app.composition import blob_store_factory, graph_stack, graphrag_stack, retrieval_stack
+from app.composition import (
+    blob_store_factory,
+    credential_cipher,
+    graph_stack,
+    graphrag_stack,
+    model_stack,
+    retrieval_stack,
+)
 from app.core.config import Settings, get_settings
 from app.domain.common.errors import DomainError, InvalidInputError
 from app.domain.retrieval.records import EvaluationRun
@@ -67,6 +78,7 @@ from app.infrastructure.postgres.unit_of_work import (
     PostgresPrincipalDirectory,
     PostgresUnitOfWorkFactory,
 )
+from app.infrastructure.secrets.cipher import generate_master_key
 
 _GRAPH_COMMANDS = {"rebuild-graph", "check-graph", "build-graphrag-index"}
 _ANALYSIS_COMMANDS = {"evaluate-conflicts", "evaluate-hypotheses"}
@@ -222,6 +234,14 @@ def _parser() -> argparse.ArgumentParser:
         help="only check every entry against arXiv; download and write nothing",
     )
     seed.add_argument("--limit", type=int, help="only the first N papers of the corpus")
+    commands.add_parser(
+        "generate-credentials-key",
+        help="print a new master key for RESEARCH_CREDENTIALS_KEY (stored provider keys)",
+    )
+    commands.add_parser(
+        "rewrap-credentials",
+        help="re-wrap every stored provider key under the current master key, after rotation",
+    )
     seed.add_argument(
         "--cache-dir",
         type=Path,
@@ -242,7 +262,9 @@ def _graph_command(arguments: argparse.Namespace, settings: Settings) -> dict[st
                 arguments.tenant_id, arguments.workspace_id, derive=arguments.derive
             )
         if arguments.command == "build-graphrag-index":
-            index = graphrag_stack(settings, PostgresUnitOfWorkFactory(database.engine)).indexer
+            units_of_work = PostgresUnitOfWorkFactory(database.engine)
+            models = model_stack(settings, units_of_work).models
+            index = graphrag_stack(settings, units_of_work, models=models).indexer
             built = index.build(arguments.tenant_id, arguments.workspace_id, force=arguments.force)
             return {
                 "index_id": str(built.id),
@@ -472,9 +494,61 @@ def _tenant_command(arguments: argparse.Namespace, settings: Settings) -> dict[s
         database.dispose()
 
 
+def _rewrap_command(settings: Settings) -> dict[str, Any]:
+    """Move every stored key's data key under the current master key. The encrypted keys
+    themselves are not touched, and a key already under the current master key is skipped."""
+    cipher = credential_cipher(settings)
+    if not cipher.ready:
+        raise InvalidInputError("RESEARCH_CREDENTIALS_KEY is not set")
+    owner = create_engine(settings.effective_migration_database_url)
+    try:
+        with owner.connect() as connection:
+            tenant_ids = list(connection.execute(text("SELECT id FROM tenants")).scalars())
+    finally:
+        owner.dispose()
+    database = Database(settings.database_url, pool_size=2)
+    rewrapped = kept = 0
+    try:
+        units_of_work = PostgresUnitOfWorkFactory(database.engine)
+        for tenant_id in tenant_ids:
+            with units_of_work.begin(tenant_id) as uow:
+                for credential, sealed in uow.ai.list_sealed():
+                    if not cipher.needs_rewrap(sealed):
+                        kept += 1
+                        continue
+                    uow.ai.update_credential(
+                        credential, sealed=cipher.rewrap(sealed), replace_secret=True
+                    )
+                    rewrapped += 1
+    finally:
+        database.dispose()
+    return {"rewrapped": rewrapped, "already_current": kept}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     settings = get_settings()
+    if arguments.command == "generate-credentials-key":
+        sys.stdout.write(
+            json.dumps(
+                {
+                    "credentials_key": generate_master_key(),
+                    "use": "set RESEARCH_CREDENTIALS_KEY to this value in .env or the secret "
+                    "manager; keep it out of the database and out of git",
+                },
+                indent=2,
+            )
+            + "\n"
+        )
+        return 0
+    if arguments.command == "rewrap-credentials":
+        try:
+            result = _rewrap_command(settings)
+        except DomainError as error:
+            sys.stderr.write(f"error: {error.detail}\n")
+            return 1
+        sys.stdout.write(json.dumps(result, indent=2) + "\n")
+        return 0
     if arguments.command == "seed-corpus":
         try:
             summary, status = _seed_command(arguments, settings)

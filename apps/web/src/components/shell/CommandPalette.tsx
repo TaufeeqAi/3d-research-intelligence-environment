@@ -14,6 +14,7 @@ import {
   FolderOpen,
   FolderPlus,
   Gauge,
+  KeyRound,
   LayoutGrid,
   LogOut,
   Moon,
@@ -72,6 +73,14 @@ function WorkspaceCommands({ workspaceId, go }: { workspaceId: string; go: (to: 
         >
           <Upload />
           Upload papers
+        </CommandItem>
+        <CommandItem
+          value="add a provider key"
+          keywords={["api key", "model", "llm", "groq", "openrouter", "anthropic", "openai"]}
+          onSelect={() => go(paths.aiSettings(workspaceId))}
+        >
+          <KeyRound />
+          Add a provider key
         </CommandItem>
         <CommandItem
           value="new project"

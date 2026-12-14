@@ -110,6 +110,8 @@ Every uploaded or imported document is untrusted. It may contain malformed struc
 | SEC-PR-3 | Calls carry only the minimum content needed for the task. |
 | SEC-PR-4 | Per-run token and cost caps are enforced in code. |
 | SEC-PR-5 | External scholarly APIs are used within their terms and rate limits, and never receive tenant content beyond the identifiers needed for lookup. |
+| SEC-PR-6 | Provider keys that organizations store are sealed with envelope encryption under a master key kept outside the database, bound to their row, checked with the provider before they are stored, managed only by organization administrators, and never returned, logged, queued or traced (ADR-027). |
+| SEC-PR-7 | A model endpoint that a person types is called over https and must not resolve to a private, loopback or link-local address on hosted deployments (ADR-027). |
 
 ---
 

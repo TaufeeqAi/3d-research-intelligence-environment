@@ -26,6 +26,7 @@ from app.composition import (
     blob_store_factory,
     graph_stack,
     graphrag_stack,
+    model_stack,
     retrieval_stack,
 )
 from app.core.config import Settings, get_settings
@@ -80,7 +81,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.documents = DocumentService(units_of_work, stores)
     app.state.extraction = ExtractionReadService(units_of_work)
-    stack = retrieval_stack(settings, units_of_work, stores)
+    ai = model_stack(settings, units_of_work)
+    app.state.ai_settings = ai.settings
+    stack = retrieval_stack(settings, units_of_work, stores, models=ai.models)
     app.state.search_index = stack.index
     app.state.indexing = stack.indexing
     app.state.retrieval = stack.retrieval
@@ -92,7 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     graph = graph_stack(units_of_work, stores)
     app.state.graph = graph.service
     app.state.graph_projector = graph.projector
-    communities = graphrag_stack(settings, units_of_work)
+    communities = graphrag_stack(settings, units_of_work, models=ai.models)
     app.state.graphrag = communities.service
     app.state.graphrag_indexer = communities.indexer
     app.state.readiness = ReadinessService(

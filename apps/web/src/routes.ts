@@ -53,4 +53,5 @@ export const paths = {
     `/w/${w}/projects/${project}/hypotheses${query(params)}`,
   hypothesis: (w: string, project: string, hypothesis: string) =>
     `/w/${w}/projects/${project}/hypotheses/${hypothesis}`,
+  aiSettings: (w: string) => `/w/${w}/settings/ai`,
 };

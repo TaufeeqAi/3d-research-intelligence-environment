@@ -6,11 +6,18 @@ tested without a database and the storage technology can change without touching
 
 from collections.abc import Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
 
+from app.domain.ai.models import (
+    ModelTask,
+    ProviderCredential,
+    ProviderId,
+    SealedSecret,
+    TaskAssignment,
+)
 from app.domain.analysis.models import (
     ConflictAssessment,
     ConflictEvidence,
@@ -764,6 +771,8 @@ class UnitOfWork(Protocol):
     @property
     def overview(self) -> OverviewRepository: ...
     @property
+    def ai(self) -> AiSettingsRepository: ...
+    @property
     def activity(self) -> ActivityLog: ...
 
 
@@ -941,3 +950,150 @@ class Synthesizer(Protocol):
     ) -> Draft:
         """Raises IngestionFailure with a failure class when a provider fails."""
         ...
+
+
+# --------------------------------------------------------------------------- model providers
+class AiSettingsRepository(Protocol):
+    """Stored provider keys and the model chosen for each task (tenant-scoped)."""
+
+    def list_credentials(self, organization_id: UUID) -> list[ProviderCredential]: ...
+    def get_credential(self, credential_id: UUID) -> ProviderCredential | None: ...
+    def sealed_secret(self, credential_id: UUID) -> SealedSecret | None:
+        """The sealed key of a credential; None when it has no key (a local endpoint)."""
+        ...
+
+    def add_credential(
+        self, credential: ProviderCredential, sealed: SealedSecret | None
+    ) -> None: ...
+
+    def update_credential(
+        self,
+        credential: ProviderCredential,
+        *,
+        sealed: SealedSecret | None = None,
+        replace_secret: bool = False,
+    ) -> None:
+        """Store the credential's metadata; its sealed key too when ``replace_secret``."""
+        ...
+
+    def delete_credential(self, credential_id: UUID) -> None: ...
+    def list_sealed(self) -> list[tuple[ProviderCredential, SealedSecret]]:
+        """Every credential of the tenant that has a key, for re-wrapping under a new master
+        key."""
+        ...
+
+    def list_assignments(
+        self, organization_id: UUID, workspace_id: UUID | None = None
+    ) -> list[TaskAssignment]:
+        """The organization's own choices and, when a workspace is given, that workspace's."""
+        ...
+
+    def set_assignment(self, assignment: TaskAssignment) -> None:
+        """Insert or replace the choice for the assignment's task and scope."""
+        ...
+
+    def clear_assignment(
+        self, organization_id: UUID, workspace_id: UUID | None, task: ModelTask
+    ) -> bool: ...
+    def assignments_using(self, credential_id: UUID) -> list[TaskAssignment]: ...
+
+
+class CredentialCipher(Protocol):
+    """Seals provider keys with envelope encryption under a master key kept outside the
+    database. ``context`` is bound into the encryption (see ``secret_context``)."""
+
+    @property
+    def ready(self) -> bool:
+        """False when the deployment has no master key, so keys cannot be stored."""
+        ...
+
+    def seal(self, secret: str, context: bytes) -> SealedSecret:
+        """Raises UnavailableError when no master key is configured."""
+        ...
+
+    def open(self, sealed: SealedSecret, context: bytes) -> str:
+        """Raises UnavailableError when the master key that sealed it is not configured, and
+        InvariantViolationError when the sealed key was altered or belongs elsewhere."""
+        ...
+
+    def needs_rewrap(self, sealed: SealedSecret) -> bool:
+        """True when the data key is wrapped by a master key other than the current one."""
+        ...
+
+    def rewrap(self, sealed: SealedSecret) -> SealedSecret:
+        """The same sealed key with its data key wrapped by the current master key."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class ModelEndpoint:
+    """Where and with which key a provider is called. The key is never printed."""
+
+    provider: ProviderId
+    base_url: str | None
+    api_key: str | None = field(repr=False)
+    # The stored credential and its version, so clients can be cached and replaced; None for
+    # the deployment's own key.
+    credential_id: UUID | None = None
+    version: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class ModelInfo:
+    id: str
+    name: str | None = None
+    # Known to cost nothing (an OpenRouter :free model, a local model).
+    free: bool = False
+    context_window: int | None = None
+
+
+class ProviderGateway(Protocol):
+    """Talks to providers on behalf of the settings: checks endpoints, keys and model lists."""
+
+    def check_base_url(self, provider: ProviderId, base_url: str | None) -> str | None:
+        """The base URL to store for the provider: its own for a fixed provider, the given
+        one (normalized) for an editable one. Raises InvalidInputError for a URL this
+        deployment may not call."""
+        ...
+
+    def list_models(self, endpoint: ModelEndpoint) -> list[ModelInfo]:
+        """The models the key can use. Raises ProviderCheckFailed when the provider refuses
+        the key or cannot be reached."""
+        ...
+
+
+class TaskAdapterFactory(Protocol):
+    """Builds the adapter of a task for a model reached through an endpoint."""
+
+    def extractor(
+        self, endpoint: ModelEndpoint, model: str, *, max_output_tokens: int | None = None
+    ) -> Extractor: ...
+    def support_verifier(
+        self, endpoint: ModelEndpoint, model: str, *, max_output_tokens: int | None = None
+    ) -> SupportVerifier: ...
+    def synthesizer(
+        self, endpoint: ModelEndpoint, model: str, *, max_output_tokens: int | None = None
+    ) -> Synthesizer: ...
+    def counter_judge(
+        self, endpoint: ModelEndpoint, model: str, *, max_output_tokens: int | None = None
+    ) -> CounterEvidenceJudge: ...
+    def community_reporter(
+        self, endpoint: ModelEndpoint, model: str, *, max_output_tokens: int | None = None
+    ) -> CommunityReporter: ...
+
+
+class TaskModels(Protocol):
+    """The adapters a workspace uses for each task, resolved when the work starts.
+
+    Raises IngestionFailure (provider_error) when the model chosen for a task cannot be set up,
+    for example because its credential was removed or its key cannot be opened.
+    """
+
+    def extraction(
+        self, tenant_id: UUID, workspace_id: UUID
+    ) -> tuple[Extractor, SupportVerifier | None]: ...
+    def answering(
+        self, tenant_id: UUID, workspace_id: UUID
+    ) -> tuple[Synthesizer, SupportVerifier | None]: ...
+    def counter_judge(self, tenant_id: UUID, workspace_id: UUID) -> CounterEvidenceJudge: ...
+    def reporter(self, tenant_id: UUID, workspace_id: UUID) -> CommunityReporter | None: ...

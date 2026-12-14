@@ -20,13 +20,15 @@ class Permission(StrEnum):
     WRITE_LIBRARY = "write_library"
     WRITE_CLAIMS = "write_claims"
     REVIEW = "review"
+    # Store, replace and remove provider keys, and choose the organization's models.
+    MANAGE_AI_PROVIDERS = "manage_ai_providers"
 
 
 _ALL = frozenset(Permission)
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.ORG_ADMIN: _ALL,
-    Role.WORKSPACE_OWNER: _ALL,
+    Role.WORKSPACE_OWNER: _ALL - {Permission.MANAGE_AI_PROVIDERS},
     Role.RESEARCHER: frozenset(
         {
             Permission.READ,

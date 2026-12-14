@@ -18,7 +18,8 @@ def principal(role: Role) -> Principal:
     ("role", "allowed"),
     [
         (Role.ORG_ADMIN, set(Permission)),
-        (Role.WORKSPACE_OWNER, set(Permission)),
+        # Provider keys belong to the organization, so only its administrators store them.
+        (Role.WORKSPACE_OWNER, set(Permission) - {Permission.MANAGE_AI_PROVIDERS}),
         (
             Role.RESEARCHER,
             {

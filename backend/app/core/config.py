@@ -91,6 +91,17 @@ class Settings(BaseSettings):
     verification_model: str = "claude-sonnet-5-5"
     extraction_token_budget: int = Field(default=400_000, gt=0)
 
+    # Provider keys that organizations store in settings are sealed with envelope encryption
+    # under this master key (32 random bytes, base64; `pnpm api:cli generate-credentials-key`).
+    # It never goes into the database. Without it, keys cannot be stored or used.
+    credentials_key: SecretStr | None = None
+    # Master keys that may still have wrapped stored keys, comma-separated, while they are
+    # being re-wrapped under the current one (`pnpm api:cli rewrap-credentials`).
+    credentials_previous_keys: SecretStr | None = None
+    # Whether a stored endpoint may point at this machine or a private network (Ollama, a lab
+    # server). Defaults to allowed for local work and refused elsewhere.
+    allow_private_model_endpoints: bool | None = None
+
     # Search index (ADR-007). "qdrant" talks to a Qdrant server. "memory" keeps the index inside
     # the process: it is lost on exit and not shared with other processes, so it is for tests.
     vector_backend: Literal["qdrant", "memory"] = "qdrant"
@@ -155,6 +166,12 @@ class Settings(BaseSettings):
     @property
     def effective_migration_database_url(self) -> str:
         return self.migration_database_url or self.database_url
+
+    @property
+    def private_model_endpoints_allowed(self) -> bool:
+        if self.allow_private_model_endpoints is not None:
+            return self.allow_private_model_endpoints
+        return self.environment in {"local", "test", "ci"}
 
     @model_validator(mode="after")
     def _require_explicit_configuration_outside_local(self) -> Self:

@@ -24,6 +24,7 @@ from app.domain.common.errors import (
 from app.domain.common.ids import new_id
 from app.domain.identity.models import Principal
 from app.domain.vocabulary import ActorKind, RecordStatus, Role
+from app.infrastructure.postgres.repositories.ai import PostgresAiSettingsRepository
 from app.infrastructure.postgres.repositories.analysis import PostgresAnalysisRepository
 from app.infrastructure.postgres.repositories.claims import PostgresClaimRepository
 from app.infrastructure.postgres.repositories.extraction import PostgresExtractionRepository
@@ -163,6 +164,7 @@ class PostgresUnitOfWork:
         self._graph = PostgresGraphRepository(connection)
         self._graphrag = PostgresGraphRagRepository(connection)
         self._overview = PostgresOverviewRepository(connection)
+        self._ai = PostgresAiSettingsRepository(connection)
         self._activity = PostgresActivityLog(connection, tenant_id)
 
     @property
@@ -204,6 +206,10 @@ class PostgresUnitOfWork:
     @property
     def overview(self) -> PostgresOverviewRepository:
         return self._overview
+
+    @property
+    def ai(self) -> PostgresAiSettingsRepository:
+        return self._ai
 
     @property
     def activity(self) -> PostgresActivityLog:

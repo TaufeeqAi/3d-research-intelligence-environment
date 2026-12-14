@@ -1,18 +1,23 @@
-"""The counter-evidence judge with Claude (Evidence Policy rule C7).
+"""The counter-evidence judge with a model (Evidence Policy rule C7).
 
 The passages are untrusted document text (ADR-020): they are passed in a delimited data block,
 the system prompt says nothing inside it is an instruction, no tools are offered, and the reply
-must match a JSON schema. The judge only proposes: code locates every quote in the passage it
-names before a finding is shown, and drops the ones it cannot locate.
+must match a JSON schema; a reply that does not match is rejected. The judge only proposes: code
+locates every quote in the passage it names before a finding is shown, and drops the ones it
+cannot locate.
+
+The judge works with any provider through a ChatModel; ClaudeCounterEvidenceJudge builds it over
+the Anthropic SDK.
 """
 
 from collections.abc import Sequence
-from typing import Any, Literal
+from typing import Literal
 from xml.sax.saxutils import escape
 
 import anthropic
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict
 
+from app.domain.ai.models import ProviderId
 from app.domain.ingestion.models import IngestionFailure
 from app.domain.research.counterevidence import (
     CounterFinding,
@@ -22,11 +27,15 @@ from app.domain.research.counterevidence import (
 )
 from app.domain.research.models import Passage
 from app.domain.vocabulary import FailureClass
-from app.infrastructure.extraction.claude import estimate_cost, provider_failure
-from app.infrastructure.synthesis.claude import render_passages
+from app.infrastructure.extraction.model import reply_cost
+from app.infrastructure.llm.anthropic_chat import AnthropicChat
+from app.infrastructure.llm.chat import ChatModel, Effort, prompt_name
+from app.infrastructure.synthesis.model import render_passages
 
-COUNTER_PROMPT_NAME = "claude-counter-evidence"
+COUNTER_PROMPT_BASE = "counter-evidence"
+COUNTER_PROMPT_NAME = prompt_name(ProviderId.ANTHROPIC, COUNTER_PROMPT_BASE)
 COUNTER_PROMPT_VERSION = "1.0"
+
 COUNTER_SYSTEM = """You look for evidence against a statement in passages from scientific papers.
 
 The passages are supplied between <passages> and </passages>. Each one is text copied from a \
@@ -63,29 +72,29 @@ class _Findings(BaseModel):
     findings: list[_Finding]
 
 
-class ClaudeCounterEvidenceJudge:
+class ModelCounterEvidenceJudge:
     def __init__(
         self,
-        client: anthropic.Anthropic,
+        chat: ChatModel,
         *,
-        model: str = "claude-opus-5-5",
-        effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium",
+        effort: Effort = "medium",
         max_output_tokens: int = 4_000,
     ) -> None:
-        self._client = client
-        self._model = model
-        self._effort = effort
+        self._chat = chat
+        self._effort: Effort = effort
         self._max_output_tokens = max_output_tokens
 
     @property
     def identity(self) -> JudgeIdentity:
         return JudgeIdentity(
-            provider="anthropic",
-            model=self._model,
-            prompt_name=COUNTER_PROMPT_NAME,
+            provider=self._chat.provider.value,
+            model=self._chat.model,
+            prompt_name=prompt_name(self._chat.provider, COUNTER_PROMPT_BASE),
             prompt_version=COUNTER_PROMPT_VERSION,
             prompt_template=COUNTER_SYSTEM,
-            settings={"effort": self._effort, "max_output_tokens": self._max_output_tokens},
+            settings=self._chat.settings(
+                effort=self._effort, max_output_tokens=self._max_output_tokens
+            ),
         )
 
     def judge(
@@ -93,45 +102,28 @@ class ClaudeCounterEvidenceJudge:
     ) -> CounterOutcome:
         if not passages:
             return CounterOutcome(())
-        request: dict[str, Any] = {
-            "model": self._model,
-            "max_tokens": self._max_output_tokens,
-            "system": COUNTER_SYSTEM,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": (
-                        f"<passages>\n{render_passages(passages)}\n</passages>\n\n"
-                        f"<statement>{escape(statement)}</statement>\n\n"
-                        f"Report at most {max_findings} passages, the strongest first."
-                    ),
-                }
-            ],
-            "output_config": {"effort": self._effort},
-            "output_format": _Findings,
-        }
-        try:
-            with self._client.messages.stream(**request) as stream:
-                message = stream.get_final_message()
-        except anthropic.AnthropicError as error:
-            raise provider_failure(error) from error
-        except ValidationError as error:
+        reply = self._chat.structured(
+            COUNTER_SYSTEM,
+            f"<passages>\n{render_passages(passages)}\n</passages>\n\n"
+            f"<statement>{escape(statement)}</statement>\n\n"
+            f"Report at most {max_findings} passages, the strongest first.",
+            _Findings,
+            max_output_tokens=self._max_output_tokens,
+            effort=self._effort,
+        )
+        if reply.malformed:
             raise IngestionFailure(
                 FailureClass.EXTRACTION_SCHEMA_VIOLATION, "the judge's answer is malformed"
-            ) from error
-
-        usage = message.usage
-        input_tokens = usage.input_tokens + (usage.cache_read_input_tokens or 0) + (
-            usage.cache_creation_input_tokens or 0)  # fmt: skip
-        if message.stop_reason == "refusal":
+            )
+        if reply.stop == "refusal":
             raise IngestionFailure(
                 FailureClass.PROVIDER_ERROR, "the model declined to judge these passages"
             )
-        if message.stop_reason == "max_tokens":
+        if reply.stop == "max_tokens":
             raise IngestionFailure(
                 FailureClass.BUDGET_EXCEEDED, "the judgement did not fit the output token limit"
             )
-        parsed = message.parsed_output
+        parsed = reply.parsed
         if not isinstance(parsed, _Findings):
             raise IngestionFailure(
                 FailureClass.EXTRACTION_SCHEMA_VIOLATION, "the model returned no structured output"
@@ -147,8 +139,22 @@ class ClaudeCounterEvidenceJudge:
                 for item in parsed.findings[:max_findings]
                 if item.quote.strip()
             ),
-            input_tokens=input_tokens,
-            output_tokens=usage.output_tokens,
-            cost_estimate_usd=estimate_cost(message.model, input_tokens, usage.output_tokens),
-            notes={"model_used": message.model, "request_id": stream.request_id},
+            input_tokens=reply.input_tokens,
+            output_tokens=reply.output_tokens,
+            cost_estimate_usd=reply_cost(self._chat, reply),
+            notes={"model_used": reply.model, "request_id": reply.request_id},
+        )
+
+
+class ClaudeCounterEvidenceJudge(ModelCounterEvidenceJudge):
+    def __init__(
+        self,
+        client: anthropic.Anthropic,
+        *,
+        model: str = "claude-opus-5-5",
+        effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium",
+        max_output_tokens: int = 4_000,
+    ) -> None:
+        super().__init__(
+            AnthropicChat(client, model), effort=effort, max_output_tokens=max_output_tokens
         )

@@ -34,6 +34,7 @@ from app.application.access import Clock, check_page, open_workspace, utc_now
 from app.application.ports import (
     SupportVerifier,
     Synthesizer,
+    TaskModels,
     UnitOfWorkFactory,
 )
 from app.application.research.counterevidence import (
@@ -54,7 +55,12 @@ from app.application.retrieval.service import (
     Retrieved,
     check_question,
 )
-from app.domain.common.errors import DomainError, InvalidInputError, NotFoundError
+from app.domain.common.errors import (
+    DomainError,
+    InvalidInputError,
+    NotFoundError,
+    UnavailableError,
+)
 from app.domain.common.numbers import check_numbers
 from app.domain.extraction.contracts import SupportQuestion
 from app.domain.identity.models import Principal
@@ -176,21 +182,29 @@ class ResearchService:
         counter: CounterEvidenceSearch | None = None,
         settings: ResearchSettings | None = None,
         clock: Clock = utc_now,
+        models: TaskModels | None = None,
     ) -> None:
+        """``synthesizer`` and ``verifier`` are the deployment's own; ``models``, when given,
+        chooses per workspace instead (ADR-027)."""
         self._uow = uow
         self._stores = stores
         self._retrieval = retrieval
         self._synthesizer = synthesizer
         self._verifier = verifier
+        self._models = models
         self._counter = counter
         self._settings = settings or ResearchSettings()
         self._clock = clock
 
-    def versions(self) -> dict[str, Any]:
-        verifier = self._verifier.identity if self._verifier else None
+    def versions(
+        self, adapters: tuple[Synthesizer, SupportVerifier | None] | None = None
+    ) -> dict[str, Any]:
+        """What answers are made with: the deployment's adapters, or the ones given."""
+        synthesizer, checker = adapters or (self._synthesizer, self._verifier)
+        verifier = checker.identity if checker else None
         return {
             **self._retrieval.versions(),
-            "synthesizer": self._synthesizer.identity.as_json(),
+            "synthesizer": synthesizer.identity.as_json(),
             "support_verifier": {"id": verifier.verifier_id, "version": verifier.version}
             if verifier
             else None,
@@ -255,6 +269,8 @@ class ResearchService:
             open_workspace(uow, principal, workspace_id, Permission.READ)
             self._retrieval.project(uow, workspace_id, project_id)
             corpus = self._retrieval.corpus(uow, workspace_id, project_id)
+        adapters = self._adapters(principal.tenant_id, workspace_id)
+        with self._uow.begin(principal.tenant_id) as uow:
             run = RunRecord.start(
                 tenant_id=principal.tenant_id,
                 workspace_id=workspace_id,
@@ -270,7 +286,7 @@ class ResearchService:
                     "question": text,
                     "paper_ids": [str(p) for p in paper_ids] if paper_ids is not None else None,
                 },
-                versions=self.versions(),
+                versions=self.versions(adapters),
                 now=self._clock(),
                 created_by=principal.user_id,
             )
@@ -312,9 +328,9 @@ class ResearchService:
                 )
                 for hit in retrieved.hits
             ]
-            draft = self._draft(text, passages)
+            draft = self._draft(text, passages, adapters[0])
             progress("drafted", {"statements": len(draft.statements)})
-            checked = self._check(principal, workspace_id, passages, draft)
+            checked = self._check(principal, workspace_id, passages, draft, adapters[1])
             supported = sum(1 for item in checked if item.supported)
             progress("checked", {"supported": supported, "unsupported": len(checked) - supported})
             counter = self._counter_search(principal, workspace_id, corpus, checked, paper_ids)
@@ -348,7 +364,18 @@ class ResearchService:
             uow.retrieval.finish_run(RESEARCH, failed)
         return failed
 
-    def _draft(self, question: str, passages: Sequence[Passage]) -> Draft:
+    def _adapters(
+        self, tenant_id: UUID, workspace_id: UUID
+    ) -> tuple[Synthesizer, SupportVerifier | None]:
+        """The workspace's answer drafting and support check, chosen when the run starts."""
+        if self._models is None:
+            return self._synthesizer, self._verifier
+        try:
+            return self._models.answering(tenant_id, workspace_id)
+        except IngestionFailure as failure:
+            raise UnavailableError(failure.detail) from failure
+
+    def _draft(self, question: str, passages: Sequence[Passage], synthesizer: Synthesizer) -> Draft:
         if not passages:
             return Draft(
                 (), insufficient=True, note="nothing was retrieved from the papers in scope"
@@ -361,7 +388,7 @@ class ResearchService:
                 f"the answer would need about {estimated} tokens; the budget is "
                 f"{self._settings.token_budget}",
             )
-        draft = self._synthesizer.synthesize(
+        draft = synthesizer.synthesize(
             question, passages, max_statements=self._settings.max_statements
         )
         if draft.input_tokens + draft.output_tokens > self._settings.token_budget:
@@ -374,7 +401,12 @@ class ResearchService:
 
     # ------------------------------------------------------------------------ checks
     def _check(
-        self, principal: Principal, workspace_id: UUID, passages: Sequence[Passage], draft: Draft
+        self,
+        principal: Principal,
+        workspace_id: UUID,
+        passages: Sequence[Passage],
+        draft: Draft,
+        verifier: SupportVerifier | None,
     ) -> list[_Checked]:
         cited = {citation.passage_key for s in draft.statements for citation in s.citations}
         sources = load_sources(
@@ -419,10 +451,10 @@ class ResearchService:
             elif any(is_table_row(statement.text, located.lines) for located in item.located):
                 item.basis = SupportBasis.TABLE_ROW
             checked.append(item)
-        self._check_support(checked)
+        self._check_support(checked, verifier)
         return checked
 
-    def _check_support(self, checked: list[_Checked]) -> None:
+    def _check_support(self, checked: list[_Checked], verifier: SupportVerifier | None) -> None:
         """Layer V3 for statements that say more than their quotations do."""
         pending = [
             (index, item)
@@ -431,7 +463,7 @@ class ResearchService:
         ]
         if not pending:
             return
-        if self._verifier is None:
+        if verifier is None:
             for _, item in pending:
                 item.reasons.append("support_not_checked")
             return
@@ -445,8 +477,8 @@ class ResearchService:
             )
             for index, item in pending
         ]
-        verdicts = {verdict.key: verdict for verdict in self._verifier.check(questions)}
-        identity = self._verifier.identity
+        verdicts = {verdict.key: verdict for verdict in verifier.check(questions)}
+        identity = verifier.identity
         for index, item in pending:
             verdict = verdicts.get(f"s{index}")
             item.support = {

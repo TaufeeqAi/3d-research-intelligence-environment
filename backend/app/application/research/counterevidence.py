@@ -15,7 +15,7 @@ from typing import Any
 from uuid import UUID
 
 from app.application.access import Clock, utc_now
-from app.application.ports import CounterEvidenceJudge, UnitOfWorkFactory
+from app.application.ports import CounterEvidenceJudge, TaskModels, UnitOfWorkFactory
 from app.application.research.locating import Located, StoreFactory, load_sources, locate
 from app.application.retrieval.service import Corpus, RetrievalService
 from app.domain.identity.models import Principal
@@ -156,11 +156,15 @@ class CounterEvidenceSearch:
         *,
         settings: CounterSettings | None = None,
         clock: Clock = utc_now,
+        models: TaskModels | None = None,
     ) -> None:
+        """``judge`` is the deployment's own; ``models``, when given, chooses per workspace
+        instead (ADR-027)."""
         self._uow = uow
         self._stores = stores
         self._retrieval = retrieval
         self._judge = judge
+        self._models = models
         self._settings = settings or CounterSettings()
         self._clock = clock
 
@@ -180,6 +184,11 @@ class CounterEvidenceSearch:
         """Search for each query; a provider failure raises (IngestionFailure)."""
         queries = list(queries)[:MAX_QUERIES]
         scope = IndexScope(principal.tenant_id, workspace_id)
+        judge = (
+            self._models.counter_judge(principal.tenant_id, workspace_id)
+            if self._models is not None
+            else self._judge
+        )
         settings = self._settings
         gathered: list[tuple[CounterQuery, list[Passage]]] = []
         with self._uow.begin(principal.tenant_id) as uow:
@@ -213,7 +222,7 @@ class CounterEvidenceSearch:
             (
                 query,
                 passages,
-                self._judge.judge(query.text, passages, max_findings=settings.max_findings)
+                judge.judge(query.text, passages, max_findings=settings.max_findings)
                 if passages
                 else CounterOutcome(()),
             )
@@ -228,7 +237,7 @@ class CounterEvidenceSearch:
         sources = load_sources(self._uow, self._stores, principal.tenant_id, workspace_id, wanted)
         now = self._clock()
         search = CounterSearch(
-            judge=self._judge.identity,
+            judge=judge.identity,
             outcomes=[],
             papers_searched=len(
                 {paper for paper, _, _ in corpus.indexed}
