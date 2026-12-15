@@ -14,7 +14,7 @@ name: research-intelligence
 
 services:
   postgres:
-    image: postgres:18.7-alpine
+    image: postgres:19.0-alpine
     environment:
       POSTGRES_USER: research_owner
       POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:-research_owner_dev}
