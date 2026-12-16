@@ -6,7 +6,7 @@
 
 import { $, browser, expect } from "@wdio/globals";
 
-import { killApp, readServer } from "../support/app.mjs";
+import { readServer, reopenApp } from "../support/app.mjs";
 import {
   button,
   expectContractKept,
@@ -76,8 +76,7 @@ describe("connecting to a server", () => {
 
     // The app restarted itself, outside this WebDriver session; stop that copy and start
     // the app again, as a person opening it later would.
-    killApp();
-    await browser.reloadSession();
+    await reopenApp(browser);
 
     await heading("Sign in").waitForDisplayed({ timeout: LONG });
     await expectContractKept();

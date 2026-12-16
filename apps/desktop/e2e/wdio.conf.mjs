@@ -1,6 +1,7 @@
 /**
- * End-to-end tests of the desktop app (ADR-029): WebdriverIO drives the real app through
- * tauri-driver, against a stub API that answers by the API contract.
+ * End-to-end tests of the desktop app (ADR-029): WebdriverIO drives the real app against a
+ * stub API that answers by the API contract. On Linux tauri-driver launches the app; on
+ * Windows the test launches it with its DevTools port open and msedgedriver attaches to it.
  *
  *   pnpm --filter @research/desktop e2e:build   # debug build, web app embedded, e2e feature
  *   pnpm desktop:e2e                            # Linux: wrap in dbus-run-session and xvfb-run
@@ -17,13 +18,18 @@ import { fileURLToPath } from "node:url";
 import {
   appBinary,
   appDirs,
+  ATTACHES_TO_APP,
+  attachCapabilities,
+  killApp,
+  launchApp,
   LOG_FILE,
+  LOGS_DIR,
   OUTPUT_DIR,
   resetAppDirs,
   writeServer,
 } from "./support/app.mjs";
 import { PAPER_PDF } from "./support/data.mjs";
-import { DRIVER_PORT, startTauriDriver } from "./support/driver.mjs";
+import { DRIVER_PORT, startDriver } from "./support/driver.mjs";
 import { startStubApi } from "./support/stub-api.mjs";
 
 const SCENARIOS = {
@@ -35,7 +41,6 @@ const SCENARIOS = {
 const DEFAULT_SCENARIO = { server: true, variant: "normal" };
 
 const IMPORT_FILE = path.join(OUTPUT_DIR, "fixtures", "desktop-import-sample.pdf");
-const LOGS_DIR = path.join(OUTPUT_DIR, "logs");
 
 let stub;
 let driver;
@@ -51,12 +56,7 @@ export const config = {
   specs: ["./specs/*.e2e.mjs"],
   // One app at a time: sessions share the driver port and, on Windows, the app's folders.
   maxInstances: 1,
-  capabilities: [
-    {
-      maxInstances: 1,
-      "tauri:options": { application: appBinary() },
-    },
-  ],
+  capabilities: [{ "tauri:options": { application: appBinary() } }],
   logLevel: "warn",
   outputDir: path.join(OUTPUT_DIR, "wdio"),
   waitforTimeout: 20_000,
@@ -89,8 +89,8 @@ export const config = {
     await stub?.close();
   },
 
-  /** Worker: clean app folders, the scenario's server, and a tauri-driver for the session. */
-  beforeSession: async (_config, _capabilities, specs) => {
+  /** Worker: clean app folders, the scenario's server, and a WebDriver server for the session. */
+  beforeSession: async (_config, capabilities, specs) => {
     const name = specName(specs);
     const scenario = SCENARIOS[name] ?? DEFAULT_SCENARIO;
     const sessionRoot = path.join(OUTPUT_DIR, "sessions", name.replace(/\.e2e\.mjs$/, ""));
@@ -103,16 +103,24 @@ export const config = {
     if (!response.ok) throw new Error(`the stub API could not be reset: ${response.status}`);
 
     const dirs = appDirs(sessionRoot);
+    if (ATTACHES_TO_APP) killApp();
     resetAppDirs(dirs);
     if (scenario.server) writeServer(dirs, process.env.E2E_STUB_URL);
 
-    driver = await startTauriDriver({
+    driver = await startDriver({
       env: { ...process.env, ...dirs.env },
       logFile: path.join(LOGS_DIR, `${name}.driver.log`),
     });
+    if (ATTACHES_TO_APP) {
+      await launchApp();
+      delete capabilities["tauri:options"];
+      Object.assign(capabilities, attachCapabilities());
+    }
   },
 
   afterSession: async (_config, _capabilities, specs) => {
+    // An attached session leaves the app running.
+    if (ATTACHES_TO_APP) killApp();
     await driver?.stop();
     const name = specName(specs);
     const dirs = appDirs(process.env.E2E_SESSION_ROOT);

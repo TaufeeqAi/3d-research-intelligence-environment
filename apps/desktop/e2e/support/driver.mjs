@@ -1,6 +1,8 @@
 /**
- * tauri-driver, the WebDriver server that launches the desktop app through the platform's
- * native driver (WebKitWebDriver on Linux, msedgedriver on Windows).
+ * The WebDriver server for a session. Linux: tauri-driver, which launches the app through
+ * WebKitWebDriver. Windows: msedgedriver alone, attaching to the app the test started with its
+ * DevTools port open (support/app.mjs); msedgedriver's own launch cannot open that port on
+ * GitHub's Windows runners, and tauri-driver adds nothing to an attached session.
  */
 
 import process from "node:process";
@@ -31,34 +33,54 @@ function portOpen(port) {
   });
 }
 
-async function waitForPort(port, timeoutMs, child) {
+async function waitForPort(name, port, timeoutMs, child) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
-      throw new Error(`tauri-driver exited with code ${child.exitCode} before it was ready`);
+      throw new Error(`${name} exited with code ${child.exitCode} before it was ready`);
     }
     if (await portOpen(port)) return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error(`tauri-driver did not listen on port ${port} within ${timeoutMs} ms`);
+  throw new Error(`${name} did not listen on port ${port} within ${timeoutMs} ms`);
 }
 
 /**
- * Starts tauri-driver with the environment the app should run with (the app inherits it
- * through the native driver). Resolves once it accepts connections.
+ * Windows: msedgedriver matching the installed WebView2 runtime (MSEDGEDRIVER, else the one on
+ * PATH), with its own log next to the session's.
  */
-export async function startTauriDriver({ env, logFile }) {
+function edgeDriver(logFile) {
+  const binary = process.env.MSEDGEDRIVER ?? "msedgedriver.exe";
+  const args = [
+    `--port=${DRIVER_PORT}`,
+    `--log-path=${logFile.replace(/\.log$/, ".edgedriver.log")}`,
+    "--log-level=INFO",
+  ];
+  return { name: "msedgedriver", binary, args };
+}
+
+/** Linux: tauri-driver, which launches the app with the environment it is given. */
+function tauriDriver() {
   const args = ["--port", String(DRIVER_PORT), "--native-port", String(NATIVE_PORT)];
-  // Windows: the msedgedriver that matches the installed WebView2 runtime.
+  // A WebKitWebDriver that is not on PATH.
   if (process.env.TAURI_NATIVE_DRIVER) {
     args.push("--native-driver", process.env.TAURI_NATIVE_DRIVER);
   }
-  const child = spawn(driverBinary(), args, { env, stdio: ["ignore", "pipe", "pipe"] });
+  return { name: "tauri-driver", binary: driverBinary(), args };
+}
+
+/**
+ * Starts the session's WebDriver server with the environment the app should run with (on
+ * Linux the app inherits it through the driver). Resolves once it accepts connections.
+ */
+export async function startDriver({ env, logFile }) {
+  const { name, binary, args } = process.platform === "win32" ? edgeDriver(logFile) : tauriDriver();
+  const child = spawn(binary, args, { env, stdio: ["ignore", "pipe", "pipe"] });
   const log = createWriteStream(logFile, { flags: "a" });
   child.stdout.pipe(log);
   child.stderr.pipe(log);
-  child.once("error", (error) => log.write(`tauri-driver could not start: ${error.message}\n`));
-  await waitForPort(DRIVER_PORT, 20_000, child);
+  child.once("error", (error) => log.write(`${name} could not start: ${error.message}\n`));
+  await waitForPort(name, DRIVER_PORT, 20_000, child);
   return {
     stop: () =>
       new Promise((resolve) => {

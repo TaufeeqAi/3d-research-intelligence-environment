@@ -12,7 +12,8 @@ path = "src/lib.rs"
 
 [features]
 # End-to-end tests only: "Import PDFs" returns the files named in RESEARCH_DESKTOP_E2E_PICK
-# instead of opening the native dialog. Never enabled in release builds.
+# instead of opening the native dialog, and on Windows WebView2 opens a DevTools port on the
+# loopback port named in RESEARCH_DESKTOP_E2E_DEVTOOLS_PORT. Refused in release builds.
 e2e = []
 
 [build-dependencies]

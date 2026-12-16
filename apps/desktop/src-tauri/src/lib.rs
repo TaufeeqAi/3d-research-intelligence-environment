@@ -4,6 +4,10 @@
 //! sign-in tokens, file import, notifications, updates and logs. Research logic stays in the
 //! backend and the web client; it is never duplicated here.
 
+// The test hooks, a DevTools port among them, must never reach a release build.
+#[cfg(all(feature = "e2e", not(debug_assertions)))]
+compile_error!("the e2e feature is for debug test builds only");
+
 pub mod auth;
 pub mod commands;
 pub mod csp;
@@ -112,6 +116,19 @@ fn log_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     builder.build()
 }
 
+/// End-to-end test builds: the WebView2 browser arguments that open a DevTools port on the
+/// loopback port the test names in RESEARCH_DESKTOP_E2E_DEVTOOLS_PORT, so on Windows the
+/// WebDriver attaches to the app the test started. msedgedriver's own way, a port asked for
+/// through WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, is not honoured on GitHub's Windows
+/// runners. Other platforms ignore these arguments.
+#[cfg(feature = "e2e")]
+fn e2e_devtools_arguments(port: Option<&str>) -> Option<String> {
+    // wry's own arguments, which a window's browser arguments replace.
+    const WRY_DEFAULTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+    let port = port?.trim().parse::<u16>().ok().filter(|port| *port != 0)?;
+    Some(format!("{WRY_DEFAULTS} --remote-debugging-port={port}"))
+}
+
 /// Starts the app. The CSP is set here, before Tauri starts, for the stored server.
 pub fn run() {
     http::install_crypto_provider();
@@ -120,6 +137,16 @@ pub fn run() {
     let server = server::load(&config_dir).map(|stored| stored.origin);
     context.config_mut().app.security.csp =
         Some(Csp::Policy(csp::content_security_policy(server.as_deref())));
+    #[cfg(feature = "e2e")]
+    if let Some(arguments) = e2e_devtools_arguments(
+        std::env::var("RESEARCH_DESKTOP_E2E_DEVTOOLS_PORT")
+            .ok()
+            .as_deref(),
+    ) {
+        for window in &mut context.config_mut().app.windows {
+            window.additional_browser_args = Some(arguments.clone());
+        }
+    }
 
     let app = tauri::Builder::default()
         // First, so a second launch only focuses the running app.
@@ -280,6 +307,21 @@ mod tests {
                 build.contains(&format!("\"{command}\"")),
                 "{command} missing in build.rs"
             );
+        }
+    }
+
+    #[cfg(feature = "e2e")]
+    #[test]
+    fn a_test_build_opens_the_devtools_port_it_is_given_and_keeps_wry_defaults() {
+        assert_eq!(
+            e2e_devtools_arguments(Some("9222")).as_deref(),
+            Some(
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+                 --remote-debugging-port=9222"
+            )
+        );
+        for refused in [None, Some(""), Some("0"), Some("70000"), Some("9222 --x")] {
+            assert_eq!(e2e_devtools_arguments(refused), None, "{refused:?}");
         }
     }
 

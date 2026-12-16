@@ -3,7 +3,7 @@ packages:
   - packages/*
 
 # Install scripts that stay off. edgedriver and geckodriver download browser drivers for
-# WebdriverIO, which the desktop end-to-end tests do not use (tauri-driver drives the app);
+# WebdriverIO, which the desktop end-to-end tests do not use (they bring their own driver);
 # esbuild's script only verifies its platform binary, which arrives as an optional package.
 allowBuilds:
   edgedriver: false

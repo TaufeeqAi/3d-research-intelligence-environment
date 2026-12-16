@@ -152,9 +152,9 @@ jobs:
         run: cargo build --locked
 
   desktop-e2e:
-    # The real app, driven through tauri-driver against a stub API that answers by the API
-    # contract (apps/desktop/e2e). WebDriver exists for WebKitGTK and WebView2 only, so macOS
-    # gets a start check instead.
+    # The real app, driven by WebDriver against a stub API that answers by the API contract
+    # (apps/desktop/e2e). WebDriver exists for WebKitGTK and WebView2 only, so macOS gets a
+    # start check instead.
     name: Desktop end-to-end (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -189,8 +189,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build the app under test (debug, web app embedded, e2e feature)
         run: pnpm --filter @research/desktop e2e:build
+      # Windows attaches msedgedriver to the app the test starts (apps/desktop/e2e/support).
       - name: Install tauri-driver
-        if: runner.os != 'macOS'
+        if: runner.os == 'Linux'
         run: cargo install tauri-driver --locked
       - name: msedgedriver for the installed WebView2 runtime
         if: runner.os == 'Windows'
@@ -208,7 +209,7 @@ jobs:
           Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile $zip
           $folder = Join-Path $env:RUNNER_TEMP 'edgedriver'
           Expand-Archive $zip -DestinationPath $folder -Force
-          "TAURI_NATIVE_DRIVER=$(Join-Path $folder 'msedgedriver.exe')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "MSEDGEDRIVER=$(Join-Path $folder 'msedgedriver.exe')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: End-to-end journeys (Linux)
         if: runner.os == 'Linux'
         run: dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" pnpm desktop:e2e
@@ -224,6 +225,7 @@ jobs:
         with:
           name: desktop-e2e-${{ matrix.os }}
           path: apps/desktop/e2e/.output/
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
 

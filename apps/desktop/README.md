@@ -74,9 +74,9 @@ Adding a permission requires a documented use case in the pull request (architec
 
 ### End-to-end tests
 
-`e2e/` drives the real app with [WebdriverIO](https://webdriver.io) through [tauri-driver](https://v2.tauri.app/develop/tests/webdriver/), which launches it via the platform's WebDriver (WebKitWebDriver on Linux, msedgedriver on Windows; macOS has none, so CI only starts the app there and checks its log).
+`e2e/` drives the real app with [WebdriverIO](https://webdriver.io). On Linux, [tauri-driver](https://v2.tauri.app/develop/tests/webdriver/) launches it through WebKitWebDriver. On Windows the test launches it with WebView2's DevTools port open on `127.0.0.1:9222`, and msedgedriver (matching the installed WebView2 runtime, named by `MSEDGEDRIVER` or found on `PATH`) attaches to it: the port msedgedriver asks for when it launches an app itself is not honoured on GitHub's Windows runners. macOS has no WebDriver for its webview, so CI only starts the app there and checks its log.
 
-- **The app under test** is a debug build with the web app embedded and the `e2e` Cargo feature, under which "Import PDFs" returns the file named in `RESEARCH_DESKTOP_E2E_PICK` instead of opening the native dialog and no update check runs.
+- **The app under test** is a debug build with the web app embedded and the `e2e` Cargo feature, under which "Import PDFs" returns the file named in `RESEARCH_DESKTOP_E2E_PICK` instead of opening the native dialog, no update check runs, and WebView2 opens its DevTools port on the port named in `RESEARCH_DESKTOP_E2E_DEVTOOLS_PORT`. The feature refuses to compile in a release build, so none of this can ship.
 - **The server** is `e2e/support/stub-api.mjs`, a plain Node server on `127.0.0.1` that serves the web app's own test fixtures. Every JSON answer is validated against `packages/contracts/openapi.json`, and each spec fails if an answer broke the contract or the app asked for something the stub does not serve, so the stub cannot drift from the API. Run it alone with `node apps/desktop/e2e/support/stub-api.mjs --port 8787`.
 - **Each spec file** gets its own app session with clean settings (`e2e/wdio.conf.mjs`): on Linux under its own XDG folders, on Windows and macOS after the app's folders are wiped. Specs either start with `server.json` already pointing at the stub or, for the Connect page, with none.
 
@@ -89,7 +89,7 @@ Adding a permission requires a documented use case in the pull request (architec
 | `ask-evidence` | A streamed answer cites its source; "Open in PDF" opens the reader at the cited span, shows the quoted passage and draws the PDF page |
 | `map` | The map asks for the workspace's graph and draws it with WebGL, or shows its table where WebGL is missing |
 
-Run output (app and driver logs per spec, the generated PDF) is written to `e2e/.output/`, which CI keeps when a run fails.
+Run output (app and driver logs per spec, on Windows also the app's console and msedgedriver's own log, and the generated PDF) is written to `e2e/.output/`, which CI keeps when a run fails.
 
 ## Icons
 
