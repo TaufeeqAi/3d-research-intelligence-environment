@@ -1,4 +1,4 @@
-import { Dialog, SheetContent, Toaster, TooltipProvider } from "@research/ui";
+import { Dialog, SheetContent, Spinner, Toaster, TooltipProvider } from "@research/ui";
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
 
@@ -15,19 +15,33 @@ import { ThemeMenu, Topbar } from "./shell/Topbar";
 
 /** Pages that need a signed-in user; anyone else is sent to sign in and brought back. */
 export function RequireSession() {
-  const { subject, signOut } = useSession();
+  const { subject, expire } = useSession();
   const location = useLocation();
   const me = useMe();
   const expired = subject !== null && isUnauthenticated(me.error);
 
   useEffect(() => {
-    if (expired) signOut();
-  }, [expired, signOut]);
+    if (expired) expire();
+  }, [expired, expire]);
 
   if (subject === null || expired) {
     return <Navigate to={paths.signIn(location.pathname + location.search)} replace />;
   }
   return <Outlet />;
+}
+
+/** Shown while a stored sign-in is being restored, before the first page is chosen. */
+function RestoringSession() {
+  return (
+    <main
+      id="main"
+      className="flex min-h-screen items-center justify-center gap-2 text-sm text-fg-muted"
+      aria-live="polite"
+    >
+      <Spinner />
+      Restoring your session…
+    </main>
+  );
 }
 
 function SkipLink() {
@@ -44,7 +58,7 @@ function SkipLink() {
 /** Pages anyone may open (sign-in, system status) when nobody is signed in. */
 function PublicShell() {
   const { pathname } = useLocation();
-  if (pathname === paths.signIn().split("?")[0]) {
+  if (pathname === paths.signIn().split("?")[0] || pathname === paths.authCallback()) {
     return (
       <main id="main" tabIndex={-1} className="outline-none">
         <Outlet />
@@ -117,11 +131,11 @@ function SignedInShell() {
 }
 
 export function AppShell() {
-  const { subject } = useSession();
+  const { status, subject } = useSession();
   const { resolved } = useTheme();
   return (
     <TooltipProvider delayDuration={250}>
-      {subject ? <SignedInShell /> : <PublicShell />}
+      {status === "pending" ? <RestoringSession /> : subject ? <SignedInShell /> : <PublicShell />}
       <Toaster theme={resolved} />
     </TooltipProvider>
   );

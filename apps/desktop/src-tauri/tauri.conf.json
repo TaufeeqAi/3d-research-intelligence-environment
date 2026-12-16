@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Research Intelligence",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "app.researchintelligence.desktop",
   "build": {
     "devUrl": "http://localhost:5173",
     "frontendDist": "../../web/dist",
-    "beforeDevCommand": "pnpm --filter @research/web dev",
+    "beforeDevCommand": "pnpm --filter @research/web dev:desktop",
     "beforeBuildCommand": "pnpm --filter @research/web build:desktop"
   },
   "app": {
@@ -17,33 +17,45 @@
         "width": 1280,
         "height": 800,
         "minWidth": 960,
-        "minHeight": 600
+        "minHeight": 600,
+        "dragDropEnabled": true
       }
     ],
     "security": {
-      "csp": {
-        "default-src": "'self'",
-        "script-src": "'self'",
-        "worker-src": "'self'",
-        "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data: blob:",
-        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:8000",
-        "object-src": "'none'",
-        "base-uri": "'self'",
-        "frame-ancestors": "'none'"
-      },
-      "capabilities": ["default"]
+      "csp": "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'",
+      "capabilities": [
+        "default"
+      ]
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
+    "category": "Productivity",
+    "shortDescription": "Evidence-grounded research workspace",
+    "longDescription": "The Research Intelligence desktop app: the research workspace connected to your organization's server.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "http://timestamp.digicert.com"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA1MDZDODFGRTEwOEI2NjYKUldSbXRnamhIOGdHQlQ4dzlSYjRMb2puQzhFMnFldDVxc3NRdmZZZUJIQmE3NWl0SWZKeEc0NjAK",
+      "endpoints": [
+        "https://github.com/TaufeeqAi/3d-research-intelligence-environment/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

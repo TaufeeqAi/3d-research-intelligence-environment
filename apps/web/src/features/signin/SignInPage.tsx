@@ -1,52 +1,111 @@
-import { Button, Field, Input, Notice } from "@research/ui";
-import { BookOpenCheck, GitCompareArrows, Lightbulb } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import type { OidcSignIn } from "@research/api-client";
+import { Button, Field, Input, Notice, Spinner } from "@research/ui";
+import { ExternalLink, LogIn } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 
-import { BrandMark } from "../../components/shell/BrandMark";
+import { NotRegisteredError } from "../../auth/common";
+import { AuthLayout } from "../../components/AuthLayout";
+import { DesktopError, desktopMessage } from "../../desktop/bridge";
 import { ApiError, errorMessage } from "../../lib/api";
 import { paths } from "../../routes";
-import { useSession } from "../../session";
+import { safeNext, useSession, type SessionEnd } from "../../session";
 
-/** Only a path inside the app may be returned to after signing in. */
-function safeNext(next: string | null): string {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : paths.home();
-}
-
-const HIGHLIGHTS = [
-  {
-    icon: BookOpenCheck,
-    title: "Every answer cites its evidence",
-    text: "Claims and numbers link back to the highlighted passage in the paper.",
-  },
-  {
-    icon: GitCompareArrows,
-    title: "Results compared under their conditions",
-    text: "Conflicts are proposed by rules and decided by reviewers.",
-  },
-  {
-    icon: Lightbulb,
-    title: "Hypotheses that can be falsified",
-    text: "Each states what was searched and what would prove it wrong.",
-  },
-];
-
-function signInProblem(error: unknown, subject: string): string {
+function devSignInProblem(error: unknown, subject: string): string {
   if (error instanceof ApiError && error.status === 401) {
     return `No active user is registered with the subject “${subject}”. Check the spelling, or register the user with the create-tenant or add-user command.`;
   }
   return errorMessage(error);
 }
 
-export function SignInPage() {
-  const { subject, signIn } = useSession();
-  const [params] = useSearchParams();
+function providerHost(method: OidcSignIn): string {
+  try {
+    return new URL(method.issuer).host;
+  } catch {
+    return method.issuer;
+  }
+}
+
+function SessionKept({
+  reason,
+}: {
+  reason: "provider_unreachable" | "credential_store_unavailable";
+}) {
+  const { resume } = useSession();
+  const [pending, setPending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function retry() {
+    if (!resume) return;
+    setPending(true);
+    setProblem(null);
+    try {
+      await resume();
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "The sign-in provider is still away.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Notice
+      tone="warning"
+      className="mt-4"
+      title={
+        reason === "credential_store_unavailable"
+          ? "Your saved sign-in could not be opened"
+          : "The sign-in provider cannot be reached"
+      }
+      actions={
+        resume ? (
+          <Button size="sm" onClick={() => void retry()} disabled={pending}>
+            {pending ? <Spinner /> : null}
+            Try again
+          </Button>
+        ) : undefined
+      }
+    >
+      <p>
+        {reason === "credential_store_unavailable"
+          ? "The system keychain is locked or refused access. Your session is kept: unlock the keychain, then try again."
+          : "Your session is kept. Try again when your network connection is back."}
+      </p>
+      {problem ? <p className="mt-1 text-danger">{problem}</p> : null}
+    </Notice>
+  );
+}
+
+function EndedNotice({ ended }: { ended: SessionEnd | null }) {
+  if (
+    ended?.reason === "provider_unreachable" ||
+    ended?.reason === "credential_store_unavailable"
+  ) {
+    return <SessionKept reason={ended.reason} />;
+  }
+  if (ended?.reason === "expired") {
+    return (
+      <Notice tone="warning" className="mt-4" title="Your session has ended">
+        Sign in again to continue.
+      </Notice>
+    );
+  }
+  if (ended?.reason === "not_registered") {
+    return (
+      <Notice tone="error" className="mt-4" title="This account is not registered here">
+        {ended.account ? `You signed in as ${ended.account}, but no` : "No"} active user on this
+        server has that identity. Ask an administrator to add you, then sign in again.
+      </Notice>
+    );
+  }
+  return null;
+}
+
+function DevSignIn() {
+  const { signIn } = useSession();
   const [value, setValue] = useState("");
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const next = safeNext(params.get("next"));
-
-  if (subject) return <Navigate to={next} replace />;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -55,96 +114,199 @@ export function SignInPage() {
     setPending(true);
     setProblem(null);
     try {
-      await signIn(candidate);
+      await signIn({ subject: candidate });
     } catch (error) {
-      setProblem(signInProblem(error, candidate));
+      setProblem(devSignInProblem(error, candidate));
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <aside className="relative hidden overflow-hidden bg-[#12142b] p-12 text-white lg:flex lg:flex-col">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-90"
-          style={{
-            background:
-              "radial-gradient(60rem 30rem at 10% -10%, rgb(99 102 241 / 0.45), transparent 60%), radial-gradient(40rem 30rem at 110% 110%, rgb(56 189 248 / 0.25), transparent 60%)",
-          }}
-        />
-        <div className="relative flex items-center gap-2.5">
-          <BrandMark className="size-8" />
-          <span className="text-base font-semibold tracking-tight">Research Intelligence</span>
-        </div>
-        <div className="relative mt-auto max-w-md">
-          <p className="m-0 text-3xl font-semibold tracking-tight text-white">
-            Evidence-first research intelligence for your lab.
-          </p>
-          <ul className="mt-10 grid list-none gap-6 p-0">
-            {HIGHLIGHTS.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="flex gap-3.5">
-                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/10 ring-1 ring-white/15">
-                  <Icon aria-hidden="true" className="size-4.5" />
-                </span>
-                <span>
-                  <span className="block font-medium text-white">{title}</span>
-                  <span className="block text-[0.8125rem] text-white/65">{text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <p className="relative m-0 mt-12 text-xs text-white/45">
-          Rules propose, people decide: nothing is accepted without review.
-        </p>
-      </aside>
+    <>
+      <p className="mt-1.5 text-fg-muted">
+        Development sign-in: enter the subject of a user registered with the create-tenant or
+        add-user command.
+      </p>
 
-      <section className="flex flex-col px-6 py-10 sm:px-12">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 lg:invisible">
-            <BrandMark className="size-7" />
-            <span className="font-semibold tracking-tight">Research Intelligence</span>
+      <form className="mt-8 grid gap-4" onSubmit={(event) => void submit(event)} noValidate>
+        <Field label="User subject" error={problem ?? undefined}>
+          <Input
+            name="subject"
+            autoComplete="username"
+            autoFocus
+            placeholder="e.g. demo-admin"
+            value={value}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setProblem(null);
+            }}
+            required
+          />
+        </Field>
+        <Button type="submit" variant="primary" size="lg" disabled={pending || !value.trim()}>
+          {pending ? "Signing in…" : "Sign in"}
+        </Button>
+      </form>
+
+      <Notice tone="info" className="mt-8" title="Not for deployments">
+        The API accepts this sign-in only in local, test and CI environments. A deployment signs in
+        through its identity provider.
+      </Notice>
+    </>
+  );
+}
+
+function BrowserOidcSignIn({ method, next }: { method: OidcSignIn; next: string }) {
+  const { signIn } = useSession();
+  const [pending, setPending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function start() {
+    setPending(true);
+    setProblem(null);
+    try {
+      // The provider's page replaces this one.
+      await signIn({ next });
+    } catch {
+      setProblem(`The sign-in page at ${providerHost(method)} could not be reached. Try again.`);
+    } finally {
+      // Back from the provider's page, the browser may show this page again as it was left.
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <p className="mt-1.5 text-fg-muted">
+        Sign in with your organization&apos;s account at {providerHost(method)}.
+      </p>
+      <div className="mt-8 grid gap-3">
+        <Button variant="primary" size="lg" onClick={() => void start()} disabled={pending}>
+          {pending ? <Spinner /> : <LogIn />}
+          {pending ? "Opening the sign-in page…" : "Sign in with your organization"}
+        </Button>
+        <div aria-live="polite">
+          {problem ? (
+            <Notice tone="error" title="Could not start signing in">
+              {problem}
+            </Notice>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}
+
+const SIGN_IN_MESSAGES: Record<string, string> = {
+  cancelled: "Sign-in was cancelled in the browser.",
+  timed_out: "Nothing came back from the browser within 5 minutes. Try again.",
+  provider_error: "The sign-in provider refused the request.",
+  not_oidc:
+    "This server no longer uses organization sign-in. Restart the app to load its current settings.",
+  no_server: "No server is set. Restart the app and connect to a server.",
+  server_unreachable:
+    "The server could not be reached to start signing in. Check your connection and try again.",
+  sign_in_failed: "The browser could not be opened for signing in.",
+};
+
+function desktopSignInProblem(error: unknown): string | null {
+  if (error instanceof NotRegisteredError) return null; // said by the session's notice
+  if (error instanceof DesktopError) {
+    return desktopMessage(error, SIGN_IN_MESSAGES, "Signing in did not work. Try again.");
+  }
+  return errorMessage(error);
+}
+
+function DesktopOidcSignIn({ method }: { method: OidcSignIn }) {
+  const { signIn, cancelSignIn } = useSession();
+  const [waiting, setWaiting] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  // Cancelling stops the sign-in in Rust; an answer still on its way is ignored.
+  const attempt = useRef(0);
+
+  async function start() {
+    const mine = ++attempt.current;
+    setWaiting(true);
+    setProblem(null);
+    try {
+      await signIn();
+    } catch (error) {
+      if (attempt.current === mine) setProblem(desktopSignInProblem(error));
+    } finally {
+      if (attempt.current === mine) setWaiting(false);
+    }
+  }
+
+  function cancel() {
+    attempt.current += 1;
+    setWaiting(false);
+    cancelSignIn?.();
+  }
+
+  return (
+    <>
+      <p className="mt-1.5 text-fg-muted">
+        Sign in with your organization&apos;s account at {providerHost(method)}. Your web browser
+        opens for this; come back here when you are done.
+      </p>
+      <div className="mt-8 grid gap-3" aria-live="polite">
+        {waiting ? (
+          <div className="grid gap-3 rounded-lg border border-border bg-surface-2/60 p-4">
+            <p className="m-0 flex items-center gap-2 text-sm font-medium text-fg">
+              <Spinner />
+              Waiting for you to finish signing in in your browser…
+            </p>
+            <p className="m-0 text-[0.8125rem] text-fg-muted">
+              If no browser window opened, check your taskbar or dock.
+            </p>
+            <div>
+              <Button variant="secondary" onClick={cancel}>
+                Cancel
+              </Button>
+            </div>
           </div>
-          <Link to={paths.system()} className="text-[0.8125rem] text-fg-muted">
-            System status
-          </Link>
-        </div>
-
-        <div className="mx-auto my-auto w-full max-w-sm py-12">
-          <h1>Sign in</h1>
-          <p className="mt-1.5 text-fg-muted">
-            Development sign-in: enter the subject of a user registered with the create-tenant or
-            add-user command.
-          </p>
-
-          <form className="mt-8 grid gap-4" onSubmit={(event) => void submit(event)} noValidate>
-            <Field label="User subject" error={problem ?? undefined}>
-              <Input
-                name="subject"
-                autoComplete="username"
-                autoFocus
-                placeholder="e.g. demo-admin"
-                value={value}
-                onChange={(event) => {
-                  setValue(event.target.value);
-                  setProblem(null);
-                }}
-                required
-              />
-            </Field>
-            <Button type="submit" variant="primary" size="lg" disabled={pending || !value.trim()}>
-              {pending ? "Signing in…" : "Sign in"}
-            </Button>
-          </form>
-
-          <Notice tone="info" className="mt-8" title="Not for deployments">
-            The API accepts this sign-in only in local, test and CI environments. A deployment signs
-            in through its identity provider.
+        ) : (
+          <Button variant="primary" size="lg" onClick={() => void start()}>
+            <ExternalLink />
+            Sign in with your organization
+          </Button>
+        )}
+        {problem ? (
+          <Notice tone="error" title="Not signed in">
+            {problem}
           </Notice>
-        </div>
-      </section>
-    </div>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+export function SignInPage() {
+  const session = useSession();
+  const [params] = useSearchParams();
+  const next = safeNext(params.get("next"), paths.home());
+
+  if (session.subject) return <Navigate to={next} replace />;
+
+  const { method } = session;
+  return (
+    <AuthLayout
+      aside={
+        <Link to={paths.system()} className="text-[0.8125rem] text-fg-muted">
+          System status
+        </Link>
+      }
+    >
+      <h1>Sign in</h1>
+      <EndedNotice ended={session.ended} />
+      {method.mode === "dev" ? (
+        <DevSignIn />
+      ) : session.client === "desktop" ? (
+        <DesktopOidcSignIn method={method} />
+      ) : (
+        <BrowserOidcSignIn method={method} next={next} />
+      )}
+    </AuthLayout>
   );
 }

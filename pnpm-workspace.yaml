@@ -2,6 +2,14 @@ packages:
   - apps/*
   - packages/*
 
+# Install scripts that stay off. edgedriver and geckodriver download browser drivers for
+# WebdriverIO, which the desktop end-to-end tests do not use (tauri-driver drives the app);
+# esbuild's script only verifies its platform binary, which arrives as an optional package.
+allowBuilds:
+  edgedriver: false
+  esbuild: false
+  geckodriver: false
+
 # openapi-typescript declares typescript ^5 but works with TypeScript 6 (verified by
 # `pnpm contracts:generate` and the type checks in CI). Remove once it declares TS 6 support.
 peerDependencyRules:

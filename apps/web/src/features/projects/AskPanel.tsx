@@ -22,6 +22,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, MessageSquareText, Sparkles, Square } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { useNotifier } from "../../desktop/services";
 import { errorMessage, unwrap } from "../../lib/api";
 import { RETRIEVAL_PATH, plural } from "../../lib/format";
 import { useApi } from "../../session";
@@ -100,6 +101,8 @@ export function AskPanel() {
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const controller = useRef<AbortController | null>(null);
+  // The desktop app tells the person when an answer finishes while they are elsewhere.
+  const notifier = useNotifier();
 
   // Leaving the page stops listening; the run itself finishes and is kept in the history.
   useEffect(() => () => controller.current?.abort(), []);
@@ -108,6 +111,7 @@ export function AskPanel() {
     controller.current?.abort();
     const abort = new AbortController();
     controller.current = abort;
+    const started = Date.now();
     setBusy(true);
     setStages([]);
     setRun(null);
@@ -124,10 +128,13 @@ export function AskPanel() {
       if (!stream) throw new Error("The answer stream was empty.");
       for await (const event of readServerSentEvents(stream)) {
         if (event.event === "completed") {
-          setRun(JSON.parse(event.data) as ResearchRun);
+          const finished = JSON.parse(event.data) as ResearchRun;
+          setRun(finished);
+          notifier?.runFinished(finished);
         } else if (event.event === "error") {
           const problem = parse(event.data) as Partial<Problem>;
           setFailure(problem.detail ?? "The run stopped unexpectedly.");
+          notifier?.runFinished({ id: `stream-${started}`, status: "failed", question: text });
         } else {
           const sentence = stageText(event.event, parse(event.data));
           if (sentence) setStages((current) => [...current, sentence]);

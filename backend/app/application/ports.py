@@ -110,6 +110,30 @@ class PrincipalDirectory(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class VerifiedIdentity:
+    """Who a checked credential names: the issuer that vouches for it and its subject there.
+
+    Email and name are what the provider claims, for display and logs; they never identify
+    the caller. Only issuer and subject are matched against registered identities.
+    """
+
+    issuer: str
+    subject: str
+    email: str | None = None
+    name: str | None = None
+
+
+class AccessTokenVerifier(Protocol):
+    def verify(self, token: str) -> VerifiedIdentity:
+        """The identity a bearer access token proves.
+
+        Raises UnauthenticatedError when the token is not acceptable for any reason, and
+        UnavailableError when the provider's signing keys cannot be obtained at all.
+        """
+        ...
+
+
 class IdentityRepository(Protocol):
     def organization_exists(self, organization_id: UUID) -> bool: ...
     def organization_names(self, organization_ids: Collection[UUID]) -> dict[UUID, str]: ...

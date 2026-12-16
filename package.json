@@ -23,6 +23,8 @@
     "contracts:generate": "node scripts/generate-contracts.mjs",
     "desktop:dev": "pnpm --filter @research/desktop dev",
     "desktop:build": "pnpm --filter @research/desktop build",
+    "desktop:e2e": "pnpm --filter @research/desktop e2e",
+    "desktop:check-permissions": "node scripts/check-desktop-permissions.mjs",
     "services:up": "docker compose -f infrastructure/compose.yaml up -d --wait",
     "services:down": "docker compose -f infrastructure/compose.yaml down"
   },

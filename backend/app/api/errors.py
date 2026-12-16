@@ -60,11 +60,30 @@ def problem_of(error: DomainError) -> Problem:
     return Problem(title=title, status=status, detail=error.detail, code=error.code)
 
 
-async def _handle_domain_error(_: Request, error: Exception) -> JSONResponse:
+def bearer_challenge(request: Request) -> str | None:
+    """The WWW-Authenticate value of a 401 in OIDC mode (RFC 6750 §3): plain when no token
+    was sent, ``invalid_token`` when one was sent and refused. None in development mode,
+    whose header is not an HTTP authentication scheme."""
+    settings = getattr(request.app.state, "settings", None)
+    if getattr(settings, "auth_mode", "dev") != "oidc":
+        return None
+    scheme, _, credentials = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() == "bearer" and credentials.strip():
+        return 'Bearer realm="research-api", error="invalid_token"'
+    return 'Bearer realm="research-api"'
+
+
+async def _handle_domain_error(request: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, DomainError)  # noqa: S101 - registered for DomainError only
     problem = problem_of(error)
+    headers: dict[str, str] = {}
+    if problem.status == 401 and (challenge := bearer_challenge(request)):
+        headers["WWW-Authenticate"] = challenge
     return JSONResponse(
-        problem.model_dump(), status_code=problem.status, media_type="application/problem+json"
+        problem.model_dump(),
+        status_code=problem.status,
+        media_type="application/problem+json",
+        headers=headers or None,
     )
 
 

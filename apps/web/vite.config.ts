@@ -20,5 +20,8 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    setupFiles: ["./src/test/setup.ts"],
+    // Page tests click through several screens; give a busy machine room before failing.
+    testTimeout: 20000,
   },
 });

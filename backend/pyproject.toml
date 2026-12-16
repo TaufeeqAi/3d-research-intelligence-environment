@@ -21,6 +21,7 @@ dependencies = [
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "pyjwt[crypto]>=2.15.1",
     "python-multipart>=0.0.34",
     "qdrant-client>=1.20.0",
     "sqlalchemy[asyncio]>=2.1.10",
@@ -114,6 +115,7 @@ forbidden_modules = [
     "boto3",
     "pdfminer",
     "qdrant_client",
+    "jwt",
 ]
 
 [[tool.importlinter.contracts]]
@@ -132,4 +134,5 @@ forbidden_modules = [
     "boto3",
     "pdfminer",
     "qdrant_client",
+    "jwt",
 ]

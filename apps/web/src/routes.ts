@@ -12,6 +12,8 @@ function query(params: Record<string, string | number | null | undefined>): stri
 export const paths = {
   home: () => "/",
   signIn: (next?: string) => `/sign-in${query({ next })}`,
+  /** Where the identity provider sends the browser back (OIDC sign-in, ADR-029). */
+  authCallback: () => "/auth/callback",
   system: () => "/system",
   workspace: (w: string) => `/w/${w}`,
   overview: (w: string) => `/w/${w}/overview`,

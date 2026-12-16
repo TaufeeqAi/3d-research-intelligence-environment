@@ -31,7 +31,6 @@ What is **not** built yet, and arrives with the milestone that needs it:
 | Checking spans entered through the API against parse output when they are created. They are checked on request (`GET .../spans/{id}/resolution`, rules R1-R4); spans written by ingestion are checked before they are stored. | M4 |
 | Services and endpoints for relationships, conflict assessments and hypotheses. Their tables and database rules exist and are tested. Experiments, results and entities are readable since M3. | M5, M7 |
 | Handlers for outbox events (search index, graph projection). The worker delivers events in order and marks them processed. | M4, M5 |
-| OIDC sign-in. Only the development sign-in exists, and it cannot start in staging or production. | M11, or earlier if a shared deployment is needed |
 | Governed deletion of papers and assets. | M11 |
 
 ---
@@ -82,7 +81,7 @@ Trigger functions that check invariants run with the owner's rights, so row-leve
 
 ```text
 HTTP request
-  → api/dependencies.get_principal     who is calling (development sign-in today)
+  → api/dependencies.get_principal     who is calling (OIDC bearer token, or the development header)
   → api/routes/*                       request shape → command
   → application/*/service              permission check, domain rules, one unit of work
       → domain/*                       pure models and rules, no framework imports
@@ -158,6 +157,17 @@ pnpm api:cli add-user --tenant-id <id> --organization-id <id> \
 ```
 
 Both commands use the schema-owner connection. Requests are then signed with the header `X-Dev-Subject: alice`. Interactive API documentation is at `/api/docs` (use *Authorize* to set the header).
+
+### Sign-in modes
+
+`RESEARCH_AUTH_MODE` chooses how the caller is identified (ADR-029). Both end in the same place: `resolve_principal(issuer, subject)` finds the registered, active user, and everything after that (tenant, roles, row-level security) is identical.
+
+| Mode | Credential | Issuer used for the lookup | Where |
+|---|---|---|---|
+| `dev` (default) | Header `X-Dev-Subject: <subject>` | `dev` | Local work, tests and CI only; refused in staging and production |
+| `oidc` | Header `Authorization: Bearer <access token>` | The token's `iss`, which must be `RESEARCH_OIDC_ISSUER` | Every shared deployment |
+
+In `oidc` mode the API checks each token itself (`infrastructure/identity/oidc.py`, behind the `AccessTokenVerifier` port): signature by a key the provider publishes (asymmetric algorithms only), issuer, audience `RESEARCH_OIDC_AUDIENCE`, expiry, not-before and issue time within `RESEARCH_OIDC_CLOCK_SKEW_SECONDS`, and a subject. Keys are found through the provider's discovery document, cached for ten minutes and fetched again when a token names an unknown key, at most every 30 seconds. A refused token gets `401` with `WWW-Authenticate: Bearer ... error="invalid_token"`; an unreachable provider with no cached keys gets `503`, so clients do not sign people out during an outage. Tokens are never logged. Register people with `--issuer <issuer>` and their `sub` claim as the subject; an email address never identifies anyone. `GET /api/v1/meta` tells clients which mode is active and, for `oidc`, the provider and public client ids.
 
 The shortest complete path through the API:
 

@@ -6,6 +6,7 @@ file that is never committed. See ``.env.example`` at the repository root.
 
 from functools import lru_cache
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,6 +16,20 @@ from app.domain.research.routing import parse_paths
 Environment = Literal["local", "test", "ci", "staging", "production"]
 
 _LOCAL_DATABASE_URL = "postgresql+psycopg://research_app:research_app_dev@127.0.0.1:5432/research"
+
+
+# Hosts that name the visitor's own computer. A web page served from one of them is a local
+# development server; the desktop app's own origins (tauri://localhost, http://tauri.localhost)
+# are not web pages anyone else can serve, so they stay allowed everywhere (ADR-029).
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
+
+
+def _is_local_web_origin(origin: str) -> bool:
+    parts = urlsplit(origin.strip())
+    if parts.scheme not in {"http", "https"}:
+        return False
+    host = (parts.hostname or "").rstrip(".").lower()
+    return host in _LOCAL_HOSTS or (host.endswith(".localhost") and host != "tauri.localhost")
 
 
 class Settings(BaseSettings):
@@ -43,8 +58,25 @@ class Settings(BaseSettings):
     database_pool_size: int = 5
 
     # "dev" trusts a header that names a registered user. It is for local work and automated
-    # tests only; "oidc" is the production mode and is not implemented yet.
+    # tests only; "oidc" checks bearer access tokens issued by an OpenID provider (ADR-029).
     auth_mode: Literal["dev", "oidc"] = "dev"
+    # The OpenID provider whose access tokens the API accepts, e.g.
+    # https://login.example.org/realms/research. Clients find it through GET /api/v1/meta.
+    oidc_issuer: str | None = None
+    # The audience (`aud`) every access token must name: this API.
+    oidc_audience: str | None = None
+    # Public clients registered with the provider for the web app and the desktop app. The
+    # desktop one defaults to the web one.
+    oidc_web_client_id: str | None = None
+    oidc_desktop_client_id: str | None = None
+    oidc_scopes: str = "openid profile email offline_access"
+    # Sent as the `audience` parameter of the authorization request, for providers that issue
+    # API access tokens only when asked for one (Auth0, for example). Keycloak ignores it.
+    oidc_authorize_audience: str | None = None
+    # Tolerance for clock differences when checking token expiry and issue times.
+    oidc_clock_skew_seconds: int = Field(default=60, ge=0, le=300)
+    # The oldest desktop app version this server works with; older apps ask to be updated.
+    min_desktop_version: str = Field(default="0.1.0", pattern=r"^\d+\.\d+\.\d+$")
 
     cors_origins: list[str] = Field(
         default_factory=lambda: [
@@ -168,6 +200,10 @@ class Settings(BaseSettings):
         return self.migration_database_url or self.database_url
 
     @property
+    def oidc_scope_list(self) -> list[str]:
+        return [scope for scope in self.oidc_scopes.replace(",", " ").split() if scope]
+
+    @property
     def private_model_endpoints_allowed(self) -> bool:
         if self.allow_private_model_endpoints is not None:
             return self.allow_private_model_endpoints
@@ -180,12 +216,35 @@ class Settings(BaseSettings):
                 raise ValueError("RESEARCH_DATABASE_URL must be set explicitly outside local use")
             if self.auth_mode == "dev":
                 raise ValueError("RESEARCH_AUTH_MODE=dev is not allowed in staging or production")
-            if any("localhost" in origin for origin in self.cors_origins):
+            if any(_is_local_web_origin(origin) for origin in self.cors_origins):
                 raise ValueError("localhost CORS origins are not allowed in staging or production")
             if self.storage_backend != "s3":
                 raise ValueError("RESEARCH_STORAGE_BACKEND must be s3 in staging or production")
             if self.vector_backend != "qdrant":
                 raise ValueError("RESEARCH_VECTOR_BACKEND must be qdrant in staging or production")
+        if self.auth_mode == "oidc":
+            missing = [
+                name
+                for name, value in (
+                    ("RESEARCH_OIDC_ISSUER", self.oidc_issuer),
+                    ("RESEARCH_OIDC_AUDIENCE", self.oidc_audience),
+                    ("RESEARCH_OIDC_WEB_CLIENT_ID", self.oidc_web_client_id),
+                )
+                if not value
+            ]
+            if missing:
+                raise ValueError(f"RESEARCH_AUTH_MODE=oidc needs {', '.join(missing)}")
+            issuer = self.oidc_issuer or ""
+            if self.environment not in {"local", "test", "ci"} and not issuer.startswith(
+                "https://"
+            ):
+                raise ValueError("RESEARCH_OIDC_ISSUER must be an https URL outside local use")
+            if "openid" not in self.oidc_scope_list:
+                raise ValueError("RESEARCH_OIDC_SCOPES must include openid")
+            # ID tokens name the client as their audience. If the API's audience were a client
+            # id, an ID token could be replayed as an access token.
+            if self.oidc_audience in {self.oidc_web_client_id, self.oidc_desktop_client_id}:
+                raise ValueError("RESEARCH_OIDC_AUDIENCE must name the API, not one of its clients")
         key = self.anthropic_api_key
         has_key = key is not None and bool(key.get_secret_value())
         if self.extractor == "anthropic" and not has_key:

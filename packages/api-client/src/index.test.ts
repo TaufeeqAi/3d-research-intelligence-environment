@@ -16,6 +16,27 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("createApiClient", () => {
+  it("sends the current access token as a bearer token on each request", async () => {
+    const seen: (string | null)[] = [];
+    let token: string | null = "first";
+    const client = createApiClient({
+      baseUrl: "http://api.test",
+      accessToken: async () => token,
+      fetch: async (input) => {
+        seen.push(input instanceof Request ? input.headers.get("authorization") : null);
+        return jsonResponse({ user_id: "u", tenant_id: "t", display_name: "A", roles: [] });
+      },
+    });
+
+    await client.GET("/api/v1/me");
+    token = "refreshed";
+    await client.GET("/api/v1/me");
+    token = null;
+    await client.GET("/api/v1/me");
+
+    expect(seen).toEqual(["Bearer first", "Bearer refreshed", null]);
+  });
+
   it("calls the versioned health endpoint on the configured origin", async () => {
     const requested: string[] = [];
     const client = createApiClient({

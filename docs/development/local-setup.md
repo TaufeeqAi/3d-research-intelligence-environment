@@ -100,6 +100,42 @@ pnpm api:cli reingest --subject alice --workspace-id <workspace id>
 Stages whose inputs did not change (parsing, for example) reuse their earlier output, so only
 extraction and what follows it runs again. A paper still being ingested is skipped and reported.
 
+### Sign in through an identity provider (optional)
+
+The development sign-in above trusts a header. To try the real sign-in (ADR-029) locally, start
+the Keycloak of the compose `identity` profile. Its development realm (`infrastructure/keycloak/
+research-realm.json`) has the web client `research-web`, the desktop client `research-desktop`,
+a script client `research-dev-cli` and one user, `researcher` with the password
+`researcher-dev`, whose subject is always `6f1c7d1e-3c55-4a8e-9d0b-2f4b1c9e0a11`. All of it is
+for this machine only.
+
+```bash
+docker compose -f infrastructure/compose.yaml --profile identity up -d --wait identity
+                              # Keycloak on http://127.0.0.1:8080 (admin console: admin / admin_dev)
+pnpm api:cli create-tenant --name "Keycloak Lab" --slug keycloak-lab \
+    --admin-subject 6f1c7d1e-3c55-4a8e-9d0b-2f4b1c9e0a11 --admin-name "Dev Researcher" \
+    --issuer http://127.0.0.1:8080/realms/research
+```
+
+Then switch the API to `oidc` in `.env` (the commented `RESEARCH_OIDC_*` lines of `.env.example`
+match this realm) and restart it. In this mode the API accepts only bearer access tokens and
+ignores `X-Dev-Subject`. A token for scripts:
+
+```bash
+TOKEN=$(curl -s -d grant_type=password -d client_id=research-dev-cli \
+  -d username=researcher -d password=researcher-dev -d scope=openid \
+  http://127.0.0.1:8080/realms/research/protocol/openid-connect/token | jq -r .access_token)
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/api/v1/me
+```
+
+Users are registered by issuer and subject, never by email: `add-user --issuer <issuer>
+--subject <sub>` for each person, where `<sub>` is the `sub` claim of their tokens (Keycloak
+shows it as the user's ID). The realm issues 5-minute access tokens, ends a browser session after
+30 minutes idle or 10 hours, and allows `offline_access` so the desktop app can stay signed in.
+The desktop client accepts the redirect `http://127.0.0.1/callback` on any port: Keycloak ignores
+the port of a loopback redirect (RFC 8252), while another path, `localhost` or any other host is
+refused, and PKCE (S256) is required.
+
 Then, in three terminals:
 
 ```bash
@@ -235,6 +271,8 @@ Internal TypeScript packages are consumed as source (`exports` point at `src/ind
 | The Themes page says there is no index, or that it is out of date | No build has run, or the graph changed after the last one. Request a build from the page (needs the permission to manage the workspace) with the worker running, or run `pnpm api:cli build-graphrag-index`. A stale build is still used until it is replaced. |
 | A paper is ingested but has no relationships or citations in the graph | It was ingested before the graph existed, or the worker was stopped before it delivered the event. `GET /workspaces/{w}/graph` shows the current build; `pnpm api:cli rebuild-graph --derive` derives what is missing and rebuilds. |
 | The first search after creating a collection is slow | Qdrant builds the collection and its payload indexes on first use; on a slow disk this can take a minute. Raise `RESEARCH_QDRANT_TIMEOUT_SECONDS` if it times out. |
+| Every request answers `401` after switching to `oidc` | The token's issuer and subject are not registered (`create-tenant` or `add-user` with `--issuer`), the token's audience is not `RESEARCH_OIDC_AUDIENCE`, or it expired. The API log names the reason (`auth.token_refused`), never the token. |
+| Requests answer `503` in `oidc` mode | The API could not load the provider's signing keys: the provider is down or `RESEARCH_OIDC_ISSUER` differs from the issuer the provider reports. |
 | Integration tests are skipped | `RESEARCH_TEST_DATABASE_URL` / `RESEARCH_TEST_APP_DATABASE_URL` are not set. Copy `.env.example` to `.env`. |
 | The `research_app` role or `research_test` database is missing | The init script runs only when the volume is first created. Reset with `docker compose -f infrastructure/compose.yaml down -v` (this deletes local data), then `pnpm services:up`. |
 | The first command after installing dependencies is slow on Windows | Antivirus scanning of newly installed files. Later runs are fast. |

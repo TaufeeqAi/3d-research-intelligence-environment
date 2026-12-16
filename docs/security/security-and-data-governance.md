@@ -39,6 +39,8 @@ What a tenant imports is itself C3: the list of papers a group is reading is con
 | SEC-ID-5 | Sessions have idle and absolute timeouts; sign-out revokes server-side sessions. |
 | SEC-ID-6 | Sensitive operations write audit events: role changes, sharing, exports, deletions, review decisions, entity merges, operator access. |
 
+**Status (M10).** SEC-ID-1 is met by the API's `oidc` mode (ADR-029): bearer access tokens are verified against the provider's published keys with asymmetric algorithms only, and issuer, audience, expiry, not-before and subject are checked; the web and desktop clients use the authorization code flow with PKCE, the desktop through the system browser with a loopback redirect. The development header is refused outside local, test and CI environments. SEC-ID-5 is delegated to the provider: idle and absolute session limits are realm settings (the development realm uses 30 minutes and 10 hours for browser sessions, 5-minute access tokens, rotating refresh tokens), and sign-out revokes the refresh token at the provider. Still open: SEC-ID-4 (API tokens for programs), server-side revocation checks of access tokens before they expire (they live five minutes), and the M11 review of the desktop threat model.
+
 ---
 
 ## 3. Tenant isolation
@@ -170,7 +172,7 @@ Every uploaded or imported document is untrusted. It may contain malformed struc
 
 | ID | Question | Proposed default |
 |---|---|---|
-| SQ-1 | Which OIDC provider: managed service or self-hosted? | Managed provider for early releases |
+| SQ-1 | Which OIDC provider: managed service or self-hosted? | Managed provider for early releases; any provider with discovery, published keys, PKCE and loopback redirects works (ADR-029). Keycloak is used for local work |
 | SQ-2 | Data regions required by early customers? | Single region until a customer requires otherwise |
 | SQ-3 | Retention period for deleted-data backups and telemetry | To be set with legal review |
 | SQ-4 | Which privacy regimes apply (e.g. GDPR for EU users)? | Assume GDPR applies; confirm with legal review |

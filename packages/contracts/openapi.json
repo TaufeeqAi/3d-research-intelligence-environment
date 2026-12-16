@@ -57,6 +57,27 @@
         }
       }
     },
+    "/api/v1/meta": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Server versions and sign-in method, read by clients before they sign in",
+        "operationId": "getServerMeta",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerMeta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -129,6 +150,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ]
       }
@@ -205,6 +229,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ]
       },
@@ -289,6 +316,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ]
       }
@@ -303,6 +333,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -392,6 +425,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -480,6 +516,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -566,6 +605,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -664,6 +706,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -763,6 +808,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -863,6 +911,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -965,6 +1016,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -1071,6 +1125,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -1182,6 +1239,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -1281,6 +1341,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -1397,6 +1460,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -1496,6 +1562,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -1598,6 +1667,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -1696,6 +1768,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -1802,6 +1877,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -1901,6 +1979,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -2009,6 +2090,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -2130,6 +2214,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -2229,6 +2316,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -2326,6 +2416,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -2499,6 +2592,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -2597,6 +2693,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -2706,6 +2805,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -2825,6 +2927,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -2934,6 +3039,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -3043,6 +3151,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -3162,6 +3273,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -3260,6 +3374,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -3404,6 +3521,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -3503,6 +3623,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -3602,6 +3725,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -3700,6 +3826,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -3799,6 +3928,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -3894,6 +4026,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -3993,6 +4128,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -4101,6 +4239,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -4199,6 +4340,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -4297,6 +4441,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -4396,6 +4543,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -4494,6 +4644,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -4640,6 +4793,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -4773,6 +4929,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -4892,6 +5051,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -5008,6 +5170,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -5130,6 +5295,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -5245,6 +5413,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -5354,6 +5525,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -5453,6 +5627,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -5542,6 +5719,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -5711,6 +5891,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -5903,6 +6086,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -6074,6 +6260,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -6244,6 +6433,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -6352,6 +6544,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -6475,6 +6670,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -6626,6 +6824,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -6775,6 +6976,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -6919,6 +7123,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -7018,6 +7225,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -7127,6 +7337,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -7226,6 +7439,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -7325,6 +7541,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -7442,6 +7661,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -7551,6 +7773,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -7660,6 +7885,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -7759,6 +7987,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -7848,6 +8079,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -7937,6 +8171,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -8100,6 +8337,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -8199,6 +8439,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -8298,6 +8541,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -8408,6 +8654,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -8594,6 +8843,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -8703,6 +8955,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -8812,6 +9067,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -8931,6 +9189,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -9049,6 +9310,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -9168,6 +9432,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -9286,6 +9553,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -9405,6 +9675,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -9521,6 +9794,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -9642,6 +9918,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -9751,6 +10030,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -9870,6 +10152,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -9988,6 +10273,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -10094,6 +10382,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -10231,6 +10522,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -10338,6 +10632,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -10456,6 +10753,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -10574,6 +10874,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -10709,6 +11012,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -10827,6 +11133,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -10963,6 +11272,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -11081,6 +11393,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -11217,6 +11532,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -11345,6 +11663,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -11464,6 +11785,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -11583,6 +11907,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -11701,6 +12028,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -11882,6 +12212,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ]
       }
@@ -11897,6 +12230,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -11986,6 +12322,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -12093,6 +12432,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -12193,6 +12535,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -12302,6 +12647,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -12419,6 +12767,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -12511,6 +12862,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -12620,6 +12974,9 @@
         "security": [
           {
             "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
           }
         ],
         "parameters": [
@@ -16325,6 +16682,19 @@
           "decision_rule"
         ],
         "title": "CriterionRequest"
+      },
+      "DevelopmentSignIn": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "dev",
+            "title": "Mode",
+            "default": "dev"
+          }
+        },
+        "type": "object",
+        "title": "DevelopmentSignIn",
+        "description": "The caller names a registered user (local work and tests only)."
       },
       "DocumentAsset": {
         "properties": {
@@ -20489,6 +20859,60 @@
         ],
         "title": "NamedItem"
       },
+      "OidcSignIn": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "oidc",
+            "title": "Mode",
+            "default": "oidc"
+          },
+          "issuer": {
+            "type": "string",
+            "title": "Issuer",
+            "description": "The provider. Clients read {issuer}/.well-known/openid-configuration."
+          },
+          "web_client_id": {
+            "type": "string",
+            "title": "Web Client Id",
+            "description": "Public client for the web app."
+          },
+          "desktop_client_id": {
+            "type": "string",
+            "title": "Desktop Client Id",
+            "description": "Public client for the desktop app."
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes",
+            "description": "Scopes to request; always includes openid."
+          },
+          "audience": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience",
+            "description": "Sent as the audience parameter of the authorization request when set."
+          }
+        },
+        "type": "object",
+        "required": [
+          "issuer",
+          "web_client_id",
+          "desktop_client_id",
+          "scopes"
+        ],
+        "title": "OidcSignIn",
+        "description": "Authorization code flow with PKCE against an OpenID provider."
+      },
       "Origin": {
         "type": "string",
         "enum": [
@@ -23522,6 +23946,61 @@
         ],
         "title": "SemanticPoint"
       },
+      "ServerMeta": {
+        "properties": {
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Version of the server build."
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "Major version of the API, e.g. '1' for /api/v1."
+          },
+          "min_desktop_version": {
+            "type": "string",
+            "title": "Min Desktop Version",
+            "description": "The oldest desktop app version this server works with."
+          },
+          "environment": {
+            "type": "string",
+            "title": "Environment"
+          },
+          "sign_in": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DevelopmentSignIn"
+              },
+              {
+                "$ref": "#/components/schemas/OidcSignIn"
+              }
+            ],
+            "title": "Sign In",
+            "discriminator": {
+              "propertyName": "mode",
+              "mapping": {
+                "dev": "#/components/schemas/DevelopmentSignIn",
+                "oidc": "#/components/schemas/OidcSignIn"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "service",
+          "version",
+          "api_version",
+          "min_desktop_version",
+          "environment",
+          "sign_in"
+        ],
+        "title": "ServerMeta"
+      },
       "SpanKind": {
         "type": "string",
         "enum": [
@@ -24254,6 +24733,11 @@
         "description": "Development only. The external subject of a registered user.",
         "in": "header",
         "name": "X-Dev-Subject"
+      },
+      "OidcAccessToken": {
+        "type": "http",
+        "description": "An access token issued by the server's OpenID provider (GET /api/v1/meta).",
+        "scheme": "bearer"
       }
     }
   }

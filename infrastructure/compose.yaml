@@ -9,6 +9,9 @@
 # The API and the ingestion worker normally run on the host with `uv run` (pnpm api:dev and
 # pnpm api:worker). To run both in containers instead:
 #   docker compose -f infrastructure/compose.yaml --profile app up -d --build
+#
+# An OpenID provider for trying OIDC sign-in locally (ADR-029), with a development realm:
+#   docker compose -f infrastructure/compose.yaml --profile identity up -d --wait identity
 
 name: research-intelligence
 
@@ -77,6 +80,36 @@ services:
     ports:
       - "127.0.0.1:4317:4317"
       - "127.0.0.1:4318:4318"
+
+  # Keycloak with the development realm in keycloak/research-realm.json: the web, desktop and
+  # dev-script clients and one development user. Local work only: start-dev mode, an in-memory
+  # store re-imported on every start, a default admin password. Tokens are issued for
+  # http://127.0.0.1:8080/realms/research whichever address the request came through.
+  identity:
+    profiles: ["identity"]
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin_dev}
+      KC_HOSTNAME: http://127.0.0.1:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./keycloak/research-realm.json:/opt/keycloak/data/import/research-realm.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 10s
 
   api:
     profiles: ["app"]

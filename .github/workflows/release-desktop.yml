@@ -1,0 +1,193 @@
+name: Release desktop app
+
+# Builds signed update bundles and installers for Windows, macOS and Linux and publishes them,
+# with the updater manifest latest.json, in a draft release (ADR-029). Publishing the draft
+# makes it the latest release, which is where installed apps look for updates.
+#
+# Runs for tags desktop-v<version> only. The build job runs in the GitHub environment
+# "desktop-release"; keep the secrets below as secrets of that environment (not of the
+# repository) and give it required reviewers and a deployment tag rule desktop-v*, so no
+# workflow can read the signing keys without approval.
+#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD  updater key (required)
+#   WINDOWS_CERTIFICATE, WINDOWS_CERTIFICATE_PASSWORD              Authenticode (optional)
+#   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
+#   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID                         Developer ID and notarization (optional)
+# Without the optional secrets the installers are not signed for the operating system.
+#
+# Secrets reach only the steps that use them, through each step's own env. The web assets are
+# built before any of them is set, and tauri build runs no build hook (no pnpm scripts) while
+# the signing key is in its environment. No caches are restored into a release build.
+
+on:
+  push:
+    tags: ["desktop-v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Tag matches the app version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read the version from tauri.conf.json
+        run: |
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          if [ "$GITHUB_REF_TYPE" != "tag" ] || [ "$GITHUB_REF_NAME" != "desktop-v$version" ]; then
+            echo "::error::Releases run from a tag desktop-v$version; got $GITHUB_REF_TYPE $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: version
+    environment: desktop-release
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            runner: windows-latest
+            args: --bundles nsis,msi
+          - name: macOS
+            runner: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+          - name: Linux
+            runner: ubuntu-22.04
+            args: --bundles appimage,deb
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: System libraries for Tauri on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev build-essential
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - name: Native permissions match the permission register
+        run: pnpm desktop:check-permissions
+
+      - name: Build the web assets (no secrets in this step)
+        run: pnpm --filter @research/web build:desktop
+      - name: Keep tauri build from running build hooks
+        # The assets are built above; with the signing key in its environment, tauri build
+        # must not run pnpm scripts.
+        run: |
+          node -e '
+            const fs = require("fs");
+            const file = "apps/desktop/src-tauri/tauri.conf.json";
+            const config = JSON.parse(fs.readFileSync(file, "utf8"));
+            config.build.beforeBuildCommand = "";
+            fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
+          '
+          node -p "JSON.stringify(require('./apps/desktop/src-tauri/tauri.conf.json').build)"
+
+      - name: The signing secrets are present
+        id: secrets
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set in the desktop-release environment; update bundles cannot be signed"
+            exit 1
+          fi
+          if [ "$RUNNER_OS" = "macOS" ] && [ -n "$APPLE_CERTIFICATE" ]; then
+            echo "apple=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No Apple certificate here: the app is not signed with a Developer ID or notarized."
+            echo "apple=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Windows code signing certificate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE) {
+            Write-Output "No Windows certificate: the installers are not Authenticode-signed."
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "certificate.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+          $certificate = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          # Tauri merges tauri.windows.conf.json into the configuration on Windows. Only the
+          # thumbprint goes there; the certificate stays in the runner's certificate store.
+          @{ bundle = @{ windows = @{ certificateThumbprint = $certificate.Thumbprint } } } |
+            ConvertTo-Json -Depth 4 |
+            Set-Content -Encoding utf8 apps/desktop/src-tauri/tauri.windows.conf.json
+
+      # The bundler signs for macOS whenever the APPLE_* variables exist, even empty, so they are
+      # set only in the step that has them.
+      - name: Build, sign with a Developer ID, notarize and upload to the draft release
+        if: steps.secrets.outputs.apple == 'true'
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          tagName: desktop-v__VERSION__
+          releaseName: Research Intelligence desktop __VERSION__
+          releaseBody: >-
+            Installers for Windows, macOS and Linux. Installed apps update themselves once this
+            release is published. See apps/desktop/README.md for installing and verifying.
+          releaseDraft: true
+          prerelease: false
+          uploadUpdaterJson: true
+          args: ${{ matrix.args }}
+
+      - name: Build, sign the update bundles and upload to the draft release
+        if: steps.secrets.outputs.apple != 'true'
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          tagName: desktop-v__VERSION__
+          releaseName: Research Intelligence desktop __VERSION__
+          releaseBody: >-
+            Installers for Windows, macOS and Linux. Installed apps update themselves once this
+            release is published. See apps/desktop/README.md for installing and verifying.
+          releaseDraft: true
+          prerelease: false
+          uploadUpdaterJson: true
+          args: ${{ matrix.args }}

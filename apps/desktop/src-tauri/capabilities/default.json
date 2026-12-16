@@ -1,7 +1,25 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Minimal permissions for the main window. The web app calls no native APIs yet; every new permission needs a documented use case (architecture charter §7, rule 8).",
+  "description": "The main window's only native access: the app commands of docs/architecture/desktop.md and listening to the app's events. Every entry is listed with its use in apps/desktop/PERMISSIONS.md; CI fails on anything else.",
   "windows": ["main"],
-  "permissions": ["core:app:default", "core:event:default"]
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-app-info",
+    "allow-server-get",
+    "allow-server-set",
+    "allow-server-clear",
+    "allow-auth-sign-in",
+    "allow-auth-access-token",
+    "allow-auth-sign-out",
+    "allow-import-pick-pdfs",
+    "allow-import-read",
+    "allow-import-discard",
+    "allow-notify",
+    "allow-update-check",
+    "allow-update-install",
+    "allow-diagnostics",
+    "allow-log-event"
+  ]
 }

@@ -1,16 +1,67 @@
 [package]
 name = "research-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "Desktop shell for the research intelligence environment"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 publish = false
+
+[lib]
+name = "research_desktop"
+path = "src/lib.rs"
+
+[features]
+# End-to-end tests only: "Import PDFs" returns the files named in RESEARCH_DESKTOP_E2E_PICK
+# instead of opening the native dialog. Never enabled in release builds.
+e2e = []
 
 [build-dependencies]
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 tauri = { version = "2.13", features = [] }
+# Plugins are driven from Rust only; none of their JavaScript permissions is granted
+# (docs/adr/0029-desktop-connection-sign-in-and-updates.md).
+tauri-plugin-dialog = "2.9"
+tauri-plugin-log = "2.10"
+tauri-plugin-notification = "2.8"
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-updater = "2.14"
+tauri-plugin-window-state = "2.5"
+base64 = "0.23"
+dirs = "6"
+getrandom = "0.3"
+log = "0.4"
+open = "5"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = [
+  "form",
+  "json",
+  "rustls-no-provider",
+] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+time = { version = "0.3", features = ["formatting"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+url = "2"
+
+# The OS credential store for the refresh token: one backend per platform.
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
+
+[dev-dependencies]
+# The verification crate the updater plugin uses, for the update signature tests.
+minisign-verify = "0.3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 
 [profile.release]
 codegen-units = 1

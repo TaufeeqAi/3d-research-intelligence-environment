@@ -3,7 +3,7 @@
 from uuid import UUID
 
 from app.application.access import Clock, open_workspace, utc_now
-from app.application.ports import PrincipalDirectory, UnitOfWorkFactory
+from app.application.ports import AccessTokenVerifier, PrincipalDirectory, UnitOfWorkFactory
 from app.domain.common.errors import InvalidInputError, NotFoundError, UnauthenticatedError
 from app.domain.common.ids import new_id
 from app.domain.identity.models import Principal, Project, ProjectPaper, Workspace
@@ -23,11 +23,16 @@ def _required(value: str, field: str) -> str:
 
 class IdentityService:
     def __init__(
-        self, directory: PrincipalDirectory, uow: UnitOfWorkFactory, clock: Clock = utc_now
+        self,
+        directory: PrincipalDirectory,
+        uow: UnitOfWorkFactory,
+        clock: Clock = utc_now,
+        tokens: AccessTokenVerifier | None = None,
     ) -> None:
         self._directory = directory
         self._uow = uow
         self._clock = clock
+        self._tokens = tokens
 
     def authenticate(self, issuer: str, subject: str) -> Principal:
         """Turn an identity that the caller has already verified into a principal."""
@@ -35,6 +40,14 @@ class IdentityService:
         if principal is None:
             raise UnauthenticatedError("this identity is not registered or is not active")
         return principal
+
+    def authenticate_token(self, token: str) -> Principal:
+        """The principal a bearer access token proves (ADR-029). Only the token's issuer and
+        subject identify the caller; the user must have been registered under them."""
+        if self._tokens is None:
+            raise UnauthenticatedError("this server does not accept access tokens")
+        verified = self._tokens.verify(token)
+        return self.authenticate(verified.issuer, verified.subject)
 
     def organization_names(self, principal: Principal) -> dict[UUID, str]:
         """Names of the organizations the caller holds a role in."""

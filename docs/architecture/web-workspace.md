@@ -49,7 +49,8 @@ Shareable context lives in the URL (charter, state ownership): a link to a reade
 
 | Path | Screen |
 |---|---|
-| `/sign-in?next=` | Development sign-in (`next` must be an internal path) |
+| `/sign-in?next=` | Sign-in by the server's method: development sign-in, or the organization's provider (`next` must be an internal path) |
+| `/auth/callback?code=&state=` | Where the identity provider sends the browser back; finishes OIDC sign-in and opens `next` (browser only) |
 | `/system` | API and dependency health |
 | `/lab/scene?nodes=&edges=&layout=&quality=&dimensions=` | The map engine's performance harness: a synthetic graph with a frame-rate and draw-call readout; calls no API |
 | `/` | Workspaces; create one where the role allows |
@@ -73,7 +74,7 @@ Shareable context lives in the URL (charter, state ownership): a link to a reade
 | `/w/:w/projects/:p/hypotheses?status=` | Hypotheses of the project, filtered by status (M7) |
 | `/w/:w/projects/:p/hypotheses/:hypothesis` | The hypothesis workbench (M7) |
 
-The browser build uses real paths (`BrowserRouter`). The desktop build (`--mode desktop`) uses hash routes, because the shell serves files and only the hash part of its URL is free to change.
+The browser build uses real paths (`BrowserRouter`). The desktop build (`--mode desktop`) uses hash routes, because the shell serves files and only the hash part of its URL is free to change. Before any route renders, the app checks the server (§2.2).
 
 ## 2.1 Design system and shell
 
@@ -85,9 +86,44 @@ The screens are built from the components of `packages/ui` on Tailwind CSS v4 an
 | Top bar | Breadcrumbs (workspace, section, project, project section), search, theme menu and the account menu (organizations and roles, System status, Sign out). |
 | Command palette | Ctrl+K or ⌘K, or the search box: every section, actions (upload papers, new project, switch theme, sign out), the workspace's projects, its papers by title or identifier (the first 200), the research map and each of its views, and the other workspaces. |
 | Overview | The workspace at a glance from one call (`GET /workspaces/{w}/overview`): papers and versions, the share processed, claims waiting for review, open conflicts and hypotheses; ingestion as a segmented bar with a legend of counts (it follows ingestion while papers are still being processed); recently added papers, the latest ingestion jobs, "Needs attention" links, projects and what the papers yielded. |
-| Sign-in | Checks the subject with the API before the session changes, so an unregistered or inactive subject is reported on the sign-in page ("No active user is registered with the subject …") instead of the page reloading. |
+| Sign-in | By the server's method (§2.2). The development form checks the subject with the API before the session changes, so an unregistered or inactive subject is reported on the sign-in page ("No active user is registered with the subject …") instead of the page reloading; OIDC sign-in does the same with the provider's account. |
 
 Shared states look the same everywhere: a spinner or skeleton while loading, a `Notice` with "Try again" when a load fails, an `EmptyState` that names the next step, and a toast after an action succeeds.
+
+## 2.2 Server check and sign-in
+
+The app learns how to sign in from the server (ADR-029). `src/server/ServerGate.tsx` reads `GET /api/v1/meta` before anything else renders: from the page's own API in the browser, from the stored server in the desktop app.
+
+| Result | Screen |
+|---|---|
+| Desktop app with no server set | Connect to a server: the address goes to the app, which validates it, stores it and restarts (errors `invalid_address`, `insecure_address`, `storage_failed` are explained) |
+| No answer, an error status, or an answer that is not this API | "Can't reach the server" with Retry (and Change server in the desktop app) |
+| `api_version` not in the versions this build speaks (`["1"]`, `src/server/versions.ts`) | "This server needs a different version of the app": Reload in the browser; Check for updates and Change server in the desktop app |
+| Desktop app older than `min_desktop_version` | "Update the app to connect" with Check for updates, Install and its progress |
+| Usable | The session for `sign_in.mode`, then the routes |
+
+One `Session` interface (`src/session.ts`) has three implementations (`src/auth/`), chosen by `SessionProvider`:
+
+| Sign-in | How | Tokens |
+|---|---|---|
+| `dev` | The subject of a registered user, sent as `X-Dev-Subject` (local, test and CI only) | None |
+| `oidc` in the browser | `oidc-client-ts`: authorization code with PKCE on the provider's page, back to `/auth/callback`; the `audience` parameter is sent when the server names one; sign-out revokes the refresh token and ends the provider session when the provider offers those endpoints | Session storage; renewed with the refresh token shortly before the access token expires, or when a request finds it expired, never in hidden iframes. One renewal runs at a time for every caller, since the provider rotates refresh tokens |
+| `oidc` in the desktop app | `auth_sign_in`: Rust signs in through the system browser (desktop.md §5); the page waits with Cancel and explains each error code | Rust keeps the refresh token in the OS credential store; the page asks `auth_access_token` and holds only the access token |
+
+After an OIDC sign-in the API is asked who the token belongs to before the session changes, so an account the server does not know is reported on the sign-in page ("This account is not registered here") instead of looping. A 401 from the API ends an OIDC session and the sign-in page says "Your session has ended". In the desktop app the page first asks `auth_access_token` once more and sends the request again; a second 401, or no token, ends the session in the window only, without `auth_sign_out`, so only signing out or switching servers revokes the refresh token. In the browser a renewal ends the session only when the provider answers with an OAuth error that means the grant is gone (`invalid_grant`, `login_required` and the like); when the provider does not answer, the session stays and the page says the provider cannot be reached. Only a 401 does: a 503 (the API could not load the provider's signing keys) or no answer at all, even right after signing in, keeps the session, and each page shows the error with Try again. The status alone decides, since CORS does not expose `WWW-Authenticate`. In the desktop app, when the provider cannot be reached to renew a token (`provider_unreachable`), the session is kept in Rust and the sign-in page offers Try again.
+
+## 2.3 The desktop app
+
+The desktop app runs this application in the Tauri shell and calls native code only through `src/desktop/bridge.ts`, which mirrors [Desktop Application](desktop.md) §2–3. The Tauri implementation (`src/desktop/tauri.ts`) is loaded only by the desktop build; tests use a fake (`src/test/fakeBridge.ts`).
+
+| Feature | Behaviour |
+|---|---|
+| Import | "Choose files" on the Library page opens the native chooser; File > Import PDFs… imports into the open workspace, or asks which one; files dropped on the window show a full-window drop area and are imported into the open workspace. Each file is read once from its handle and uploaded with the same call as in the browser. Refused files are listed by name and reason; a person without the right to add papers is told so and the handles are discarded. Imports belong to the signed-in identity: when it changes (sign-out, a refused session, another server) waiting files are dropped, and every handle that will not be read (a cancelled choice, an empty file, a drop on the Connect page or before sign-in, files picked after signing out) is given back with `import_discard` |
+| Notifications | When an ingestion job or research run the app follows finishes (completed, failed, needs review), once per change and never for what was already finished when first seen. Followed means: in any query the app holds, or a streamed answer. Rust shows them only while the window is in the background |
+| Updates | A found update shows a card with its notes and "Restart to update" (download progress, signature errors explained); Help > Check for updates says "You're up to date" or shows the card |
+| Help | About (version, system, server), Copy diagnostics (a redacted report to the clipboard, or shown to copy by hand), Switch server (asks first, then restarts on the Connect page) |
+| Recovery | After an unclean exit a notice offers Copy diagnostics, once. The page last shown for the server is reopened at start (`localStorage`, `ri.lastRoute:<origin>`; pages of the app only, never sign-in, the sign-in callback or the test benches) |
+| Errors | Uncaught errors go to the app log through `log_event`, redacted (no tokens, codes or e-mail addresses) and at most 10 a minute |
 
 ## 3. State
 
@@ -95,7 +131,8 @@ Shared states look the same everywhere: a spinner or skeleton while loading, a `
 |---|---|
 | Records from the API | TanStack Query cache, keyed by workspace (`["w", workspaceId, …]`) |
 | Shareable view context (page, span, tab, metric, reference, node) | The URL |
-| Sign-in subject | `localStorage` (`ri.devSubject`); the whole query cache is cleared when it changes, so nothing read as one person is shown to the next |
+| Signed-in identity | Development sign-in: `localStorage` (`ri.devSubject` in the browser, `ri.devSubject:<origin>` in the desktop app, so another server never inherits the subject). OIDC in the browser: session storage (`oidc-client-ts`). Desktop OIDC: Rust (refresh token in the OS credential store), the access token in memory. The whole query cache is cleared when the identity changes, so nothing read as one person is shown to the next |
+| Server (desktop app) | Rust, in the app's configuration directory; the last page per server in `localStorage` (`ri.lastRoute:<origin>`) |
 | Colour theme (light, dark or the system's) | `localStorage` (`ri.theme`), applied to `<html>` before the first paint by `public/theme-init.js` |
 | Form drafts, open panels | Component state |
 
@@ -237,6 +274,10 @@ Relationships now carry `subject_label` and `object_label`, resolved in batches,
 | `src/test/journeyE.test.tsx` | A gap analysis showing its scope and limitations before the candidates, a draft from a gap labelled as a system draft, the hypothesis workbench (coverage, counter-evidence, criteria, checklist, comparable baselines), submit blocked until the checklist is complete, a rejection that needs a reason, the status filter, a viewer offered no action, writing a draft, adding a claim read from a paper as evidence, the version sent with every addition and removal, a stale version refused with 409 for an addition and a removal, then sent again after loading the current version; the counter-evidence section of an answer (found, none found, failed, not run) and its export |
 | `src/test/journeyMap.test.tsx`, `src/features/map/*.test.ts` | The research map: a link's statements and quotes with "Open in PDF" at the span, the semantic caption, no remount on selection, table selection, the WebGL fallback, progressive loading, an unbuilt graph; its pure modules ([Research Map](visualization.md) §8) |
 | `src/test/themes.test.tsx` | The theme index with its build state, stale and failed builds, rebuilding by role, a theme as a guide with evidence links; reported results, paths and themes in an answer; search with chosen paths and what routing would add |
+| `src/test/server.test.tsx` | The server check: the Connect page and its refused addresses, an unreachable server with Retry and Change server, an unsupported API version (desktop and browser), an app too old with update and install, an address that is not this API |
+| `src/test/browserSignIn.test.tsx` | OIDC in the browser against a stand-in for `oidc-client-ts`: the sign-in request built from the server's settings, the callback with bearer tokens, a return address outside the app refused, an unregistered account, a callback that cannot finish, a refused token ending the session, sign-out at the provider |
+| `src/test/desktopSignIn.test.tsx` | OIDC in the desktop app against the fake bridge: sign-in through the system browser and bearer tokens, a kept session restored, each error code, Cancel, a refused token, an unregistered account, the provider away and Try again, no credential store, the account in the user menu |
+| `src/test/desktopFeatures.test.tsx`, `src/desktop/desktop.test.ts` | Import by chooser, menu (with the workspace question) and drop, refused files and missing rights; notifications only on observed changes; the update card and install, up to date; About, diagnostics, switch server, sign-out from the menu; the crash notice once; the last page reopened; redacted error forwarding; version comparison, redaction, token claims, the notifier and the import queue |
 | `src/lib/export.test.ts`, `src/features/reader/geometry.test.ts` | Export formats and escaping, the counter-evidence section of the answer export; span geometry |
 | `backend/tests/integration/test_workspace_api.py` | The API additions of §7 against PostgreSQL |
 | `backend/tests/unit/domain/test_comparability.py` | The comparability rules |
@@ -253,4 +294,5 @@ The page tests render the whole application against a fake API (`src/test/fakeAp
 | Import by DOI or arXiv identifier | Papers are added by PDF upload only | Open |
 | Themes are browsed as lists | The Themes pages list communities; the research map's galaxy view groups nodes by them but does not open a theme's report | A link from a galaxy group to its theme page |
 | pdf.js has no standard font data or image decoders configured | Pages that rely on non-embedded standard fonts are drawn with fallback fonts; JPEG 2000 images may not show | Ship pdf.js's font and decoder files with the app |
-| Development sign-in only | The web app sends `X-Dev-Subject`; deployments need the identity provider sign-in | M10 |
+| OIDC sessions are not shared between tabs | Each browser tab signs in on its own (tokens are in session storage) | Open |
+| A desktop import is held in memory while it uploads | Each PDF is read whole from its handle, then sent; the app's import size limit bounds it | A streamed upload |

@@ -134,9 +134,9 @@ export function ThemeMenu() {
 }
 
 function UserMenu() {
-  const { subject, signOut } = useSession();
+  const { account, signOut } = useSession();
   const me = useMe();
-  const name = me.data?.display_name ?? subject ?? "";
+  const name = me.data?.display_name ?? account ?? "";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -153,7 +153,7 @@ function UserMenu() {
           <Avatar name={name} className="size-8" />
           <div className="min-w-0">
             <p className="m-0 truncate text-sm font-medium text-fg">{name}</p>
-            <p className="m-0 truncate text-xs text-fg-subtle">{subject}</p>
+            {account ? <p className="m-0 truncate text-xs text-fg-subtle">{account}</p> : null}
           </div>
         </div>
         {me.data?.roles.length ? (

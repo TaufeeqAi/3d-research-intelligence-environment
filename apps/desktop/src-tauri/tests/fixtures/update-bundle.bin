@@ -1,0 +1,2 @@
+Research Intelligence update bundle fixture.
+The updater signature tests flip one byte of this file and expect the signature to fail.

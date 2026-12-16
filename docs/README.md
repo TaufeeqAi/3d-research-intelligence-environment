@@ -28,6 +28,7 @@ The documents in the first table are the **M0 charter** and are in **Proposed** 
 | [Research Intelligence](architecture/research-intelligence.md) | Conflict assessments with their rules, decisions and history, counter-evidence in answers and hypotheses, gap analysis, hypotheses with their requirements of review, template drafts and experiment proposals, the contradiction and hypothesis evaluations and what they were measured on (M7) |
 | [Web Research Workspace](architecture/web-workspace.md) | The research screens: journeys and what each screen covers, routes and state, the PDF reader and its highlights, streamed answers, the results comparison, accessibility and tests (M8) |
 | [Research Map](architecture/visualization.md) | The 3D and 2D research map: the scene read model, the galaxy, relations, timeline, semantic and evidence views and what their positions mean, how every link resolves to evidence, accessibility, rendering performance and how it was measured (M9) |
+| [Desktop Application](architecture/desktop.md) | The connected desktop app: start-up and server check, the app commands and events the web app calls, webview security, desktop sign-in, releases and updates, limits (M10) |
 | [Local Development Setup](development/local-setup.md) | Prerequisites, first run, everyday commands, how the pieces connect, troubleshooting |
 | [Backend README](../backend/README.md) | Backend layout, commands, configuration, sign-in, database roles |
 | [Desktop README](../apps/desktop/README.md) | Desktop shell commands, security model, icons |

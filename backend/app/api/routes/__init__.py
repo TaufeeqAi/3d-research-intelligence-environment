@@ -13,11 +13,13 @@ from app.api.routes import (
     identity,
     ingestion,
     library,
+    meta,
     research,
 )
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(health.router)
+api_router.include_router(meta.router)
 api_router.include_router(identity.router)
 api_router.include_router(library.router)
 api_router.include_router(claims.router)

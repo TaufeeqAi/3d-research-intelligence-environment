@@ -10,6 +10,11 @@ export type ReadinessResponse = components["schemas"]["ReadinessResponse"];
 
 type Schemas = components["schemas"];
 export type Problem = Schemas["Problem"];
+// What a client reads before it signs in (ADR-029).
+export type ServerMeta = Schemas["ServerMeta"];
+export type SignInMethod = ServerMeta["sign_in"];
+export type OidcSignIn = Schemas["OidcSignIn"];
+export type DevelopmentSignIn = Schemas["DevelopmentSignIn"];
 export type Me = Schemas["Me"];
 export type Workspace = Schemas["Workspace"];
 export type WorkspaceOverview = Schemas["WorkspaceOverview"];
@@ -151,16 +156,36 @@ export interface ApiClientOptions {
    * The API refuses this header outside local, test and CI environments.
    */
   devSubject?: string;
+  /**
+   * OIDC sign-in: returns the current access token, sent as a bearer token on every request.
+   * Called per request so a token refreshed in the meantime is used; null sends none.
+   */
+  accessToken?: () => string | null | Promise<string | null>;
 }
 
 export const DEV_SUBJECT_HEADER = "X-Dev-Subject";
 
-export function createApiClient({ baseUrl, fetch, devSubject }: ApiClientOptions): ApiClient {
-  return createClient<paths>({
+export function createApiClient({
+  baseUrl,
+  fetch,
+  devSubject,
+  accessToken,
+}: ApiClientOptions): ApiClient {
+  const client = createClient<paths>({
     baseUrl,
     ...(fetch ? { fetch } : {}),
     ...(devSubject ? { headers: { [DEV_SUBJECT_HEADER]: devSubject } } : {}),
   });
+  if (accessToken) {
+    client.use({
+      async onRequest({ request }) {
+        const token = await accessToken();
+        if (token) request.headers.set("Authorization", `Bearer ${token}`);
+        return request;
+      },
+    });
+  }
+  return client;
 }
 
 /** One server-sent event: its name (``message`` when unnamed) and its data lines joined. */

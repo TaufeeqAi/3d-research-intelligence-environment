@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Server versions and sign-in method, read by clients before they sign in */
+        get: operations["getServerMeta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -3260,6 +3277,17 @@ export interface components {
             /** Experiment Proposal Id */
             experiment_proposal_id?: string | null;
         };
+        /**
+         * DevelopmentSignIn
+         * @description The caller names a registered user (local work and tests only).
+         */
+        DevelopmentSignIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "dev";
+        };
         /** DocumentAsset */
         DocumentAsset: {
             /**
@@ -4659,6 +4687,42 @@ export interface components {
             protocol?: string | null;
         };
         /**
+         * OidcSignIn
+         * @description Authorization code flow with PKCE against an OpenID provider.
+         */
+        OidcSignIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "oidc";
+            /**
+             * Issuer
+             * @description The provider. Clients read {issuer}/.well-known/openid-configuration.
+             */
+            issuer: string;
+            /**
+             * Web Client Id
+             * @description Public client for the web app.
+             */
+            web_client_id: string;
+            /**
+             * Desktop Client Id
+             * @description Public client for the desktop app.
+             */
+            desktop_client_id: string;
+            /**
+             * Scopes
+             * @description Scopes to request; always includes openid.
+             */
+            scopes: string[];
+            /**
+             * Audience
+             * @description Sent as the audience parameter of the authorization request when set.
+             */
+            audience?: string | null;
+        };
+        /**
          * Origin
          * @enum {string}
          */
@@ -5730,6 +5794,30 @@ export interface components {
             /** Z */
             z: number;
         };
+        /** ServerMeta */
+        ServerMeta: {
+            /** Service */
+            service: string;
+            /**
+             * Version
+             * @description Version of the server build.
+             */
+            version: string;
+            /**
+             * Api Version
+             * @description Major version of the API, e.g. '1' for /api/v1.
+             */
+            api_version: string;
+            /**
+             * Min Desktop Version
+             * @description The oldest desktop app version this server works with.
+             */
+            min_desktop_version: string;
+            /** Environment */
+            environment: string;
+            /** Sign In */
+            sign_in: components["schemas"]["DevelopmentSignIn"] | components["schemas"]["OidcSignIn"];
+        };
         /**
          * SpanKind
          * @enum {string}
@@ -6046,6 +6134,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
+    getServerMeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerMeta"];
                 };
             };
         };

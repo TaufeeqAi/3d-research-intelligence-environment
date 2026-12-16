@@ -29,6 +29,7 @@ import { SearchPanel } from "./features/projects/SearchPanel";
 import { EvidenceRedirect, ReaderPage } from "./features/reader/ReaderPage";
 import { ReviewPage } from "./features/review/ReviewPage";
 import { AiSettingsPage } from "./features/settings/AiSettingsPage";
+import { AuthCallbackPage } from "./features/signin/AuthCallbackPage";
 import { SignInPage } from "./features/signin/SignInPage";
 import { SystemPage } from "./features/system/SystemPage";
 import { ThemePage } from "./features/themes/ThemePage";
@@ -74,6 +75,7 @@ export function App() {
       <Route path="/lab/scene" element={<SceneLabRoute />} />
       <Route element={<AppShell />}>
         <Route path="/sign-in" element={<SignInPage />} />
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
         <Route path="/system" element={<SystemPage />} />
         <Route element={<RequireSession />}>
           <Route index element={<HomePage />} />

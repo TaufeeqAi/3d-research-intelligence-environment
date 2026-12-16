@@ -23,6 +23,7 @@ from app.application.graphrag.indexer import GraphRagIndexer, GraphRagSettings
 from app.application.graphrag.service import GraphRagService
 from app.application.ingestion.pipeline import IngestionPipeline, PipelineSettings
 from app.application.ports import (
+    AccessTokenVerifier,
     BlobStore,
     ChunkIndex,
     CommunityReporter,
@@ -374,6 +375,26 @@ class ModelStack:
     # The adapters each workspace uses; pass to the stacks above.
     models: TaskModels
     settings: AiSettingsService
+
+
+def access_token_verifier(settings: Settings) -> AccessTokenVerifier | None:
+    """The bearer token check of RESEARCH_AUTH_MODE=oidc (ADR-029); None in development mode.
+
+    The provider is contacted on the first request that carries a token, not at start, so the
+    API starts even while the provider is unreachable.
+    """
+    if settings.auth_mode != "oidc":
+        return None
+    from app.infrastructure.identity.oidc import OidcAccessTokenVerifier, ProviderKeys
+
+    issuer, audience = settings.oidc_issuer, settings.oidc_audience
+    if not issuer or not audience:
+        raise ValueError("RESEARCH_AUTH_MODE=oidc needs RESEARCH_OIDC_ISSUER and _AUDIENCE")
+    return OidcAccessTokenVerifier(
+        ProviderKeys(issuer),
+        audience=audience,
+        clock_skew_seconds=settings.oidc_clock_skew_seconds,
+    )
 
 
 def credential_cipher(settings: Settings) -> CredentialCipher:

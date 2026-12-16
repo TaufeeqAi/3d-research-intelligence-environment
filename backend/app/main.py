@@ -23,6 +23,7 @@ from app.application.library.documents import DocumentService
 from app.application.library.service import LibraryService
 from app.application.system.readiness import CallableProbe, ReadinessService
 from app.composition import (
+    access_token_verifier,
     analysis_stack,
     blob_store_factory,
     graph_stack,
@@ -46,18 +47,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     tracer_provider = configure_tracing(settings)
     logger = get_logger(__name__)
 
-    if settings.auth_mode != "dev":
-        raise NotImplementedError(
-            "OIDC sign-in is not implemented yet; only RESEARCH_AUTH_MODE=dev can start, and "
-            "that mode is refused in staging and production"
-        )
-
     database = Database(settings.database_url, pool_size=settings.database_pool_size)
     units_of_work = PostgresUnitOfWorkFactory(database.engine)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        logger.info("app.started", environment=settings.environment, version=__version__)
+        logger.info(
+            "app.started",
+            environment=settings.environment,
+            version=__version__,
+            auth_mode=settings.auth_mode,
+        )
         yield
         database.dispose()
         shutdown_tracing()
@@ -73,7 +73,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.database = database
-    app.state.identity = IdentityService(PostgresPrincipalDirectory(database.engine), units_of_work)
+    app.state.identity = IdentityService(
+        PostgresPrincipalDirectory(database.engine),
+        units_of_work,
+        tokens=access_token_verifier(settings),
+    )
     app.state.library = LibraryService(units_of_work)
     app.state.claims = ClaimService(units_of_work)
     stores = blob_store_factory(settings)

@@ -101,15 +101,24 @@ jobs:
         run: git diff --exit-code -- packages/contracts packages/api-client/src/generated
 
   desktop:
-    name: Desktop shell (fmt, clippy, build)
-    runs-on: ubuntu-latest
+    name: Desktop app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        # Bash on every runner, so a failing command in a multi-line step fails the step.
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - name: System libraries for Tauri on Linux
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-            librsvg2-dev libxdo-dev libssl-dev build-essential
+            librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev build-essential
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -122,13 +131,101 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Native permissions match the permission register
+        run: pnpm desktop:check-permissions
       - name: Build the web assets embedded in the desktop binary
         run: pnpm --filter @research/web build:desktop
-      - working-directory: apps/desktop/src-tauri
+      - name: Format
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop/src-tauri
+        run: cargo fmt --check
+      - name: Lint (release and end-to-end builds)
+        working-directory: apps/desktop/src-tauri
         run: |
-          cargo fmt --check
-          cargo clippy --locked -- -D warnings
-          cargo build --locked
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo clippy --locked --all-targets --features e2e -- -D warnings
+      - name: Test
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked
+      - name: Build
+        working-directory: apps/desktop/src-tauri
+        run: cargo build --locked
+
+  desktop-e2e:
+    # The real app, driven through tauri-driver against a stub API that answers by the API
+    # contract (apps/desktop/e2e). WebDriver exists for WebKitGTK and WebView2 only, so macOS
+    # gets a start check instead.
+    name: Desktop end-to-end (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22.04: WebKitGTK's sandbox needs unprivileged user namespaces, which later Ubuntu
+        # images restrict.
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: System libraries, WebKitWebDriver and a virtual display on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev build-essential \
+            webkit2gtk-driver xvfb dbus-x11
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: e2e
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the app under test (debug, web app embedded, e2e feature)
+        run: pnpm --filter @research/desktop e2e:build
+      - name: Install tauri-driver
+        if: runner.os != 'macOS'
+        run: cargo install tauri-driver --locked
+      - name: msedgedriver for the installed WebView2 runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $keys = @(
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+            'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          )
+          $version = $keys | Where-Object { Test-Path $_ } |
+            ForEach-Object { (Get-ItemProperty -Path $_).pv } | Select-Object -First 1
+          if (-not $version) { throw 'The WebView2 runtime is not installed' }
+          Write-Host "WebView2 runtime $version"
+          $zip = Join-Path $env:RUNNER_TEMP 'edgedriver.zip'
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile $zip
+          $folder = Join-Path $env:RUNNER_TEMP 'edgedriver'
+          Expand-Archive $zip -DestinationPath $folder -Force
+          "TAURI_NATIVE_DRIVER=$(Join-Path $folder 'msedgedriver.exe')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: End-to-end journeys (Linux)
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" pnpm desktop:e2e
+      - name: End-to-end journeys (Windows)
+        if: runner.os == 'Windows'
+        run: pnpm desktop:e2e
+      - name: Start check (macOS)
+        if: runner.os == 'macOS'
+        run: pnpm --filter @research/desktop e2e:start-check
+      - name: Keep the app and driver logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-e2e-${{ matrix.os }}
+          path: apps/desktop/e2e/.output/
+          if-no-files-found: ignore
+          retention-days: 7
 
   infrastructure:
     name: Infrastructure (compose config, API image)

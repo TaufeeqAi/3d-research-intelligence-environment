@@ -4,7 +4,7 @@ from typing import Annotated, cast
 
 import structlog
 from fastapi import Depends, Request
-from fastapi.security import APIKeyHeader
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 
 from app.application.ai.service import AiSettingsService
 from app.application.analysis.conflicts import ConflictService
@@ -30,13 +30,19 @@ from app.domain.identity.models import Principal
 DEV_SUBJECT_HEADER = "X-Dev-Subject"
 DEV_ISSUER = "dev"
 
-# Development sign-in: the header names a registered user. It exists so the platform can be
-# exercised before the OIDC integration is built, and the application refuses to start with it
-# outside local, test and CI environments (see Settings).
+# Development sign-in (RESEARCH_AUTH_MODE=dev): the header names a registered user. It is for
+# local work and automated tests, and the settings refuse it in staging and production.
 _dev_subject = APIKeyHeader(
     name=DEV_SUBJECT_HEADER,
     scheme_name="DevelopmentIdentity",
     description="Development only. The external subject of a registered user.",
+    auto_error=False,
+)
+# OIDC sign-in (RESEARCH_AUTH_MODE=oidc, ADR-029): an access token from the configured
+# provider. Each mode ignores the other's credential.
+_bearer = HTTPBearer(
+    scheme_name="OidcAccessToken",
+    description="An access token issued by the server's OpenID provider (GET /api/v1/meta).",
     auto_error=False,
 )
 
@@ -117,12 +123,20 @@ IdentityDep = Annotated[IdentityService, Depends(get_identity_service)]
 
 
 def get_principal(
-    identity: IdentityDep, subject: Annotated[str | None, Depends(_dev_subject)]
+    identity: IdentityDep,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    subject: Annotated[str | None, Depends(_dev_subject)],
+    bearer: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> Principal:
     """The authenticated caller. Tenant and user always come from here, never from the request."""
-    if not subject:
-        raise UnauthenticatedError("credentials are required")
-    principal = identity.authenticate(DEV_ISSUER, subject)
+    if settings.auth_mode == "oidc":
+        if bearer is None:
+            raise UnauthenticatedError("credentials are required")
+        principal = identity.authenticate_token(bearer.credentials)
+    else:
+        if not subject:
+            raise UnauthenticatedError("credentials are required")
+        principal = identity.authenticate(DEV_ISSUER, subject)
     structlog.contextvars.bind_contextvars(
         tenant_id=str(principal.tenant_id), user_id=str(principal.user_id)
     )

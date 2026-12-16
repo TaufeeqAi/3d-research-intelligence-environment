@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:desktop": "vite --mode desktop",
     "build": "vite build",
     "build:desktop": "vite build --mode desktop",
     "preview": "vite preview",
@@ -18,8 +19,10 @@
     "@research/state": "workspace:*",
     "@research/ui": "workspace:*",
     "@tanstack/react-query": "^5.108.6",
+    "@tauri-apps/api": "~2.13.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.91.0",
+    "oidc-client-ts": "^3.5.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
