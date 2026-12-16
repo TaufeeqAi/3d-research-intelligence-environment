@@ -23,7 +23,7 @@
     "@react-three/postprocessing": "^3.2.2",
     "postprocessing": "^6.39.6",
     "three": "^0.187.0",
-    "troika-three-text": "^0.52.5"
+    "troika-three-text": "^0.54.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",
