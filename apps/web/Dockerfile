@@ -9,7 +9,7 @@
 #   docker build -f apps/web/Dockerfile --build-context site=apps/web/dist -t research-web .
 #
 # Base images are pinned by digest; Dependabot proposes new ones.
-FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 
 WORKDIR /src
 RUN corepack enable
