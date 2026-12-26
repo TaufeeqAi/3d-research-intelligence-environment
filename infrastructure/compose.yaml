@@ -92,7 +92,7 @@ services:
   # http://127.0.0.1:8080/realms/research whichever address the request came through.
   identity:
     profiles: ["identity"]
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.4-2
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
