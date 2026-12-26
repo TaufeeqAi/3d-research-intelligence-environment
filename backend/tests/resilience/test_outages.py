@@ -73,6 +73,8 @@ def _assert_health(installation: Installation, down: str, *, ready: bool = False
     health, seconds = _timed(lambda: installation.client.get("/api/v1/health"))
     assert (health.status_code, health.json()["status"]) == (200, "ok")
     assert seconds < 1
+    # The answer from before the outage may be given again for a second.
+    until("the outage is noticed", lambda: installation.ready()[down] != "ok", 6)
     readiness, seconds = _timed(lambda: installation.client.get("/api/v1/health/ready"))
     assert readiness.status_code == (200 if ready else 503)
     assert seconds < 5
@@ -137,8 +139,6 @@ def test_a_database_that_hangs_does_not_hang_the_health_checks(
     """It accepts connections and never answers, as behind a broken disk."""
     installation.postgres.freeze()
     try:
-        # The answer from before may be given again for a second.
-        until("the outage is noticed", lambda: installation.ready()["database"] != "ok", 6)
         for _ in range(4):
             _assert_health(installation, "database")
     finally:

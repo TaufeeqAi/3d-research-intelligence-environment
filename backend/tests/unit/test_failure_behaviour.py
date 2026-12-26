@@ -7,7 +7,6 @@ with the errors the drivers raise. Real services are stopped in tests/resilience
 import asyncio
 import errno
 import http.server
-import re
 import socket
 import threading
 import time
