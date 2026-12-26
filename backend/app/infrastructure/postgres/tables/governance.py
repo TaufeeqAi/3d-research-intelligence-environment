@@ -173,7 +173,10 @@ audit_events = define(
     Column("request_id", Text),
     jsonb("before_summary"),
     jsonb("after_summary"),
+    # The API token a program acted with for this person (ADR-035). NULL: the person did it.
+    Column("api_token_id", Uuid),
     CheckConstraint("(actor_kind = 'user') = (actor_id IS NOT NULL)", name="user_actor_has_id"),
+    CheckConstraint("api_token_id IS NULL OR actor_kind = 'user'", name="token_acts_for_a_person"),
     Index("ix_audit_events_object", "tenant_id", "object_type", "object_id"),
     Index("ix_audit_events_created_at", "tenant_id", "created_at"),
 )
@@ -194,6 +197,15 @@ outbox_events = define(
     timestamp("lease_expires_at"),
     # Earliest time of the next delivery attempt after a failure.
     timestamp("available_at"),
+    # Set when no attempt could deliver the event: it is not handed out again and does not hold
+    # back later events of its aggregate, until it is queued again.
+    timestamp("failed_at"),
+    CheckConstraint("failed_at IS NULL OR processed_at IS NULL", name="failed_not_processed"),
+    Index(
+        "ix_outbox_events_failed",
+        "failed_at",
+        postgresql_where=text("failed_at IS NOT NULL"),
+    ),
     Index(
         "ix_outbox_events_pending",
         "created_at",

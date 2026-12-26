@@ -11,7 +11,16 @@ import {
   type Column,
 } from "@research/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronLeft, ChevronRight, CircleAlert, Inbox, RotateCcw, X } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  EyeOff,
+  Inbox,
+  RotateCcw,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
@@ -28,6 +37,7 @@ import {
   jobError,
 } from "../../lib/format";
 import { useCan, useVersionNames } from "../../lib/hooks";
+import { visibilityNotes } from "../../lib/visibility";
 import { paths } from "../../routes";
 import { useApi } from "../../session";
 
@@ -253,14 +263,26 @@ function JobDetails({ job }: { job: IngestionJob }) {
       <p className="m-0 text-[0.8125rem] text-fg">
         Stopped before storing its items; a reviewer can let it continue.
         {error ? <span className="text-fg-muted"> {error}</span> : null}
+        <VisibilityNotes job={job} />
       </p>
     );
   }
   return (
     <span className="text-[0.8125rem] text-fg-subtle">
       {job.finished_at ? `Finished ${formatRelative(job.finished_at)}` : "—"}
+      <VisibilityNotes job={job} />
     </span>
   );
+}
+
+/** Text of the file that its pages do not show, or show only as a picture. */
+function VisibilityNotes({ job }: { job: IngestionJob }) {
+  return visibilityNotes(job).map((note) => (
+    <span key={note} className="mt-1 flex items-start gap-1.5 text-warning">
+      <EyeOff aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+      <span className="min-w-0 break-words">{note}</span>
+    </span>
+  ));
 }
 
 const ACTION_DONE: Record<JobAction, string> = {

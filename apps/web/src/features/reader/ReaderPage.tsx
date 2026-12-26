@@ -33,6 +33,7 @@ import { QueryState } from "../../components/QueryState";
 import { errorMessage, unwrap } from "../../lib/api";
 import { humanize, VERIFICATION } from "../../lib/format";
 import { useVersionNames } from "../../lib/hooks";
+import { isOverImage, OVER_IMAGE_WARNING, SPAN_NOTICE } from "../../lib/visibility";
 import { paths } from "../../routes";
 import { useApi } from "../../session";
 import { boxesOnPage } from "./geometry";
@@ -284,6 +285,8 @@ export function ReaderPage() {
               <SpanDetails
                 span={found.span}
                 rules={found.rules}
+                // A server older than this app does not send them.
+                notices={found.notices ?? []}
                 resolved={found.resolved}
                 onShow={() => goTo(found.span.page_start)}
               />
@@ -318,6 +321,11 @@ export function ReaderPage() {
                       {span ? (
                         <>
                           <blockquote className={QUOTE}>{span.exact_text}</blockquote>
+                          {isOverImage(link.verification_details) ? (
+                            <Notice tone="warning" className="px-3 py-2 text-xs">
+                              {OVER_IMAGE_WARNING}
+                            </Notice>
+                          ) : null}
                           <Button
                             size="sm"
                             className="justify-self-start"
@@ -428,11 +436,13 @@ function SectionList({
 function SpanDetails({
   span,
   rules,
+  notices,
   resolved,
   onShow,
 }: {
   span: EvidenceSpan;
   rules: { rule: string; passed: boolean; reason?: string | null }[];
+  notices: readonly string[];
   resolved: boolean;
   onShow: () => void;
 }) {
@@ -447,6 +457,11 @@ function SpanDetails({
       <p className="m-0 text-xs text-fg-subtle">
         <span className="capitalize">{humanize(span.span_kind)}</span> on {pages}
       </p>
+      {notices.map((notice) => (
+        <Notice key={notice} tone="warning" className="px-3 py-2 text-xs">
+          {SPAN_NOTICE[notice] ?? humanize(notice)}
+        </Notice>
+      ))}
       <Button size="sm" className="justify-self-start" onClick={onShow}>
         <Crosshair />
         Show on {pages}

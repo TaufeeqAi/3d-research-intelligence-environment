@@ -8,7 +8,8 @@ key that is not in the cache (the provider rotated its keys), at most once per
 
 A token is accepted only when it is signed with an asymmetric algorithm by one of those keys,
 was issued by the configured provider for this API's audience, is within its validity period
-(with a small clock tolerance) and names a subject. Tokens are never logged.
+(with a small clock tolerance), names a subject and does not say that it is another kind of
+token. Tokens are never logged.
 """
 
 import json
@@ -17,6 +18,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -24,6 +26,7 @@ import jwt
 
 from app.application.ports import VerifiedIdentity
 from app.core.logging import get_logger
+from app.core.redaction import describe_exception
 from app.domain.common.errors import UnauthenticatedError, UnavailableError
 
 logger = get_logger(__name__)
@@ -40,6 +43,15 @@ SIGNING_KEY_TYPES = frozenset({"RSA", "EC", "OKP"})
 # Real access tokens are a few kilobytes; anything far larger is refused before parsing.
 MAX_TOKEN_LENGTH = 16 * 1024
 MAX_SUBJECT_LENGTH = 255
+# What the ``typ`` header of an access token may be (RFC 9068, RFC 7519). Other kinds of token
+# name themselves there: "logout+jwt", "secevent+jwt".
+ACCESS_TOKEN_TYPES = frozenset({"jwt", "at+jwt", "application/at+jwt"})
+# Claims in which some providers name the kind of token, with what they put into an access
+# token: Keycloak ("ID", "Refresh", "Logout", ... in others) and Amazon Cognito ("id").
+KIND_CLAIMS = {"typ": "bearer", "token_use": "access"}
+# Claims that only ID tokens (OpenID Connect Core 1.0, 3.1.3.6 and 3.3.2.11) and event tokens
+# (RFC 8417) carry.
+FOREIGN_CLAIMS = frozenset({"at_hash", "c_hash", "events"})
 
 JsonFetcher = Callable[[str], Mapping[str, Any]]
 
@@ -158,7 +170,9 @@ class ProviderKeys:
             try:
                 issuer, keys = self._load()
             except (FetchError, ValueError) as error:
-                logger.warning("auth.provider_keys_unavailable", error=str(error))
+                logger.warning(
+                    "auth.provider_keys_unavailable", error_type=describe_exception(error)
+                )
                 return
             with self._state:
                 self._issuer = issuer
@@ -257,17 +271,56 @@ class OidcAccessTokenVerifier:
             # For example an RSA key shorter than 2048 bits.
             raise _refused("weak_key", kid=key_id) from None
         except jwt.PyJWTError as error:
-            raise _refused("invalid", error=type(error).__name__) from None
+            raise _refused("invalid", error_type=type(error).__name__) from None
 
+        other_kind = _other_kind(header, claims)
+        if other_kind is not None:
+            raise _refused("not_an_access_token", because=other_kind)
         subject = claims.get("sub")
         if not isinstance(subject, str) or not subject or len(subject) > MAX_SUBJECT_LENGTH:
             raise _refused("bad_subject")
         return VerifiedIdentity(
             issuer=claims["iss"],
             subject=subject,
+            session_started_at=_session_start(claims),
             email=_text(claims.get("email")),
             name=_text(claims.get("name")),
         )
+
+
+def _other_kind(header: Mapping[str, Any], claims: Mapping[str, Any]) -> str | None:
+    """Why this is not an access token, or None.
+
+    A provider signs its ID tokens with the same keys, for the same person. They are kept in
+    browsers and passed around as proof of who signed in, not of what a client may do. The
+    audience keeps them out as long as the provider does not add this API to it; a provider
+    set up to do that by mistake must not turn every ID token into a key to the API.
+    """
+    kind = header.get("typ")
+    if kind is not None and str(kind).lower() not in ACCESS_TOKEN_TYPES:
+        return "typ header"
+    for claim, expected in KIND_CLAIMS.items():
+        if claim in claims and str(claims[claim]).lower() != expected:
+            return claim
+    return next((claim for claim in sorted(FOREIGN_CLAIMS) if claim in claims), None)
+
+
+def _session_start(claims: Mapping[str, Any]) -> datetime:
+    """When the person signed in, or the closest the token tells.
+
+    A provider that sends ``auth_time`` keeps it when a session is renewed, so a refresh token
+    that was issued before the sessions were ended does not lead around that. Without it only
+    the issue time is known, and a renewed token looks like a new sign-in. Some providers send
+    0 when they do not know the time.
+    """
+    times = [claims["iat"]]
+    authenticated = claims.get("auth_time")
+    if authenticated:
+        times.append(authenticated)
+    try:
+        return datetime.fromtimestamp(min(float(value) for value in times), UTC)
+    except TypeError, ValueError, OverflowError, OSError:
+        raise _refused("bad_time") from None
 
 
 def _unavailable() -> UnavailableError:

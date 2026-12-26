@@ -71,6 +71,12 @@ _STATUS_MESSAGES: dict[int, str] = {
 
 def status_failure(status: int, request_id: str | None) -> IngestionFailure:
     """A provider answered with an error status. The SDK has already retried transient ones."""
+    if status < 400:  # the answer had started when the provider reported an error in it
+        return IngestionFailure(
+            FailureClass.PROVIDER_ERROR,
+            "the model provider reported an error while answering",
+            request_id=request_id,
+        )
     message = _STATUS_MESSAGES.get(status)
     text = f"{message} ({status})" if message else f"the model provider returned {status}"
     return IngestionFailure(FailureClass.PROVIDER_ERROR, text, request_id=request_id)
@@ -82,6 +88,15 @@ def timeout_failure() -> IngestionFailure:
 
 def unreachable_failure() -> IngestionFailure:
     return IngestionFailure(FailureClass.PROVIDER_ERROR, "the model provider could not be reached")
+
+
+def unreadable_failure() -> IngestionFailure:
+    """The provider answered with something that is not an answer of its API: an error page of
+    a proxy, a cut-off body, JSON of another shape. Unlike a reply that does not match the
+    requested schema, this says nothing about the model, and another attempt may work."""
+    return IngestionFailure(
+        FailureClass.PROVIDER_ERROR, "the model provider sent an answer that cannot be read"
+    )
 
 
 def prompt_name(provider: ProviderId, base: str) -> str:

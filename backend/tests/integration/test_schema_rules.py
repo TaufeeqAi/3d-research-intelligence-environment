@@ -166,9 +166,10 @@ def test_the_application_role_cannot_write_into_another_tenant(
 def test_the_application_role_cannot_create_tenants(alpha: Lab, app_engine: Engine) -> None:
     statement = text("INSERT INTO tenants (name, slug) VALUES ('Rogue', 'rogue')")
 
-    with pytest.raises(ProgrammingError, match="row-level security"), app_engine.begin() as c:
+    # Refused by privilege since migration 0011, before the policy is even asked.
+    with pytest.raises(ProgrammingError, match="permission denied"), app_engine.begin() as c:
         c.execute(statement)
-    with pytest.raises(ProgrammingError, match="row-level security"), work(app_engine, alpha) as c:
+    with pytest.raises(ProgrammingError, match="permission denied"), work(app_engine, alpha) as c:
         c.execute(statement)
 
 

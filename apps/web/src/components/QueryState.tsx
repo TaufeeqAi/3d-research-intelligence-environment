@@ -3,6 +3,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { ApiError, errorMessage } from "../lib/api";
+import { waitBeforeRetry } from "../lib/waiting";
 
 interface QueryStateProps<T> {
   query: UseQueryResult<T>;
@@ -20,7 +21,9 @@ export function QueryState<T>({ query, what, children }: QueryStateProps<T>) {
         aria-busy="true"
       >
         <Spinner />
-        Loading {what}…
+        {waitBeforeRetry(query.failureReason) === null
+          ? `Loading ${what}…`
+          : `${errorMessage(query.failureReason)} This page tries again by itself.`}
       </p>
     );
   }

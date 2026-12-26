@@ -1214,7 +1214,14 @@ class HypothesisService:
         )
         uow.analysis.add_proposal(proposal)
 
-        entities = uow.extraction.get_entities({b.entity_id for b in data.baselines})
+        # Entities are looked up in the whole tenant; one of another workspace is not found.
+        entities = {
+            entity.id
+            for entity in uow.extraction.get_entities(
+                {b.entity_id for b in data.baselines}
+            ).values()
+            if entity.workspace_id == hypothesis.workspace_id
+        }
         results = {
             s.result_id: s
             for s in result_sides(

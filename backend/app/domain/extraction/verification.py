@@ -16,7 +16,7 @@ from typing import Literal
 
 from app.domain.common.numbers import NumericCheck, check_numbers
 from app.domain.common.text import normalize_text
-from app.domain.documents.locate import QuoteLocator, TextMatch
+from app.domain.documents.locate import QuoteLocator, TextMatch, with_page_notes
 from app.domain.documents.parsed import ParsedCell, ParsedDocument, ParsedTable
 from app.domain.extraction.schema import (
     ExtractedClaim,
@@ -214,7 +214,7 @@ class Verifier:
                     page_end=table.page,
                     table_ordinal=table.ordinal,
                     cell=cell,
-                    rules=(rule,),
+                    rules=with_page_notes(self._document, table.page, (rule,)),
                 )
                 item.checks.append(
                     EvidenceCheck(evidence, check_numbers(result.value_text, cell.text))

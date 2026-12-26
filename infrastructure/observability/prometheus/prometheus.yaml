@@ -1,0 +1,47 @@
+# Prometheus: fetches the metrics from the collector, keeps them for 30 days and evaluates the
+# alert rules. The retention period is set on the command line (infrastructure/
+# compose.observability.yaml).
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  # Where the links in the alerts lead.
+  external_labels:
+    grafana: ${GRAFANA_URL}
+    runbooks: ${RUNBOOK_URL}
+
+rule_files:
+  - /etc/prometheus/rules/*.yaml
+
+# Alerts are shown in Grafana. To have them sent to somebody, run an Alertmanager with the
+# receiver of your choice and name it here (docs/operations/observability.md).
+#
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # The metrics of the API, the workers, Qdrant and the disk, as the collector received them.
+  # The collector names the process each came from; keep that instead of the collector's address.
+  - job_name: telemetry
+    honor_labels: true
+    static_configs:
+      - targets: ["otel-collector:8889"]
+
+  # The monitoring stack watches itself.
+  - job_name: otel-collector
+    static_configs:
+      - targets: ["otel-collector:8888"]
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+  - job_name: tempo
+    static_configs:
+      - targets: ["tempo:3200"]
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+  - job_name: grafana
+    static_configs:
+      - targets: ["grafana:3000"]

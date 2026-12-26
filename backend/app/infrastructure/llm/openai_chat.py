@@ -24,6 +24,7 @@ from app.infrastructure.llm.chat import (
     status_failure,
     timeout_failure,
     unreachable_failure,
+    unreadable_failure,
 )
 
 REPLY_FORMAT = """Reply with exactly one JSON object and nothing else: no prose, no Markdown. \
@@ -146,6 +147,8 @@ class OpenAICompatibleChat:
                 raise openai_failure(error) from error
             except openai.OpenAIError as error:
                 raise openai_failure(error) from error
+            except ValueError as error:  # the body says it is JSON and is not
+                raise unreadable_failure() from error
         return self._reply(completion, schema)
 
     def _reply(self, completion: Any, schema: type[BaseModel]) -> ChatReply:
@@ -155,21 +158,20 @@ class OpenAICompatibleChat:
         model = str(getattr(completion, "model", None) or self._model)
         request_id = getattr(completion, "_request_id", None)
         choices = getattr(completion, "choices", None) or []
-        if not choices:
-            return ChatReply(
-                None, "other", input_tokens, output_tokens, model, request_id,
-                stop_detail="no reply",
-            )  # fmt: skip
-        choice = choices[0]
+        # The SDK does not check the shape of what it was sent, so this does.
+        choice = choices[0] if isinstance(choices, list) and choices else None
+        message = getattr(choice, "message", None)
+        if choice is None or message is None:
+            raise unreadable_failure()
         finish = choice.finish_reason
         stop: Stop = _STOPS.get(finish, "other")
-        if getattr(choice.message, "refusal", None):
+        if getattr(message, "refusal", None):
             stop = "refusal"
         parsed: BaseModel | None = None
         malformed = False
         if stop in ("end", "other"):
             try:
-                parsed = schema.model_validate_json(json_text(choice.message.content or ""))
+                parsed = schema.model_validate_json(json_text(message.content or ""))
             except ValidationError:
                 malformed = True
         return ChatReply(

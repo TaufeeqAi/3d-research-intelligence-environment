@@ -19,6 +19,7 @@ from sqlalchemy import Engine, text
 
 from app.application.ingestion.pipeline import IngestionPipeline, PipelineSettings
 from app.application.ports import Extractor, SupportVerifier
+from app.domain.ai.budget import TokenBudget
 from app.domain.documents.parsed import ParsedDocument
 from app.domain.extraction.contracts import (
     ExtractionOutcome,
@@ -48,7 +49,9 @@ class AlwaysSupported:
     def identity(self) -> VerifierIdentity:
         return VerifierIdentity("test:always-supported", "1")
 
-    def check(self, questions: Sequence[SupportQuestion]) -> list[SupportVerdict]:
+    def check(
+        self, questions: Sequence[SupportQuestion], *, budget: TokenBudget
+    ) -> list[SupportVerdict]:
         return [SupportVerdict(q.key, "supported", "stand-in") for q in questions]
 
 

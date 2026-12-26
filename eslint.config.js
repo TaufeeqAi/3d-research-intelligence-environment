@@ -32,7 +32,7 @@ export default defineConfig([
     rules: { "react-refresh/only-export-components": "off" },
   },
   {
-    files: ["scripts/**/*.mjs", "**/*.config.{js,ts}"],
+    files: ["scripts/**/*.mjs", "apps/web/scripts/**/*.mjs", "**/*.config.{js,ts}"],
     languageOptions: { globals: { ...globals.node } },
   },
 ]);

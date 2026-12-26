@@ -2,7 +2,7 @@ import { Notice, Spinner } from "@research/ui";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 
-import { NotRegisteredError } from "../../auth/common";
+import { NotRegisteredError, SessionEndedError } from "../../auth/common";
 import { AuthLayout } from "../../components/AuthLayout";
 import { paths } from "../../routes";
 import { useSession } from "../../session";
@@ -26,9 +26,10 @@ export function AuthCallbackPage() {
       },
       (error: unknown) => {
         if (!active) return;
-        // The sign-in page says which account is not registered.
-        if (error instanceof NotRegisteredError) navigate(paths.signIn(), { replace: true });
-        else setProblem(error instanceof Error ? error.message : "Signing in did not finish.");
+        // The sign-in page says which account is not registered, or that the session was ended.
+        if (error instanceof NotRegisteredError || error instanceof SessionEndedError) {
+          navigate(paths.signIn(), { replace: true });
+        } else setProblem(error instanceof Error ? error.message : "Signing in did not finish.");
       },
     );
     return () => {

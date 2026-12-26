@@ -6,6 +6,7 @@ import json
 import threading
 import time
 from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
@@ -17,7 +18,7 @@ from app.application.identity.service import IdentityService
 from app.application.ports import UnitOfWorkFactory, VerifiedIdentity
 from app.application.system.readiness import ReadinessService
 from app.core.config import Settings
-from app.domain.common.errors import UnauthenticatedError, UnavailableError
+from app.domain.common.errors import SessionEndedError, UnauthenticatedError, UnavailableError
 from app.domain.identity.models import Principal
 from app.domain.vocabulary import Role
 from app.infrastructure.identity.oidc import ProviderKeys
@@ -57,11 +58,46 @@ def refused(provider: FakeProvider, token: str, match: str = "not valid") -> Non
 
 
 def test_a_valid_token_names_its_issuer_and_subject(provider: FakeProvider) -> None:
-    identity = verifier_for(provider).verify(provider.token("alice"))
+    now = int(time.time())
+    identity = verifier_for(provider).verify(provider.token("alice", iat=now))
 
     assert identity == VerifiedIdentity(
-        issuer=ISSUER, subject="alice", email="alice@example.test", name="Alice Researcher"
+        issuer=ISSUER,
+        subject="alice",
+        session_started_at=datetime.fromtimestamp(now, UTC),
+        email="alice@example.test",
+        name="Alice Researcher",
     )
+
+
+@pytest.mark.parametrize(
+    ("signed_in", "started"),
+    [
+        # A renewed token: issued now, for a session that began an hour ago.
+        ({"auth_time": -3600}, -3600),
+        # The earlier of the two counts, whatever a provider sends.
+        ({"auth_time": 3600}, 0),
+        # What providers send when they do not know.
+        ({"auth_time": None}, 0),
+        ({}, 0),
+    ],
+)
+def test_a_session_starts_when_the_person_signed_in_and_not_when_it_is_renewed(
+    provider: FakeProvider, signed_in: dict[str, int | None], started: int
+) -> None:
+    now = int(time.time())
+    claims: dict[str, Any] = {k: now + v if v is not None else 0 for k, v in signed_in.items()}
+
+    identity = verifier_for(provider).verify(provider.token(iat=now, **claims))
+
+    assert identity.session_started_at == datetime.fromtimestamp(now + started, UTC)
+
+
+@pytest.mark.parametrize("value", ["soon", [1], -(10**30)])
+def test_a_token_with_an_unreadable_sign_in_time_is_refused(
+    provider: FakeProvider, value: object
+) -> None:
+    refused(provider, provider.token(auth_time=value))
 
 
 def test_elliptic_curve_signatures_are_accepted() -> None:
@@ -112,6 +148,44 @@ def test_a_token_from_another_issuer_is_refused(provider: FakeProvider) -> None:
 def test_a_token_for_another_audience_is_refused(provider: FakeProvider) -> None:
     # An ID token names the client as its audience; it must not pass as an access token.
     refused(provider, provider.token(aud="research-web"))
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        pytest.param({"at_hash": "x" * 22, "nonce": "n"}, id="ID token of any provider"),
+        pytest.param({"c_hash": "x" * 22}, id="ID token of the hybrid flow"),
+        pytest.param({"typ": "ID", "azp": "research-web"}, id="ID token of Keycloak"),
+        pytest.param({"typ": "Refresh"}, id="refresh token of Keycloak"),
+        pytest.param({"typ": "DPoP"}, id="token bound to a key the API does not check"),
+        pytest.param({"token_use": "id"}, id="ID token of Cognito"),
+        pytest.param({"events": {"http://schemas.openid.net/event/backchannel-logout": {}}},
+                     id="logout token"),
+        pytest.param({"headers": {"typ": "logout+jwt"}}, id="logout token named in its header"),
+    ],
+)  # fmt: skip
+def test_another_kind_of_token_is_refused_even_when_it_names_the_api(
+    provider: FakeProvider, kind: dict[str, Any]
+) -> None:
+    """Signed by the provider, for this person, with this API among its audiences: only its
+    kind is wrong. An ID token must not work as an access token."""
+    refused(provider, provider.token(aud=["research-web", AUDIENCE], **kind))
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        pytest.param({"typ": "Bearer", "azp": "research-web"}, id="Keycloak"),
+        pytest.param({"token_use": "access"}, id="Cognito"),
+        pytest.param({"headers": {"typ": "at+jwt"}}, id="RFC 9068"),
+        pytest.param({"headers": {"typ": None}}, id="no type"),
+        pytest.param({"nonce": "n", "scope": "openid"}, id="with the nonce some providers copy"),
+    ],
+)
+def test_the_access_tokens_of_common_providers_are_accepted(
+    provider: FakeProvider, kind: dict[str, Any]
+) -> None:
+    assert verifier_for(provider).verify(provider.token(**kind)).subject == "alice"
 
 
 def test_an_unsigned_token_is_refused(provider: FakeProvider) -> None:
@@ -326,6 +400,9 @@ ORGANIZATION_ID = UUID("019b0000-0000-7000-8000-0000000000cc")
 class Directory:
     """Registered identities: only (ISSUER, "alice") is a user."""
 
+    def __init__(self, sessions_valid_from: datetime | None = None) -> None:
+        self.sessions_valid_from = sessions_valid_from
+
     def resolve(self, issuer: str, subject: str) -> Principal | None:
         if (issuer, subject) != (ISSUER, "alice"):
             return None
@@ -334,6 +411,7 @@ class Directory:
             tenant_id=TENANT_ID,
             display_name="Alice Researcher",
             roles={ORGANIZATION_ID: Role.RESEARCHER},
+            sessions_valid_from=self.sessions_valid_from,
         )
 
 
@@ -415,6 +493,59 @@ def test_a_valid_token_for_an_unregistered_identity_is_refused(
     assert response.json()["detail"] == "this identity is not registered or is not active"
 
 
+def sign_in(provider: FakeProvider, ended: datetime | None, **token: Any) -> Principal:
+    service = IdentityService(
+        Directory(ended), cast(UnitOfWorkFactory, None), tokens=verifier_for(provider)
+    )
+    return service.authenticate_token(provider.token("alice", **token))
+
+
+def test_a_session_that_began_before_the_end_of_sessions_is_refused(
+    provider: FakeProvider,
+) -> None:
+    now = int(time.time())
+    ended = datetime.fromtimestamp(now - 60, UTC)
+
+    assert sign_in(provider, None, iat=now - 100).user_id == SUBJECT_ID
+    assert sign_in(provider, ended, iat=now - 59).user_id == SUBJECT_ID
+    assert sign_in(provider, ended, iat=now - 60).user_id == SUBJECT_ID
+    with pytest.raises(SessionEndedError):
+        sign_in(provider, ended, iat=now - 61)
+    # Renewed since, in the same session.
+    with pytest.raises(SessionEndedError):
+        sign_in(provider, ended, iat=now, auth_time=now - 100)
+
+
+def test_no_tolerance_applies_to_the_end_of_sessions(provider: FakeProvider) -> None:
+    """Token times are whole seconds. Somebody who signs in within the second in which their
+    sessions were ended signs in once more; a token from before it never passes."""
+    now = int(time.time())
+    ended = datetime.fromtimestamp(now, UTC) + timedelta(microseconds=1)
+
+    with pytest.raises(SessionEndedError):
+        sign_in(provider, ended, iat=now)
+    assert sign_in(provider, ended, iat=now + 1).user_id == SUBJECT_ID
+
+
+def test_an_ended_session_is_told_apart_from_a_bad_token(
+    oidc_app: FastAPI, provider: FakeProvider
+) -> None:
+    """The apps send the person to sign in again, and do not say the account is unknown."""
+    oidc_app.state.identity = Identity(
+        Directory(datetime.now(UTC) + timedelta(hours=1)),
+        cast(UnitOfWorkFactory, None),
+        tokens=verifier_for(provider),
+    )
+    with TestClient(oidc_app) as client:
+        response = client.get(
+            "/api/v1/me", headers={"Authorization": f"Bearer {provider.token('alice')}"}
+        )
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "session_ended"
+    assert "invalid_token" in response.headers["www-authenticate"]
+
+
 def test_the_development_header_is_ignored_in_oidc_mode(oidc_client: TestClient) -> None:
     response = oidc_client.get("/api/v1/me", headers={"X-Dev-Subject": "alice"})
 
@@ -452,7 +583,7 @@ def test_bearer_tokens_are_ignored_in_development_mode(client: TestClient) -> No
     assert "www-authenticate" not in response.headers
 
 
-def test_the_contract_documents_both_ways_to_sign_in(client: TestClient) -> None:
+def test_the_contract_documents_every_way_to_sign_in(client: TestClient) -> None:
     document = client.get("/api/v1/openapi.json").json()
     schemes = document["components"]["securitySchemes"]
 
@@ -463,5 +594,7 @@ def test_the_contract_documents_both_ways_to_sign_in(client: TestClient) -> None
     }
     assert schemes["DevelopmentIdentity"]["in"] == "header"
     me = document["paths"]["/api/v1/me"]["get"]
+    assert schemes["ApiToken"]["scheme"] == "bearer"
+    assert {"ApiToken": []} in me["security"]
     assert {"OidcAccessToken": []} in me["security"]
     assert {"DevelopmentIdentity": []} in me["security"]

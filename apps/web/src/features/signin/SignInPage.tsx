@@ -4,7 +4,7 @@ import { ExternalLink, LogIn } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 
-import { NotRegisteredError } from "../../auth/common";
+import { NotRegisteredError, SessionEndedError } from "../../auth/common";
 import { AuthLayout } from "../../components/AuthLayout";
 import { DesktopError, desktopMessage } from "../../desktop/bridge";
 import { ApiError, errorMessage } from "../../lib/api";
@@ -87,6 +87,21 @@ function EndedNotice({ ended }: { ended: SessionEnd | null }) {
     return (
       <Notice tone="warning" className="mt-4" title="Your session has ended">
         Sign in again to continue.
+      </Notice>
+    );
+  }
+  if (ended?.reason === "ended_by_server") {
+    return (
+      <Notice tone="warning" className="mt-4" title="You were signed out">
+        Your sessions were ended, by you on another device or by an administrator. Sign in again to
+        continue. If you did not expect this, tell an administrator.
+      </Notice>
+    );
+  }
+  if (ended?.reason === "signed_out_everywhere") {
+    return (
+      <Notice tone="success" className="mt-4" title="You are signed out everywhere">
+        Every browser and device has to sign in again, this one too.
       </Notice>
     );
   }
@@ -211,7 +226,8 @@ const SIGN_IN_MESSAGES: Record<string, string> = {
 };
 
 function desktopSignInProblem(error: unknown): string | null {
-  if (error instanceof NotRegisteredError) return null; // said by the session's notice
+  // Said by the session's notice.
+  if (error instanceof NotRegisteredError || error instanceof SessionEndedError) return null;
   if (error instanceof DesktopError) {
     return desktopMessage(error, SIGN_IN_MESSAGES, "Signing in did not work. Try again.");
   }

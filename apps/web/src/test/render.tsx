@@ -22,9 +22,11 @@ function LocationProbe() {
 export function renderApp(
   url: string,
   api: FakeApi,
-  { subject = "alice" }: { subject?: string | null } = {},
+  {
+    subject = "alice",
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  }: { subject?: string | null; queryClient?: QueryClient } = {},
 ) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const store = memoryStore(subject ? { "ri.devSubject": subject } : {});
   const result = render(
     <QueryClientProvider client={queryClient}>

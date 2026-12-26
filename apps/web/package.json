@@ -8,6 +8,7 @@
     "dev:desktop": "vite --mode desktop",
     "build": "vite build",
     "build:desktop": "vite build --mode desktop",
+    "build:server": "vite build && node scripts/precompress.mjs dist",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

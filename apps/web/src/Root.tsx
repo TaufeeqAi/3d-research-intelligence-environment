@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { BrowserRouter, HashRouter, MemoryRouter } from "react-router";
 
@@ -8,6 +8,7 @@ import { DesktopContext } from "./desktop/context";
 import { DesktopServices } from "./desktop/DesktopServices";
 import { DesktopShell } from "./desktop/DesktopShell";
 import { DesktopWorkspace } from "./desktop/DesktopWorkspace";
+import { appQueryClient } from "./lib/queryClient";
 import { ServerGate } from "./server/ServerGate";
 import { browserStore, type KeyValueStore } from "./session";
 import { SessionProvider } from "./SessionProvider";
@@ -60,11 +61,7 @@ export function Root({
   queryClient: injected,
   extra,
 }: RootProps) {
-  const [queryClient] = useState(
-    () =>
-      injected ??
-      new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } }),
-  );
+  const [queryClient] = useState(() => injected ?? appQueryClient());
 
   return (
     <ThemeProvider store={store}>

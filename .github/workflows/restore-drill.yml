@@ -1,0 +1,109 @@
+# Proves that a backup can be restored, and that the system survives the loss of each service it
+# depends on (docs/operations/backup-and-restore.md, docs/operations/failure-modes.md).
+name: Restore drill
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/restore-drill.yml
+      - infrastructure/backup/**
+      - infrastructure/compose.yaml
+      - infrastructure/docker/postgres/**
+      - backend/migrations/**
+      - backend/pyproject.toml
+      - backend/uv.lock
+      - backend/app/cli.py
+      - backend/app/worker.py
+      - backend/app/application/ingestion/**
+      - backend/app/infrastructure/postgres/**
+      - backend/app/infrastructure/retrieval/**
+      - backend/app/infrastructure/storage/**
+      - backend/tests/resilience/**
+      - backend/tests/support/**
+      - backend/tests/unit/test_backup_sets.py
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/restore-drill.yml
+      - infrastructure/backup/**
+      - infrastructure/compose.yaml
+      - infrastructure/docker/postgres/**
+      - backend/migrations/**
+      - backend/pyproject.toml
+      - backend/uv.lock
+      - backend/app/cli.py
+      - backend/app/worker.py
+      - backend/app/application/ingestion/**
+      - backend/app/infrastructure/postgres/**
+      - backend/app/infrastructure/retrieval/**
+      - backend/app/infrastructure/storage/**
+      - backend/tests/resilience/**
+      - backend/tests/support/**
+      - backend/tests/unit/test_backup_sets.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restore-drill-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.8.2"
+
+jobs:
+  drill:
+    name: Lose everything and restore it
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Restore drill
+        run: python3 infrastructure/backup/drill.py --report drill-report
+      - name: Show the report
+        if: always()
+        run: |
+          if [ -f drill-report/drill.md ]; then
+            cat drill-report/drill.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep the report as evidence of the drill
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: restore-drill
+          path: drill-report/
+          if-no-files-found: ignore
+          retention-days: 90
+
+  failures:
+    name: Backup tool and critical failures
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install age
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+      - run: uv sync --frozen
+      - name: Lint the backup tool
+        run: |
+          uv run ruff check --config pyproject.toml ../infrastructure/backup
+          uv run ruff format --check --config pyproject.toml ../infrastructure/backup
+      - name: Backup tool with the real age
+        run: uv run pytest tests/unit/test_backup_sets.py
+      - name: Stop each service and see the system recover
+        env:
+          RESEARCH_TEST_CONTAINERS: "1"
+        run: uv run pytest tests/resilience

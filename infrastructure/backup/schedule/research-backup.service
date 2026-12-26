@@ -1,0 +1,17 @@
+# A backup on a Linux host. Installation: docs/operations/backup-and-restore.md, "Schedule".
+[Unit]
+Description=Encrypted backup of the research environment
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# The checkout this installation runs from.
+WorkingDirectory=/opt/research
+# --no-deps: a backup must not start a service that somebody stopped on purpose.
+ExecStart=/usr/bin/docker compose --env-file /etc/research-backup.env \
+  --file infrastructure/compose.yaml run --rm --no-TTY --no-deps backup create
+# Stop a run that hangs before the next one is due.
+TimeoutStartSec=12h
+Nice=10
+IOSchedulingClass=idle

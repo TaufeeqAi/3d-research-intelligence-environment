@@ -32,7 +32,7 @@ Run from `backend/` (or use the `pnpm api:*` scripts from the repository root).
 | Task | Command |
 |---|---|
 | Install dependencies | `uv sync` |
-| Run the API with reload | `uv run uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000` |
+| Run the API with reload | `uv run uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000 --no-proxy-headers --no-server-header` |
 | Apply migrations | `uv run alembic upgrade head` |
 | Create a tenant and its administrator | `uv run python -m app.cli create-tenant --help` |
 | Add a user with a role | `uv run python -m app.cli add-user --help` |

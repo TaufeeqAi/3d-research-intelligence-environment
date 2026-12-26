@@ -12,16 +12,26 @@ import bisect
 import gzip
 import hashlib
 import json
+import math
+import zlib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any
 
+from app.domain.common.characters import has_forbidden_characters
 from app.domain.common.errors import InvalidInputError
 from app.domain.library.models import BoundingBox
 from app.domain.vocabulary import SectionKind
 
 FORMAT_NAME = "research.parsed-document"
 FORMAT_VERSION = 1
+
+# Decompressed size of a stored parse output, far above that of the longest paper the parser
+# accepts. A few kilobytes of gzip can hold gigabytes.
+MAX_DECODED_BYTES = 512 * 1024 * 1024
+# Cells one table may cover, counting the rows and columns its cells span.
+MAX_TABLE_AREA = 100_000
 
 type Box = tuple[float, float, float, float]
 
@@ -103,19 +113,31 @@ class ParsedTable:
     cells: tuple[ParsedCell, ...]
     caption_start: int | None = None
     caption_end: int | None = None
+    # Which cell covers each place, so that reading a table takes time in proportion to its size.
+    _grid: Mapping[tuple[int, int], ParsedCell] = field(
+        default_factory=dict, compare=False, repr=False
+    )
+    _header_rows: int = field(default=0, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        area = sum(max(c.row_span, 0) * max(c.col_span, 0) for c in self.cells)
+        if area > MAX_TABLE_AREA:
+            raise InvalidInputError("the table is too large")
+        grid: dict[tuple[int, int], ParsedCell] = {}
+        for cell in self.cells:
+            for row in range(cell.row, cell.row + cell.row_span):
+                for column in range(cell.column, cell.column + cell.col_span):
+                    grid.setdefault((row, column), cell)
+        object.__setattr__(self, "_grid", grid)
+        headers = max((c.row + c.row_span for c in self.cells if c.is_header), default=0)
+        object.__setattr__(self, "_header_rows", headers)
 
     def cell(self, row: int, column: int) -> ParsedCell | None:
-        for cell in self.cells:
-            if (
-                cell.row <= row < cell.row + cell.row_span
-                and cell.column <= column < cell.column + cell.col_span
-            ):
-                return cell
-        return None
+        return self._grid.get((row, column))
 
     @property
     def header_rows(self) -> int:
-        return max((c.row + c.row_span for c in self.cells if c.is_header), default=0)
+        return self._header_rows
 
     def header_path(self, cell: ParsedCell) -> list[str]:
         """Column headers above the cell, then the row label, as the reader sees them."""
@@ -140,6 +162,28 @@ class ParsedFigure:
     caption_end: int | None = None
 
 
+class HiddenReason(StrEnum):
+    """Why a reader cannot see a piece of text."""
+
+    INVISIBLE = "invisible"  # drawn in the mode that paints nothing
+    TRANSPARENT = "transparent"
+    SAME_COLOUR = "same_colour"  # as what is behind it
+    TOO_SMALL = "too_small"
+    OFF_PAGE = "off_page"  # outside the page, or outside the area it is clipped to
+    COVERED = "covered"  # by an image or a filled shape drawn over it
+    SWITCHED_OFF = "switched_off"  # on a layer that viewers do not show
+
+
+@dataclass(frozen=True, slots=True)
+class HiddenText:
+    """Text the file contains but a reader cannot see. It is left out of the text layer, so it
+    is never quoted, searched or sent to a model; what remains is this note of it."""
+
+    page: int
+    reason: HiddenReason
+    characters: int
+
+
 @dataclass(frozen=True, slots=True)
 class DocumentMetadata:
     title: str | None = None
@@ -159,6 +203,10 @@ class ParsedDocument:
     tables: tuple[ParsedTable, ...] = ()
     figures: tuple[ParsedFigure, ...] = ()
     metadata: DocumentMetadata = field(default_factory=DocumentMetadata)
+    hidden_text: tuple[HiddenText, ...] = ()
+    # Character ranges that lie invisibly over a picture of the page, as in a scan with
+    # recognized text. The reader sees the picture, which may say something else.
+    text_over_images: tuple[tuple[int, int], ...] = ()
     _line_starts: tuple[int, ...] = field(default=(), compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -202,6 +250,11 @@ class ParsedDocument:
                 found = section
         return found
 
+    def is_over_image(self, start: int, end: int) -> bool:
+        """Whether part of a range is text the reader sees only as a picture."""
+        index = bisect.bisect_right(self.text_over_images, (start, len(self.text) + 1)) - 1
+        return any(a < end and start < b for a, b in self.text_over_images[max(index, 0) :][:2])
+
     def table(self, ordinal: int) -> ParsedTable | None:
         return next((t for t in self.tables if t.ordinal == ordinal), None)
 
@@ -211,7 +264,15 @@ class ParsedDocument:
 
     # ------------------------------------------------------------ serialization
     def to_json(self) -> dict[str, Any]:
+        notes: dict[str, Any] = {}
+        if self.hidden_text:
+            notes["hidden_text"] = [
+                [h.page, h.reason.value, h.characters] for h in self.hidden_text
+            ]
+        if self.text_over_images:
+            notes["text_over_images"] = [list(span) for span in self.text_over_images]
         return {
+            **notes,
             "format": FORMAT_NAME,
             "format_version": FORMAT_VERSION,
             "parser": {"name": self.parser_name, "version": self.parser_version},
@@ -351,6 +412,11 @@ class ParsedDocument:
                 doi=metadata.get("doi"),
                 arxiv_id=metadata.get("arxiv_id"),
             ),
+            hidden_text=tuple(
+                HiddenText(int(page), HiddenReason(reason), int(characters))
+                for page, reason, characters in data.get("hidden_text", [])
+            ),
+            text_over_images=tuple((int(a), int(b)) for a, b in data.get("text_over_images", [])),
         )
 
     def encode(self) -> bytes:
@@ -359,12 +425,120 @@ class ParsedDocument:
         return gzip.compress(raw.encode("utf-8"), mtime=0)
 
     @classmethod
-    def decode(cls, blob: bytes) -> ParsedDocument:
+    def decode(cls, blob: bytes, *, max_bytes: int = MAX_DECODED_BYTES) -> ParsedDocument:
         try:
-            data = json.loads(gzip.decompress(blob))
-        except (OSError, ValueError) as error:
+            data = json.loads(_decompressed(blob, max_bytes))
+        except (OSError, EOFError, ValueError, zlib.error) as error:
             raise InvalidInputError("the stored parse output is unreadable") from error
         return cls.from_json(data)
+
+    @classmethod
+    def decode_untrusted(cls, blob: bytes, *, max_bytes: int) -> ParsedDocument:
+        """Decode the output of a process that has read a hostile file and may do its bidding.
+
+        Whatever that process wrote, the result is a document whose parts fit together, or an
+        InvalidInputError.
+        """
+        try:
+            document = cls.decode(blob, max_bytes=max_bytes)
+            problem = _inconsistency(document)
+        except InvalidInputError:
+            raise
+        except (
+            KeyError,
+            TypeError,
+            ValueError,
+            AttributeError,
+            OverflowError,
+            RecursionError,
+        ) as error:
+            raise InvalidInputError("the parse output has the wrong shape") from error
+        if problem is not None:
+            raise InvalidInputError(f"the parse output is inconsistent: {problem}")
+        return document
+
+
+def _decompressed(blob: bytes, limit: int) -> bytes:
+    """Decompress no more than ``limit`` bytes, however many the data would become."""
+    inflater = zlib.decompressobj(wbits=31)  # 31: gzip, with its header and checksum
+    data = inflater.decompress(blob, limit)
+    if not inflater.eof:
+        raise InvalidInputError("the parse output is cut short or too large")
+    return data
+
+
+def _inconsistency(document: ParsedDocument) -> str | None:
+    """The first way in which the parts of a document do not fit together."""
+    size = len(document.text)
+
+    def within(start: int | None, end: int | None) -> bool:
+        if start is None and end is None:
+            return True
+        return start is not None and end is not None and 0 <= start <= end <= size
+
+    def placed(box: Box | None) -> bool:
+        return box is None or all(math.isfinite(value) for value in box)
+
+    metadata = document.metadata
+    names = [metadata.title, *metadata.authors, metadata.doi, metadata.arxiv_id]
+    labels = [text for t in document.tables for text in (t.label, t.caption)]
+    labels += [text for f in document.figures for text in (f.label, f.caption)]
+    labels += [s.heading for s in document.sections]
+    cells = [cell for table in document.tables for cell in table.cells]
+    texts = [document.text, *names, *labels, *(cell.text for cell in cells)]
+    if not all(text is None or isinstance(text, str) for text in texts):
+        return "a text is not text"
+    if any(text and has_forbidden_characters(text) for text in texts):
+        return "a text has characters that cannot be stored"
+
+    if not document.pages:
+        return "it has no pages"
+    position = 0
+    for number, page in enumerate(document.pages, start=1):
+        if page.number != number or page.text_start != position or page.text_end < position:
+            return "its pages are out of order"
+        if not (math.isfinite(page.width) and math.isfinite(page.height)):
+            return "a page has no size"
+        position = page.text_end
+    if position != size:
+        return "its pages do not cover its text"
+
+    position = 0
+    for line in document.lines:
+        if not position <= line.start <= line.end <= size or document.page(line.page) is None:
+            return "a line is out of place"
+        if len(line.edges) != line.end - line.start + 1:
+            return "a line has the wrong number of positions"
+        if not all(map(math.isfinite, (line.top, line.bottom, *line.edges))):
+            return "a line has no position"
+        position = line.end
+
+    ordinals = [section.ordinal for section in document.sections]
+    if ordinals != list(range(len(ordinals))):
+        return "its sections are out of order"
+    for section in document.sections:
+        parent = section.parent_ordinal
+        if not within(section.text_start, section.text_end) or section.level < 1:
+            return "a section is out of place"
+        if parent is not None and not 0 <= parent < section.ordinal:
+            return "a section has a false parent"
+    placed_items: list[ParsedTable | ParsedFigure] = [*document.tables, *document.figures]
+    for item in placed_items:
+        if document.page(item.page) is None or not placed(item.box):
+            return "a table or figure is out of place"
+        if not within(item.caption_start, item.caption_end):
+            return "a caption is out of place"
+    for cell in cells:
+        if min(cell.row, cell.column) < 0 or min(cell.row_span, cell.col_span) < 1:
+            return "a table cell is out of place"
+        if not placed(cell.box):
+            return "a table cell has no position"
+    position = 0
+    for start, end in document.text_over_images:
+        if not position <= start <= end <= size:
+            return "a note on the text is out of place"
+        position = end
+    return None
 
 
 def sha256_hex(data: bytes) -> str:

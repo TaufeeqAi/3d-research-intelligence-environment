@@ -1,0 +1,102 @@
+# Checks what no unit test can: that the collector, Prometheus, Tempo, Loki and Grafana accept
+# their configuration, that each alert fires when it should, and that Grafana shows the
+# dashboards to somebody who signed in and to nobody else. The images are the pinned ones of
+# infrastructure/compose.observability.yaml.
+name: Observability
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/observability.yml
+      - infrastructure/compose.yaml
+      - infrastructure/compose.observability.yaml
+      - infrastructure/observability/**
+      - infrastructure/otel/**
+      - docs/operations/runbooks/**
+      - backend/app/core/metrics.py
+      - backend/app/core/redaction.py
+      - backend/tests/unit/test_monitoring_stack.py
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: observability-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.8.2"
+  COMPOSE_FILE: infrastructure/compose.yaml:infrastructure/compose.observability.yaml
+  COMPOSE_PROFILES: observability
+
+jobs:
+  configuration:
+    name: Configurations and alert rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compose files
+        run: |
+          docker compose config --quiet
+          COMPOSE_FILE=infrastructure/compose.yaml docker compose config --quiet
+      - name: Collector, on its own and with the monitoring stack
+        run: |
+          docker compose run --rm --no-deps otel-collector validate --config=/etc/otelcol/config.yaml
+          docker compose run --rm --no-deps otel-collector validate --config=/etc/otelcol/collector.observability.yaml
+      - name: Loki
+        run: docker compose run --rm --no-deps loki -config.file=/etc/loki/loki.yaml -verify-config
+      - name: Tempo
+        run: docker compose run --rm --no-deps tempo -config.file=/etc/tempo.yaml -config.verify=true
+      - name: Prometheus and the syntax of its rules
+        run: >-
+          docker compose run --rm --no-deps --entrypoint promtool prometheus
+          check config /etc/prometheus/prometheus.yaml
+      - name: Alert rules fire when they should, and only then
+        run: >-
+          docker compose run --rm --no-deps --entrypoint promtool
+          --volume "$PWD/infrastructure/observability/prometheus:/work:ro" prometheus
+          test rules /work/tests/service-levels.yaml /work/tests/platform.yaml
+
+  names:
+    name: Dashboards and alerts match the code and the runbooks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - run: uv run pytest tests/unit/test_monitoring_stack.py
+
+  grafana:
+    name: Grafana serves the dashboards, after a login
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GRAFANA: http://127.0.0.1:3000
+      # Read by the Compose file. The container lives as long as this job.
+      GRAFANA_ADMIN_PASSWORD: grafana_ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose up --detach --wait grafana
+      - name: Nothing without a login
+        run: |
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$GRAFANA/api/search")
+          test "$status" = 401
+      - name: Every dashboard and data source is there
+        run: |
+          signed_in() { curl -sSf --user "admin:$GRAFANA_ADMIN_PASSWORD" "$GRAFANA$1"; }
+          files=$(ls infrastructure/observability/grafana/dashboards/*.json | wc -l)
+          test "$(signed_in '/api/search?type=dash-db' | jq length)" -eq "$files"
+          test "$(signed_in /api/datasources | jq -r 'map(.uid) | sort | join(" ")')" = "loki prometheus tempo"
+      - if: failure()
+        run: docker compose logs --tail 100 grafana prometheus

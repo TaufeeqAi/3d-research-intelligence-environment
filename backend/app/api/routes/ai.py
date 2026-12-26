@@ -12,6 +12,7 @@ from fastapi import APIRouter, Response, status
 from app.api import schemas
 from app.api.dependencies import AiSettingsDep, PrincipalDep
 from app.api.errors import ERROR_RESPONSES, SEARCH_ERROR_RESPONSES
+from app.api.guard import GuardedRoute
 from app.application.ai.routing import ServerChoice
 from app.application.ai.service import CheckedCredential, TaskSetting, WorkspaceAiSettings
 from app.application.ports import ModelInfo
@@ -25,7 +26,7 @@ from app.domain.ai.models import (
     TaskChoice,
 )
 
-router = APIRouter(tags=["model providers"], responses=ERROR_RESPONSES)
+router = APIRouter(route_class=GuardedRoute, tags=["model providers"], responses=ERROR_RESPONSES)
 
 
 def _credential(credential: ProviderCredential) -> schemas.ProviderCredential:

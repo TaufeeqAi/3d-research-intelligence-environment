@@ -119,7 +119,8 @@ pnpm api:cli create-tenant --name "Keycloak Lab" --slug keycloak-lab \
 
 Then switch the API to `oidc` in `.env` (the commented `RESEARCH_OIDC_*` lines of `.env.example`
 match this realm) and restart it. In this mode the API accepts only bearer access tokens and
-ignores `X-Dev-Subject`. A token for scripts:
+ignores `X-Dev-Subject`. Scripts use an [API token](api-tokens.md), which works in both modes. To
+try the check of the provider's own tokens from the command line:
 
 ```bash
 TOKEN=$(curl -s -d grant_type=password -d client_id=research-dev-cli \
@@ -237,7 +238,9 @@ API ── OTLP/HTTP ──► OpenTelemetry collector (127.0.0.1:4318)   [only 
 
 - **API contract.** FastAPI produces the OpenAPI document; `pnpm contracts:generate` writes it to `packages/contracts/openapi.json` and generates `packages/api-client/src/generated/schema.ts`. Commit both. CI fails if they are out of date.
 - **Database roles.** The API connects as `research_app` (no schema changes, no row-level-security bypass). Migrations run as `research_owner`. The roles and the `research_test` database are created by `infrastructure/docker/postgres/sql/roles-and-databases.sql` the first time the PostgreSQL volume is created.
-- **Tracing.** Set `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318` in `.env`, restart the API, then watch spans arrive with `docker compose -f infrastructure/compose.yaml logs -f otel-collector`. Every log line carries `request_id`, and `trace_id` when a span is active.
+- **Request limits.** The API counts requests per person, tenant and address ([Edge security](../operations/edge-security.md)). Locally it counts inside its own process; set `RESEARCH_RATE_LIMIT_STORE=redis` and `RESEARCH_REDIS_URL` in `.env` to use the Redis from Compose. It answers only to local names: to open it from another computer, add its name or address to `RESEARCH_ALLOWED_HOSTS`. The tests of the shared counts run when `RESEARCH_TEST_REDIS_URL` is set, for example to `redis://127.0.0.1:6379/9`.
+- **The built web app** with its web server and security policy: `docker compose -f infrastructure/compose.yaml --profile app up -d --build`, then <http://127.0.0.1:8088>.
+- **Tracing.** Set `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318` in `.env`, restart the API, then watch spans arrive with `docker compose -f infrastructure/compose.yaml logs -f otel-collector`. Every log line carries `request_id`, and `trace_id` when a span is active. For dashboards, alerts and a view of traces and logs, start the monitoring stack with `pnpm monitoring:up` ([Observability](../operations/observability.md)).
 
 ## 5. Monorepo layout
 

@@ -480,3 +480,51 @@ class ReviewableType(StrEnum):
     CONFLICT_ASSESSMENT = "conflict_assessment"
     HYPOTHESIS = "hypothesis"
     EXPERIMENT_PROPOSAL = "experiment_proposal"
+
+
+# --------------------------------------------------------------- export and deletion (ADR-031)
+class DeletionKind(StrEnum):
+    """What a deletion request removes."""
+
+    PROJECT = "project"
+    WORKSPACE = "workspace"
+    TENANT = "tenant"
+
+
+class DeletionOrigin(StrEnum):
+    """Who asked: a person through the API, an operator, or the re-application after a restore."""
+
+    USER = "user"
+    OPERATOR = "operator"
+    REAPPLY = "reapply"
+
+
+class DeletionState(StrEnum):
+    # Waiting for the grace period to end. The only state that can be cancelled.
+    PENDING = "pending"
+    CANCELLED = "cancelled"
+    RUNNING = "running"
+    COMPLETED = "completed"
+
+    @property
+    def is_active(self) -> bool:
+        return self in {DeletionState.PENDING, DeletionState.RUNNING}
+
+
+class DeletionStep(StrEnum):
+    """The steps of a running deletion, in order. An interrupted run resumes at its step."""
+
+    STOP = "stop"
+    FILES = "files"
+    VECTORS = "vectors"
+    ROWS = "rows"
+    VERIFY = "verify"
+
+
+class ExportState(StrEnum):
+    REQUESTED = "requested"
+    RUNNING = "running"
+    READY = "ready"
+    FAILED = "failed"
+    # Its file was deleted; the record of the export stays for a while.
+    EXPIRED = "expired"

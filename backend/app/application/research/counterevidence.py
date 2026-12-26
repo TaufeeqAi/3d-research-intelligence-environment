@@ -18,6 +18,7 @@ from app.application.access import Clock, utc_now
 from app.application.ports import CounterEvidenceJudge, TaskModels, UnitOfWorkFactory
 from app.application.research.locating import Located, StoreFactory, load_sources, locate
 from app.application.retrieval.service import Corpus, RetrievalService
+from app.domain.ai.budget import TokenBudget
 from app.domain.identity.models import Principal
 from app.domain.library.models import EvidenceSpan
 from app.domain.research.counterevidence import (
@@ -40,6 +41,8 @@ MAX_QUERIES = 12
 class CounterSettings:
     top_k: int = 8
     max_findings: int = 3
+    # For all the statements of one search together.
+    token_budget: int = 120_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,11 +221,12 @@ class CounterEvidenceSearch:
                 gathered.append((query, passages))
 
         # The judge runs outside any transaction: a model call can take a while.
+        budget = TokenBudget(settings.token_budget, "the search for counter-evidence")
         judged: list[tuple[CounterQuery, list[Passage], CounterOutcome]] = [
             (
                 query,
                 passages,
-                judge.judge(query.text, passages, max_findings=settings.max_findings)
+                judge.judge(query.text, passages, max_findings=settings.max_findings, budget=budget)
                 if passages
                 else CounterOutcome(()),
             )

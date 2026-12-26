@@ -6,6 +6,7 @@ import structlog
 from fastapi import Depends, Request
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 
+from app.api.sign_in import ProgramSignIn
 from app.application.ai.service import AiSettingsService
 from app.application.analysis.conflicts import ConflictService
 from app.application.analysis.gaps import GapService
@@ -15,10 +16,14 @@ from app.application.extraction.service import ExtractionReadService
 from app.application.graph.scene import SceneService
 from app.application.graph.service import GraphService
 from app.application.graphrag.service import GraphRagService
+from app.application.identity.api_tokens import ApiTokenService
 from app.application.identity.service import IdentityService
+from app.application.identity.sessions import SessionService
 from app.application.ingestion.service import IngestionService
 from app.application.library.documents import DocumentService
 from app.application.library.service import LibraryService
+from app.application.lifecycle.deletion import DeletionService
+from app.application.lifecycle.export import ExportService
 from app.application.research.service import ResearchService
 from app.application.retrieval.indexing import IndexingService
 from app.application.retrieval.service import RetrievalService
@@ -26,6 +31,8 @@ from app.application.system.readiness import ReadinessService
 from app.core.config import Settings
 from app.domain.common.errors import UnauthenticatedError
 from app.domain.identity.models import Principal
+from app.domain.identity.policy import require_person
+from app.domain.identity.tokens import is_api_token
 
 DEV_SUBJECT_HEADER = "X-Dev-Subject"
 DEV_ISSUER = "dev"
@@ -119,17 +126,42 @@ def get_ai_settings_service(request: Request) -> AiSettingsService:
     return cast(AiSettingsService, request.app.state.ai_settings)
 
 
+def get_deletion_service(request: Request) -> DeletionService:
+    return cast(DeletionService, request.app.state.deletions)
+
+
+def get_export_service(request: Request) -> ExportService:
+    return cast(ExportService, request.app.state.exports)
+
+
+def get_api_token_service(request: Request) -> ApiTokenService:
+    return cast(ApiTokenService, request.app.state.api_tokens)
+
+
+def get_session_service(request: Request) -> SessionService:
+    return cast(SessionService, request.app.state.sessions)
+
+
 IdentityDep = Annotated[IdentityService, Depends(get_identity_service)]
 
 
-def get_principal(
+def _authenticated(
+    request: Request,
     identity: IdentityDep,
     settings: Annotated[Settings, Depends(get_app_settings)],
     subject: Annotated[str | None, Depends(_dev_subject)],
     bearer: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    program: Annotated[ProgramSignIn, Depends()],
 ) -> Principal:
     """The authenticated caller. Tenant and user always come from here, never from the request."""
-    if settings.auth_mode == "oidc":
+    # The request guard signs the caller in through this same function, before the body of the
+    # request is read, and leaves the result for the handler (app.api.guard).
+    known: Principal | None = getattr(request.state, "principal", None)
+    if known is not None:
+        return known
+    if bearer is not None and is_api_token(bearer.credentials):
+        principal = program(bearer.credentials)
+    elif settings.auth_mode == "oidc":
         if bearer is None:
             raise UnauthenticatedError("credentials are required")
         principal = identity.authenticate_token(bearer.credentials)
@@ -137,14 +169,27 @@ def get_principal(
         if not subject:
             raise UnauthenticatedError("credentials are required")
         principal = identity.authenticate(DEV_ISSUER, subject)
-    structlog.contextvars.bind_contextvars(
-        tenant_id=str(principal.tenant_id), user_id=str(principal.user_id)
-    )
+    return principal
+
+
+async def get_principal(principal: Annotated[Principal, Depends(_authenticated)]) -> Principal:
+    """The authenticated caller, whose tenant every log line of the request names from here on.
+
+    Asynchronous for that reason: it runs in the context of the request. What a plain function
+    binds stays in its worker thread and reaches no log line. The person is not named in logs
+    (SEC-OB-1, SEC-OB-2); the audit trail knows them.
+    """
+    structlog.contextvars.bind_contextvars(tenant_id=str(principal.tenant_id))
+    return principal
+
+
+def get_person(principal: Annotated[Principal, Depends(get_principal)]) -> Principal:
+    """For groups of routes that no API token may use, whatever its scopes (ADR-035)."""
+    require_person(principal)
     return principal
 
 
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
-ReadinessDep = Annotated[ReadinessService, Depends(get_readiness_service)]
 LibraryDep = Annotated[LibraryService, Depends(get_library_service)]
 ClaimsDep = Annotated[ClaimService, Depends(get_claim_service)]
 IngestionDep = Annotated[IngestionService, Depends(get_ingestion_service)]
@@ -160,4 +205,8 @@ ConflictsDep = Annotated[ConflictService, Depends(get_conflict_service)]
 GapsDep = Annotated[GapService, Depends(get_gap_service)]
 HypothesesDep = Annotated[HypothesisService, Depends(get_hypothesis_service)]
 AiSettingsDep = Annotated[AiSettingsService, Depends(get_ai_settings_service)]
+DeletionsDep = Annotated[DeletionService, Depends(get_deletion_service)]
+ExportsDep = Annotated[ExportService, Depends(get_export_service)]
+ApiTokensDep = Annotated[ApiTokenService, Depends(get_api_token_service)]
+SessionsDep = Annotated[SessionService, Depends(get_session_service)]
 PrincipalDep = Annotated[Principal, Depends(get_principal)]

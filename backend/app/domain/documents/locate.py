@@ -9,6 +9,7 @@ exact source text at the matched position, never the extractor's copy of it.
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from app.domain.common.text import normalize_text
 from app.domain.documents.parsed import ParsedDocument, ParsedTable
@@ -85,6 +86,16 @@ def _normalize_mapped(text: str) -> _Mapped:
         out.pop()
         out_origin.pop()
     return _Mapped("".join(out), tuple(out_origin))
+
+
+class SpanNotice(StrEnum):
+    """What a reader should know about the place a text was found in, although it is there."""
+
+    # The page shows a picture, as a scan does. The text lies invisibly over it and may differ.
+    # Also added to the rules of a match.
+    TEXT_OVER_IMAGE = "text_over_image"
+    # The page also has text that cannot be seen. It was left out and is not evidence.
+    HIDDEN_TEXT_ON_PAGE = "hidden_text_on_page"
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +175,7 @@ class QuoteLocator:
         return positions[0]
 
     def _match(self, start: int, end: int, rules: tuple[str, ...], count: int) -> TextMatch:
+        rules = with_notes(self.document, start, end, rules)
         return TextMatch(
             char_start=start,
             char_end=end,
@@ -178,6 +190,24 @@ class QuoteLocator:
     def locate_range(self, start: int, end: int) -> TextMatch:
         """A match for a range already known, such as a caption or a section heading."""
         return self._match(start, end, ("parser_range",), 1)
+
+
+def with_notes(
+    document: ParsedDocument, start: int, end: int, rules: tuple[str, ...]
+) -> tuple[str, ...]:
+    """The rules by which a text was matched, with a note when the reader of the page sees only
+    a picture of it. The note travels with the evidence to wherever it is shown."""
+    return (
+        (*rules, SpanNotice.TEXT_OVER_IMAGE.value) if document.is_over_image(start, end) else rules
+    )
+
+
+def with_page_notes(document: ParsedDocument, page: int, rules: tuple[str, ...]) -> tuple[str, ...]:
+    """The same for a table cell, which has a page but no place in the text."""
+    info = document.page(page)
+    if info is None:
+        return rules
+    return with_notes(document, info.text_start, info.text_end, rules)
 
 
 def locate_within(
@@ -223,7 +253,7 @@ def locate_within(
             page_end=document.page_at(match_end - 1),
             exact_text=document.text[match_start:match_end],
             bounding_boxes=tuple(document.boxes(match_start, match_end)),
-            rules=rules,
+            rules=with_notes(document, match_start, match_end, rules),
             occurrences=len(positions),
         )
     return None

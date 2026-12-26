@@ -13,7 +13,11 @@ from uuid import UUID
 import structlog
 from sqlalchemy import Connection, Engine, insert, select, text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
+from app.application.observation import TRACEPARENT
+from app.core.metrics import count_boundary_violation
+from app.core.telemetry import current_traceparent
 from app.domain.common.errors import (
     ConflictError,
     DomainError,
@@ -22,8 +26,12 @@ from app.domain.common.errors import (
     PermissionDeniedError,
 )
 from app.domain.common.ids import new_id
-from app.domain.identity.models import Principal
+from app.domain.identity.models import Principal, TokenGrant
+from app.domain.identity.policy import Permission
+from app.domain.identity.tokens import StoredToken, TokenRefusal
 from app.domain.vocabulary import ActorKind, RecordStatus, Role
+from app.infrastructure.postgres.outages import outages_reported
+from app.infrastructure.postgres.repositories.access import PostgresAccessRepository
 from app.infrastructure.postgres.repositories.ai import PostgresAiSettingsRepository
 from app.infrastructure.postgres.repositories.analysis import PostgresAnalysisRepository
 from app.infrastructure.postgres.repositories.claims import PostgresClaimRepository
@@ -33,6 +41,7 @@ from app.infrastructure.postgres.repositories.graphrag import PostgresGraphRagRe
 from app.infrastructure.postgres.repositories.identity import PostgresIdentityRepository
 from app.infrastructure.postgres.repositories.ingestion import PostgresIngestionRepository
 from app.infrastructure.postgres.repositories.library import PostgresLibraryRepository
+from app.infrastructure.postgres.repositories.lifecycle import PostgresLifecycleRepository
 from app.infrastructure.postgres.repositories.overview import PostgresOverviewRepository
 from app.infrastructure.postgres.repositories.retrieval import PostgresRetrievalRepository
 from app.infrastructure.postgres.tables.governance import audit_events, outbox_events
@@ -55,6 +64,8 @@ _UNIQUE_MESSAGES = {
     "uq_extraction_runs_succeeded_config": (
         "an identical extraction of this parse has already succeeded"
     ),
+    "uq_deletion_requests_active_target": "this is already waiting to be deleted",
+    "uq_data_exports_unfinished": "an export of this is already being prepared",
 }
 _INVALID_VALUE_STATES = frozenset({"23502", "22001", "22003", "22007", "22008", "22P02", "22021"})
 
@@ -84,6 +95,8 @@ def translate(error: DBAPIError) -> DomainError | None:
             return InvariantViolationError(f"the data violates the rule {constraint}")
         return InvariantViolationError(message)
     if sqlstate == "42501":
+        # The tenant comes from the session, so only a defect in this backend gets here.
+        count_boundary_violation("row_level_security")
         return PermissionDeniedError("this change is outside the caller's tenant")
     if sqlstate in _INVALID_VALUE_STATES:
         return InvalidInputError("a value in the request is missing, too long or malformed")
@@ -122,6 +135,7 @@ class PostgresActivityLog:
                 project_id=project_id,
                 actor_kind=(ActorKind.USER if actor is not None else ActorKind.SYSTEM).value,
                 actor_id=actor_id,
+                api_token_id=actor.token.token_id if actor and actor.token else None,
                 action=action,
                 object_type=object_type,
                 object_id=object_id,
@@ -132,6 +146,8 @@ class PostgresActivityLog:
             )
         )
         event_id = new_id()
+        # Whoever delivers the event continues the trace of this change (ADR-015).
+        traceparent = current_traceparent()
         self._connection.execute(
             insert(outbox_events).values(
                 id=event_id,
@@ -145,6 +161,7 @@ class PostgresActivityLog:
                     "project_id": str(project_id) if project_id else None,
                     "actor_id": str(actor_id) if actor_id else None,
                     "data": dict(after) if after is not None else {},
+                    **({TRACEPARENT: traceparent} if traceparent is not None else {}),
                 },
                 created_by=actor_id,
             )
@@ -165,6 +182,8 @@ class PostgresUnitOfWork:
         self._graphrag = PostgresGraphRagRepository(connection)
         self._overview = PostgresOverviewRepository(connection)
         self._ai = PostgresAiSettingsRepository(connection)
+        self._lifecycle = PostgresLifecycleRepository(connection, tenant_id)
+        self._access = PostgresAccessRepository(connection, tenant_id)
         self._activity = PostgresActivityLog(connection, tenant_id)
 
     @property
@@ -212,6 +231,14 @@ class PostgresUnitOfWork:
         return self._ai
 
     @property
+    def lifecycle(self) -> PostgresLifecycleRepository:
+        return self._lifecycle
+
+    @property
+    def access(self) -> PostgresAccessRepository:
+        return self._access
+
+    @property
     def activity(self) -> PostgresActivityLog:
         return self._activity
 
@@ -226,11 +253,12 @@ class PostgresUnitOfWorkFactory:
             with self._engine.begin() as connection:
                 connection.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
                 yield PostgresUnitOfWork(connection, tenant_id)
-        except DBAPIError as error:
+        except (DBAPIError, PoolTimeoutError) as error:
             # Deferred invariant checks run at commit, so this also covers the commit itself.
-            translated = translate(error)
+            translated = translate(error) if isinstance(error, DBAPIError) else None
             if translated is None:
-                raise
+                with outages_reported():
+                    raise
             raise translated from error
 
 
@@ -241,10 +269,10 @@ class PostgresPrincipalDirectory:
         self._engine = engine
 
     def resolve(self, issuer: str, subject: str) -> Principal | None:
-        with self._engine.begin() as connection:
+        with outages_reported(), self._engine.begin() as connection:
             identity = connection.execute(
                 text(
-                    "SELECT user_id, tenant_id, user_status, tenant_status "
+                    "SELECT user_id, tenant_id, user_status, tenant_status, sessions_valid_from "
                     "FROM resolve_principal(:issuer, :subject)"
                 ),
                 {"issuer": issuer, "subject": subject},
@@ -269,4 +297,44 @@ class PostgresPrincipalDirectory:
                 tenant_id=identity.tenant_id,
                 display_name=display_name,
                 roles={row.organization_id: Role(row.role) for row in roles},
+                sessions_valid_from=identity.sessions_valid_from,
             )
+
+
+class PostgresApiTokenDirectory:
+    """Finds the API token behind a lookup id, and who a program with it is (ADR-035)."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def find(self, lookup_id: str) -> StoredToken | None:
+        with outages_reported(), self._engine.begin() as connection:
+            row = connection.execute(
+                text("SELECT * FROM resolve_api_token(:lookup_id)"), {"lookup_id": lookup_id}
+            ).one_or_none()
+        if row is None:
+            return None
+        principal = None
+        if row.role is not None:
+            principal = Principal(
+                user_id=row.user_id,
+                tenant_id=row.tenant_id,
+                display_name=row.display_name,
+                # The token is for this organization, whatever else its person belongs to.
+                roles={row.organization_id: Role(row.role)},
+                token=TokenGrant(
+                    token_id=row.token_id,
+                    scopes=frozenset(Permission(scope) for scope in row.scopes),
+                    workspace_id=row.workspace_id,
+                ),
+            )
+        return StoredToken(
+            id=row.token_id,
+            tenant_id=row.tenant_id,
+            principal=principal,
+            refusal=TokenRefusal(row.refusal) if row.refusal is not None else None,
+            digest=row.secret_hash,
+            previous_digest=row.previous_secret_hash,
+            previous_valid=row.previous_valid,
+            use_is_noted=row.use_is_noted,
+        )

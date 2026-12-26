@@ -1,0 +1,62 @@
+# Checks what no unit test can: that the container which serves the web app starts without any
+# privileges, sends the headers and files it should, and that a real browser finds nothing in
+# the app that its content security policy stops (ADR-034).
+name: Web container
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/web-container.yml
+      - apps/web/**
+      - packages/**
+      - infrastructure/compose.yaml
+      - pnpm-lock.yaml
+      - tsconfig.base.json
+      - backend/app/api/protection.py
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-container-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  container:
+    name: Headers, files and policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Compose files
+        run: docker compose -f infrastructure/compose.yaml --profile app config --quiet
+      - name: Build the image
+        run: docker build -f apps/web/Dockerfile -t research-web .
+      - name: Start it as Compose does, without any privileges
+        run: |
+          docker run -d --name web --read-only --tmpfs /tmp:size=1m --cap-drop ALL \
+            --security-opt no-new-privileges:true --memory 128m \
+            --add-host host.docker.internal:host-gateway -p 127.0.0.1:8088:8080 \
+            -e WEB_API_UPSTREAM=host.docker.internal:18099 research-web
+          for attempt in $(seq 1 30); do
+            curl -sf -o /dev/null http://127.0.0.1:8088/ && exit 0
+            sleep 1
+          done
+          docker logs web
+          exit 1
+      - name: Headers, compression, caching and what reaches the API
+        run: node apps/web/scripts/check-server.mjs http://127.0.0.1:8088 18099
+      # Chrome is part of the runner. There is no API here, so the app shows that it cannot reach
+      # one; loading it is what the policy is about.
+      - name: The app in a browser
+        env:
+          WITHOUT_API: "1"
+        run: node apps/web/scripts/check-in-browser.mjs http://127.0.0.1:8088 /
+      - name: What the web server said
+        if: failure()
+        run: docker logs web

@@ -36,7 +36,19 @@ updates:
       interval: weekly
 
   - package-ecosystem: docker
-    directory: /backend
+    directories:
+      - /backend
+      - /infrastructure/*
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /apps/web
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: gomod
+    directory: /apps/web/server
     schedule:
       interval: weekly
 

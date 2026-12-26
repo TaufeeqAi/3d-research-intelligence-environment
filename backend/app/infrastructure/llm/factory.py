@@ -10,6 +10,7 @@ import hashlib
 import threading
 from collections import OrderedDict
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 import anthropic
@@ -30,7 +31,9 @@ from app.infrastructure.extraction.model import ModelExtractor, ModelSupportVeri
 from app.infrastructure.graphrag.model import ModelCommunityReporter
 from app.infrastructure.llm.anthropic_chat import AnthropicChat
 from app.infrastructure.llm.chat import ChatModel
+from app.infrastructure.llm.egress import endpoint_client
 from app.infrastructure.llm.gateway import NO_KEY
+from app.infrastructure.llm.metering import count_retry
 from app.infrastructure.llm.openai_chat import OpenAICompatibleChat
 from app.infrastructure.synthesis.counterevidence import ModelCounterEvidenceJudge
 from app.infrastructure.synthesis.model import ModelSynthesizer
@@ -59,12 +62,25 @@ type OpenAIClients = Callable[[str, str | None], openai.OpenAI]
 
 
 def anthropic_client(api_key: str | None) -> anthropic.Anthropic:
-    return anthropic.Anthropic(api_key=api_key, max_retries=3)
+    http = anthropic.DefaultHttpxClient(event_hooks={"request": [count_retry]})
+    return anthropic.Anthropic(api_key=api_key, max_retries=3, http_client=http)
 
 
-def openai_client(base_url: str, api_key: str | None) -> openai.OpenAI:
+def openai_client(
+    base_url: str, api_key: str | None, *, allow_private: bool = False
+) -> openai.OpenAI:
+    """A client that checks where it connects each time, not only when the URL was saved."""
     return openai.OpenAI(
-        base_url=base_url, api_key=api_key or NO_KEY, max_retries=3, timeout=_REQUEST_SECONDS
+        base_url=base_url,
+        api_key=api_key or NO_KEY,
+        max_retries=3,
+        timeout=_REQUEST_SECONDS,
+        http_client=endpoint_client(
+            base_url,
+            allow_private=allow_private,
+            timeout=_REQUEST_SECONDS,
+            on_request=count_retry,
+        ),
     )
 
 
@@ -72,13 +88,14 @@ class ProviderAdapterFactory:
     def __init__(
         self,
         *,
+        allow_private: bool = False,
         max_clients: int = 64,
         anthropic_clients: AnthropicClients = anthropic_client,
-        openai_clients: OpenAIClients = openai_client,
+        openai_clients: OpenAIClients | None = None,
     ) -> None:
         self._max_clients = max_clients
         self._anthropic_clients = anthropic_clients
-        self._openai_clients = openai_clients
+        self._openai_clients = openai_clients or partial(openai_client, allow_private=allow_private)
         self._clients: OrderedDict[tuple[object, ...], Any] = OrderedDict()
         self._lock = threading.Lock()
 

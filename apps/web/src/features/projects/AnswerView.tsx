@@ -30,8 +30,10 @@ import {
   downloadText,
   fileStem,
   NONE_FOUND,
+  NOTE_TITLE,
 } from "../../lib/export";
 import { RETRIEVAL_PATH, VERIFICATION, formatDate, humanize, plural } from "../../lib/format";
+import { isOverImage, OVER_IMAGE_WARNING } from "../../lib/visibility";
 import { paths } from "../../routes";
 import { resultAnchor } from "./anchors";
 import { ReportedResults } from "./ReportedResults";
@@ -147,6 +149,11 @@ function SourceList({
                 </span>
               </div>
               <Passage>{citation.display_text || citation.exact_text}</Passage>
+              {isOverImage(citation.layers) ? (
+                <Notice tone="warning" className="mb-2 px-3 py-2 text-xs">
+                  {OVER_IMAGE_WARNING}
+                </Notice>
+              ) : null}
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                 <span className="inline-flex items-center gap-1.5 text-xs text-fg-subtle">
                   <CircleCheck aria-hidden="true" className="size-3.5" />
@@ -521,7 +528,9 @@ export function AnswerView({ workspaceId, run, projectName, linkToRun = false }:
         {actions}
       </div>
       {answer.note ? (
-        <Notice tone={answer.status === "answered" ? "info" : "warning"}>{answer.note}</Notice>
+        <Notice tone={answer.status === "answered" ? "info" : "warning"} title={NOTE_TITLE}>
+          {answer.note}
+        </Notice>
       ) : null}
       {answer.statements.length > 0 ? (
         <div className="max-w-[80ch] text-[0.9375rem] leading-7 text-fg">

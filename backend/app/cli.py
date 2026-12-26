@@ -22,6 +22,16 @@
     uv run python -m app.cli reingest --subject alice --workspace-id ... [--limit N]
     uv run python -m app.cli generate-credentials-key
     uv run python -m app.cli rewrap-credentials
+    uv run python -m app.cli delete-tenant --tenant-id ... [--confirm-name "Example Lab"]
+    uv run python -m app.cli cancel-tenant-deletion --tenant-id ...
+    uv run python -m app.cli list-deletions [--open]
+    uv run python -m app.cli reapply-deletions [--ledger-file FILE] [--dry-run]
+    uv run python -m app.cli apply-retention [--dry-run]
+    uv run python -m app.cli failed-events [--requeue all|EVENT_ID]
+    uv run python -m app.cli disable-user --subject alice [--issuer ...]
+    uv run python -m app.cli enable-user --subject alice [--issuer ...]
+    uv run python -m app.cli end-sessions --subject alice [--issuer ...] [--revoke-api-tokens]
+    uv run python -m app.cli revoke-all-access [--tenant-id ...] [--dry-run]
 
 The first two use the schema-owner connection (RESEARCH_MIGRATION_DATABASE_URL), because the
 application role is not allowed to create tenants. The others work inside one tenant, through
@@ -32,7 +42,11 @@ the same upload as the API; the worker then ingests them. ``reingest`` queues ev
 workspace again as that user, for example after switching the extractor to a model; stages
 whose inputs did not change reuse their output. ``generate-credentials-key`` prints a new master
 key for stored provider keys; ``rewrap-credentials`` moves every stored key under the current
-master key after a rotation (ADR-027).
+master key after a rotation (ADR-027). ``failed-events`` lists the outbox events that no attempt
+could deliver, across tenants and without their content, and with ``--requeue`` queues them again
+(docs/operations/failure-modes.md). ``delete-tenant`` and the four after it delete tenants and
+apply retention on the schema-owner connection; see app/cli_lifecycle.py. ``disable-user`` and
+the three after it close accounts and end sessions and API tokens; see app/cli_access.py.
 """
 
 import argparse
@@ -45,6 +59,7 @@ from uuid import UUID
 
 from sqlalchemy import create_engine, text
 
+from app import cli_access, cli_lifecycle
 from app.application.evaluation.conflicts import ConflictEvaluation
 from app.application.evaluation.hypotheses import HypothesisAudit
 from app.application.evaluation.retrieval import (
@@ -73,12 +88,14 @@ from app.infrastructure.corpora.arxiv import ArxivSource
 from app.infrastructure.corpora.files import load_corpus
 from app.infrastructure.evaluation.questions import load_pairs, load_questions
 from app.infrastructure.postgres.database import Database
+from app.infrastructure.postgres.failed_events import failed_events, requeue_failed_events
 from app.infrastructure.postgres.provisioning import DEV_ISSUER, add_user, provision_tenant
 from app.infrastructure.postgres.unit_of_work import (
     PostgresPrincipalDirectory,
     PostgresUnitOfWorkFactory,
 )
 from app.infrastructure.secrets.cipher import generate_master_key
+from app.monitoring import report_command
 
 _GRAPH_COMMANDS = {"rebuild-graph", "check-graph", "build-graphrag-index"}
 _ANALYSIS_COMMANDS = {"evaluate-conflicts", "evaluate-hypotheses"}
@@ -242,12 +259,21 @@ def _parser() -> argparse.ArgumentParser:
         "rewrap-credentials",
         help="re-wrap every stored provider key under the current master key, after rotation",
     )
+    failed = commands.add_parser(
+        "failed-events",
+        help="list the outbox events that were given up, or queue them again",
+    )
+    failed.add_argument(
+        "--requeue", metavar="all|EVENT_ID", help="queue every given-up event, or one, again"
+    )
     seed.add_argument(
         "--cache-dir",
         type=Path,
         default=Path(".data/corpora"),
         help="where downloaded PDFs are kept between runs (default: .data/corpora)",
     )
+    cli_lifecycle.add_commands(commands)
+    cli_access.add_commands(commands)
     return parser
 
 
@@ -525,6 +551,22 @@ def _rewrap_command(settings: Settings) -> dict[str, Any]:
     return {"rewrapped": rewrapped, "already_current": kept}
 
 
+def _failed_events_command(arguments: argparse.Namespace, settings: Settings) -> dict[str, Any]:
+    """Uses the schema-owner connection: events of every tenant are listed."""
+    engine = create_engine(settings.effective_migration_database_url)
+    try:
+        if arguments.requeue is None:
+            events = failed_events(engine)
+            return {"failed": len(events), "events": events}
+        try:
+            only = None if arguments.requeue == "all" else UUID(arguments.requeue)
+        except ValueError as error:
+            raise InvalidInputError("--requeue takes 'all' or the id of an event") from error
+        return {"requeued": requeue_failed_events(engine, only)}
+    finally:
+        engine.dispose()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     settings = get_settings()
@@ -549,6 +591,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         sys.stdout.write(json.dumps(result, indent=2) + "\n")
         return 0
+    if arguments.command == "failed-events":
+        try:
+            result = _failed_events_command(arguments, settings)
+        except DomainError as error:
+            sys.stderr.write(f"error: {error.detail}\n")
+            return 1
+        sys.stdout.write(json.dumps(result, indent=2) + "\n")
+        return 0
     if arguments.command == "seed-corpus":
         try:
             summary, status = _seed_command(arguments, settings)
@@ -565,6 +615,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         sys.stdout.write(json.dumps(result, indent=2) + "\n")
         return 0
+    if arguments.command in cli_lifecycle.COMMANDS:
+        try:
+            output, status = cli_lifecycle.run(arguments, settings)
+        except DomainError as error:
+            sys.stderr.write(f"error: {error.detail}\n")
+            return 1
+        sys.stdout.write(output)
+        return status
+    if arguments.command in cli_access.COMMANDS:
+        try:
+            sys.stdout.write(cli_access.run(arguments, settings))
+        except DomainError as error:
+            sys.stderr.write(f"error: {error.detail}\n")
+            return 1
+        return 0
     if arguments.command in _TENANT_COMMANDS:
         try:
             result = _tenant_command(arguments, settings)
@@ -572,6 +637,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             sys.stderr.write(f"error: {error.detail}\n")
             return 1
         sys.stdout.write(json.dumps(result, indent=2) + "\n")
+        report_command(settings, arguments.command, result)
         # A build that failed is reported like any other, but the command fails with it.
         return 1 if result.get("status") == IndexBuildStatus.FAILED.value else 0
 

@@ -18,6 +18,15 @@ export type DevelopmentSignIn = Schemas["DevelopmentSignIn"];
 export type Me = Schemas["Me"];
 export type Workspace = Schemas["Workspace"];
 export type WorkspaceOverview = Schemas["WorkspaceOverview"];
+export type Deletion = Schemas["Deletion"];
+export type DeletionPreview = Schemas["DeletionPreview"];
+export type DataExport = Schemas["Export"];
+// API tokens and sessions (ADR-035).
+export type ApiToken = Schemas["ApiToken"];
+export type ApiTokenList = Schemas["ApiTokenList"];
+export type NewApiToken = Schemas["NewApiToken"];
+export type OrganizationApiTokens = Schemas["OrganizationApiTokens"];
+export type OrganizationMember = Schemas["OrganizationMember"];
 export type ModelProvider = Schemas["ModelProvider"];
 export type ProviderCredential = Schemas["ProviderCredential"];
 export type CredentialCreate = Schemas["CredentialCreate"];

@@ -1,0 +1,288 @@
+# Alerts on the parts the service is made of, and on rules that must never be broken.
+#
+# The API reports the numbers that belong to the whole deployment. With several API processes
+# each reports the same numbers, so queries take the maximum (or the minimum) and never the sum.
+#
+# Severity: "critical" means somebody has to act now, "warning" means somebody looks at it today.
+
+groups:
+  - name: processes
+    rules:
+      # Only the API reports on dependencies, so without the metric there is no API, or its
+      # telemetry does not arrive, and then no other alert here can fire either.
+      - alert: ApiMissing
+        expr: absent(research_dependency_ready{dependency="database"})
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: Nothing has been heard from the API for five minutes.
+          description: Either no API process is running, or its telemetry does not reach the collector. Every alert on the queues, the database and the backups is blind until this is solved.
+          runbook_url: "{{ $externalLabels.runbooks }}/api-missing.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-service-levels"
+      - alert: DependencyDown
+        expr: min by (dependency) (research_dependency_ready{dependency!="limit_store"}) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The API cannot reach {{ $labels.dependency }}.
+          description: It has not answered for two minutes. Without the database or the search index the API reports itself as not ready; without object storage papers can be neither uploaded nor opened.
+          runbook_url: "{{ $externalLabels.runbooks }}/dependency-down.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-storage"
+      # Not critical: the API goes on without it, and each process limits more strictly by itself.
+      - alert: RequestLimitsNotShared
+        expr: min(research_dependency_ready{dependency="limit_store"}) == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The store of the request limits (Redis) cannot be reached.
+          description: Each API process counts requests for itself and allows a quarter of every limit. People who work very fast may be asked to wait, and the protection against floods is weaker.
+          runbook_url: "{{ $externalLabels.runbooks }}/dependency-down.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-storage"
+      - alert: WorkerMissing
+        expr: absent(research_worker_heartbeat_timestamp_seconds)
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: No worker is running.
+          description: Uploaded papers are not processed, and the search index and the graph no longer follow changes.
+          runbook_url: "{{ $externalLabels.runbooks }}/worker-missing.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-workers"
+      # The heartbeat is the start or the end of a piece of work. The longest regular piece, a
+      # large paper read by a model, stays well below half an hour.
+      - alert: WorkerStuck
+        expr: time() - max by (instance) (research_worker_heartbeat_timestamp_seconds) > 1800
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The worker {{ $labels.instance }} has made no progress for {{ $value | humanizeDuration }}.
+          description: Its process is alive but neither finishes its work nor takes new work.
+          runbook_url: "{{ $externalLabels.runbooks }}/worker-missing.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-workers"
+
+  - name: queues
+    rules:
+      # Events are delivered within seconds. Five minutes are only reached when nobody delivers
+      # them or a delivery keeps failing.
+      - alert: OutboxStalled
+        expr: max(research_outbox_oldest_event_seconds) > 300
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Changes have been waiting for {{ $value | humanizeDuration }} to reach the search index and the graph.
+          description: Answers and searches are based on an old state of the papers. The error traces show the failing deliveries; if there are none, no worker is delivering.
+          runbook_url: "{{ $externalLabels.runbooks }}/outbox-stalled.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-projections"
+          traces_url: "{{ $externalLabels.grafana }}/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22limit%22%3A20%2C%22query%22%3A%22%7Bname%3D%5C%22outbox.deliver%5C%22%20%26%26%20status%3Derror%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+      - alert: OutboxDeliveriesFailing
+        expr: max by (event_type) (research_outbox_events{state="failing"}) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} events of type {{ $labels.event_type }} keep failing to be delivered."
+          description: They are tried again and again, and what they announce is missing from the search index or the graph until they succeed.
+          runbook_url: "{{ $externalLabels.runbooks }}/outbox-stalled.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-projections"
+          traces_url: "{{ $externalLabels.grafana }}/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22limit%22%3A20%2C%22query%22%3A%22%7Bname%3D%5C%22outbox.deliver%5C%22%20%26%26%20status%3Derror%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+      # Nobody tries these again, so what they announce stays missing until an operator acts.
+      - alert: OutboxEventsGivenUp
+        expr: max by (event_type) (research_outbox_events{state="given_up"}) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} events of type {{ $labels.event_type }} were given up."
+          description: Every attempt to deliver them failed. What they announce is missing from the search index or the graph, and stays missing until the cause is removed and they are queued again.
+          runbook_url: "{{ $externalLabels.runbooks }}/outbox-stalled.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-projections"
+      - alert: IngestionBacklogOld
+        expr: max(research_ingestion_oldest_ready_job_seconds) > 1800
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: An uploaded paper has been waiting for {{ $value | humanizeDuration }} to be processed.
+          description: The workers do not keep up with the uploads, or do not take jobs.
+          runbook_url: "{{ $externalLabels.runbooks }}/ingestion-backlog.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-ingestion"
+      # Papers that cannot be read are the uploader's matter and are not counted.
+      - alert: IngestionFailing
+        expr: >-
+          sum(increase(research_ingestion_job_duration_seconds_count{outcome="failed",failure_class!="invalid_input"}[1h])) > 2.5
+          and sum(increase(research_ingestion_job_duration_seconds_count{outcome="failed",failure_class!="invalid_input"}[1h]))
+          / sum(increase(research_ingestion_job_duration_seconds_count[1h])) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: About {{ $value | printf "%.0f" }} papers failed to be processed in the last hour.
+          description: That is more than one in five of all papers, and not because of the files themselves.
+          runbook_url: "{{ $externalLabels.runbooks }}/ingestion-failing.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-ingestion"
+          traces_url: "{{ $externalLabels.grafana }}/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22limit%22%3A20%2C%22query%22%3A%22%7Bname%3D%5C%22ingestion.job%5C%22%20%26%26%20status%3Derror%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-3h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+
+  - name: answers-and-models
+    rules:
+      - alert: AnswersFailing
+        expr: >-
+          sum(increase(research_answer_duration_seconds_count{outcome="failed"}[30m])) > 2.5
+          and sum(increase(research_answer_duration_seconds_count{outcome="failed"}[30m]))
+          / sum(increase(research_answer_duration_seconds_count{outcome!="refused"}[30m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: About {{ $value | printf "%.0f" }} questions failed in the last half hour.
+          description: That is more than one in ten.
+          runbook_url: "{{ $externalLabels.runbooks }}/model-provider-failing.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-answers"
+          traces_url: "{{ $externalLabels.grafana }}/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22limit%22%3A20%2C%22query%22%3A%22%7Bname%3D%5C%22answer%5C%22%20%26%26%20status%3Derror%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-3h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+      - alert: ModelProviderFailing
+        expr: >-
+          sum by (provider) (increase(research_llm_request_duration_seconds_count{outcome=~"provider_error|timeout"}[15m])) > 4.5
+          and sum by (provider) (increase(research_llm_request_duration_seconds_count{outcome=~"provider_error|timeout"}[15m]))
+          / sum by (provider) (increase(research_llm_request_duration_seconds_count[15m])) > 0.25
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The model provider {{ $labels.provider }} fails or does not answer more than one call in four.
+          description: Papers and questions that need it fail or wait. Tasks that use another provider are not affected.
+          runbook_url: "{{ $externalLabels.runbooks }}/model-provider-failing.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-models"
+          traces_url: "{{ $externalLabels.grafana }}/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22limit%22%3A20%2C%22query%22%3A%22%7Bname%3D%5C%22model.call%5C%22%20%26%26%20status%3Derror%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+
+  - name: storage
+    rules:
+      - alert: DatabaseConnectionsHigh
+        expr: max(research_database_connections) / max(research_database_connection_limit) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The database server has {{ $value | humanizePercentage }} of its connections in use.
+          description: When none is left, every request and every worker fails.
+          runbook_url: "{{ $externalLabels.runbooks }}/database-connections.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-storage"
+      - alert: DatabasePoolExhausted
+        expr: >-
+          max by (job, instance) (research_db_pool_connections{state="in_use"})
+          / max by (job, instance) (research_db_pool_limit) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The process {{ $labels.instance }} ({{ $labels.job }}) uses {{ $value | humanizePercentage }} of the database connections it may open.
+          description: Its requests are about to wait for each other.
+          runbook_url: "{{ $externalLabels.runbooks }}/database-connections.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-storage"
+      - alert: DiskFillingUp
+        expr: >-
+          max by (mountpoint) (system_filesystem_usage{state="free"})
+          / sum by (mountpoint) (max by (mountpoint, state) (system_filesystem_usage)) < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Only {{ $value | humanizePercentage }} of the disk is free.
+          description: PostgreSQL stops accepting writes when the disk is full.
+          runbook_url: "{{ $externalLabels.runbooks }}/disk-filling-up.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-storage"
+      - alert: DiskAlmostFull
+        expr: >-
+          max by (mountpoint) (system_filesystem_usage{state="free"})
+          / sum by (mountpoint) (max by (mountpoint, state) (system_filesystem_usage)) < 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Only {{ $value | humanizePercentage }} of the disk is free.
+          description: PostgreSQL stops accepting writes when the disk is full.
+          runbook_url: "{{ $externalLabels.runbooks }}/disk-filling-up.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-storage"
+      # A backup is made every day; two hours are left for it to run late.
+      - alert: BackupTooOld
+        expr: time() - max(research_backup_last_success_timestamp_seconds) > 26 * 3600
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The last complete backup is {{ $value | humanizeDuration }} old.
+          description: Whatever is lost now is lost since then.
+          runbook_url: "{{ $externalLabels.runbooks }}/backup-too-old.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-storage"
+      - alert: BackupNotVerified
+        expr: max(research_backup_verified) == 0
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          summary: The last backup has not been verified.
+          description: It exists, but nobody knows whether it can be restored.
+          runbook_url: "{{ $externalLabels.runbooks }}/backup-too-old.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-storage"
+      - alert: BackupStatusUnreadable
+        expr: max(research_backup_status_readable) == 0
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: The API cannot read the status file of the backups.
+          description: Nobody would be told that backups have stopped.
+          runbook_url: "{{ $externalLabels.runbooks }}/backup-too-old.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-storage"
+
+  - name: invariants
+    rules:
+      # Row-level security or the storage layer refused something the code tried to do across
+      # tenants. Nothing was disclosed by it, but the first line of defence has a hole.
+      - alert: TenantBoundaryViolation
+        expr: sum by (boundary) (increase(research_tenant_boundary_violations_total[15m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: The backend tried to cross a tenant boundary and was stopped ({{ $labels.boundary }}).
+          description: The second line of defence held. Treat it as a possible leak until the cause is known.
+          runbook_url: "{{ $externalLabels.runbooks }}/suspected-cross-tenant-leak.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-service-levels"
+      # A command that ends reports once. Checks of different workspaces share the metric, so
+      # the worst of the last day counts, and the alert ends a day after the last bad check.
+      - alert: GraphEvidenceBroken
+        expr: max(max_over_time(research_graph_check_problems[1d])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: The graph check found {{ $value }} relationships without evidence that can be resolved.
+          description: Every relationship must lead to its place in a paper. Until they are repaired, answers may rest on them.
+          runbook_url: "{{ $externalLabels.runbooks }}/graph-evidence-broken.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-projections"
+
+  - name: monitoring
+    rules:
+      - alert: MonitoringTargetDown
+        expr: min by (job) (up) == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: No metrics have come from {{ $labels.job }} for five minutes.
+          description: What it watches is not watched.
+          runbook_url: "{{ $externalLabels.runbooks }}/monitoring-broken.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-service-levels"
+      - alert: TelemetryLost
+        expr: >-
+          sum by (exporter) (rate({__name__=~"otelcol_exporter_send_failed_(spans|log_records|metric_points)(_total|__spans__total|__records__total|__datapoints__total)?"}[10m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The collector cannot hand on what it receives ({{ $labels.exporter }}).
+          description: Traces or logs of this time will be missing when somebody looks for them.
+          runbook_url: "{{ $externalLabels.runbooks }}/monitoring-broken.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-service-levels"

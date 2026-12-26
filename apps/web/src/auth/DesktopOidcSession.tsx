@@ -12,9 +12,22 @@ import {
 } from "react";
 
 import { DesktopError, desktopErrorCode, type DesktopBridge } from "../desktop/bridge";
-import { SessionContext, type Session, type SessionEnd, type SessionStatus } from "../session";
+import {
+  mustProveAgain,
+  SessionContext,
+  type Session,
+  type SessionEnd,
+  type SessionStatus,
+} from "../session";
 import { accountLabel, readClaims, type TokenClaims } from "./claims";
-import { bearerClient, NotRegisteredError, primeMe, probeMe, RequestAuth } from "./common";
+import {
+  bearerClient,
+  NotRegisteredError,
+  primeMe,
+  probeMe,
+  RequestAuth,
+  SessionEndedError,
+} from "./common";
 
 interface State {
   status: SessionStatus;
@@ -109,12 +122,22 @@ export function DesktopOidcSessionProvider({
   }, [bridge]);
 
   // The API refused the session. It ends in this window only: the refresh token stays in Rust
-  // until the person signs out or switches servers, the only actions that revoke it.
-  const expire = useCallback(() => {
-    if (!held.current && subjectRef.current === null) return;
-    settled.current = true;
-    apply(null, { reason: providerDown.current ?? "expired" });
-  }, [apply]);
+  // until the person signs out or switches servers. A session the server has ended is of no more
+  // use, so Rust forgets and revokes it too.
+  const end = useCallback(
+    (endedByServer: boolean) => {
+      if (!held.current && subjectRef.current === null) return;
+      settled.current = true;
+      if (endedByServer) {
+        apply(null, { reason: "ended_by_server" });
+        void bridge.authSignOut().catch(() => undefined);
+      } else {
+        apply(null, { reason: providerDown.current ?? "expired" });
+      }
+    },
+    [apply, bridge],
+  );
+  const expire = useCallback(() => end(false), [end]);
 
   useEffect(() => {
     let active = true;
@@ -152,11 +175,12 @@ export function DesktopOidcSessionProvider({
   }, [askToken]);
 
   const [auth] = useState(() => new RequestAuth());
-  useLayoutEffect(() => auth.use(accessToken, expire, renew), [accessToken, auth, expire, renew]);
+  useLayoutEffect(() => auth.use(accessToken, end, renew), [accessToken, auth, end, renew]);
   const api = useMemo(() => bearerClient(baseUrl, fetch, auth), [auth, baseUrl, fetch]);
 
+  const again = mustProveAgain(state.ended);
   const signIn = useCallback(async () => {
-    const result = await bridge.authSignIn();
+    const result = await bridge.authSignIn(again);
     const token = await bridge.authAccessToken();
     if (!token) {
       throw new DesktopError("provider_error", "Signing in did not produce a session. Try again.");
@@ -175,6 +199,11 @@ export function DesktopOidcSessionProvider({
         apply(null, { reason: "not_registered", account });
         throw error;
       }
+      if (error instanceof SessionEndedError) {
+        await bridge.authSignOut().catch(() => undefined);
+        apply(null, { reason: "ended_by_server" });
+        throw error;
+      }
       // Only a 401 ends a session. The API could not check the token just now (it
       // answered 503, or did not answer): keep the session and let the pages show why.
       apply(token);
@@ -185,7 +214,7 @@ export function DesktopOidcSessionProvider({
           "This computer has no credential store the app can use, so the session ends when the app closes.",
       });
     }
-  }, [apply, baseUrl, bridge, fetch, queryClient]);
+  }, [again, apply, baseUrl, bridge, fetch, queryClient]);
 
   const resume = useCallback(async () => {
     const token = await askToken();
@@ -211,11 +240,14 @@ export function DesktopOidcSessionProvider({
     void bridge.authSignOut().catch(() => undefined);
   }, [bridge]);
 
-  const signOut = useCallback(() => {
-    settled.current = true;
-    apply(null);
-    void bridge.authSignOut().catch(() => undefined);
-  }, [apply, bridge]);
+  const signOut = useCallback(
+    (everywhere = false) => {
+      settled.current = true;
+      apply(null, everywhere ? { reason: "signed_out_everywhere" } : null);
+      void bridge.authSignOut().catch(() => undefined);
+    },
+    [apply, bridge],
+  );
 
   const { status, claims, ended } = state;
   const value = useMemo<Session>(

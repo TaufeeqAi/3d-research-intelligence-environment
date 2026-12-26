@@ -9,10 +9,18 @@ from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    StringConstraints,
+)
 
+from app.api.json_limits import SmallObject
 from app.domain.ai.models import ApiStyle, ChoiceKind, CredentialStatus, ModelTask, ProviderId
 from app.domain.analysis.hypotheses import REVIEW_REQUIREMENTS
+from app.domain.documents.locate import SpanNotice
 from app.domain.graph.scene import SceneGranularity
 from app.domain.identity.policy import Permission
 from app.domain.research.counterevidence import Relation
@@ -208,7 +216,7 @@ class PaperVersionCreate(Request):
     supersedes_version_id: UUID | None = None
     # Describes the primary file. Its bytes are uploaded by the ingestion pipeline.
     sha256: Sha256
-    byte_size: Annotated[int, Field(gt=0)]
+    byte_size: Annotated[int, Field(gt=0, le=2**40)]
     media_type: ShortText = "application/pdf"
     page_count: Annotated[int, Field(gt=0, le=10000)] | None = None
     origin_url: Annotated[str, StringConstraints(max_length=2000)] | None = None
@@ -498,6 +506,8 @@ class SpanResolution(BaseModel):
     # True when every checked rule passed.
     resolved: bool
     rules: list[LocatorRule]
+    # What to know about the page although the span resolves.
+    notices: list[SpanNotice]
 
 
 # ----------------------------------------------------------------------- extraction
@@ -1437,7 +1447,7 @@ class CommunityDetail(Community):
 # ------------------------------------------------------------------- conflict assessments
 class VersionedRequest(Request):
     # The row version the change was made from; a newer one refuses the change (409).
-    expected_version: int | None = Field(default=None, ge=1)
+    expected_version: int | None = Field(default=None, ge=1, le=2**31 - 1)
 
 
 class ConflictSide(Request):
@@ -1650,7 +1660,7 @@ class HypothesisCreate(Request):
     null_not_applicable_reason: LongText | None = None
     assumptions: list[Assumption] = Field(default=[], max_length=20)
     predicted_observation: LongText | None = None
-    feasibility: dict[str, Any] = {}
+    feasibility: SmallObject = {}
 
 
 class HypothesisUpdate(VersionedRequest):
@@ -1663,7 +1673,7 @@ class HypothesisUpdate(VersionedRequest):
     null_not_applicable_reason: LongText | None = None
     assumptions: list[Assumption] | None = Field(default=None, max_length=20)
     predicted_observation: LongText | None = None
-    feasibility: dict[str, Any] | None = None
+    feasibility: SmallObject | None = None
 
 
 class HypothesisEvidenceRequest(VersionedRequest):
@@ -1705,7 +1715,7 @@ class ProposalRequest(VersionedRequest):
     metrics: list[NamedItem] = Field(default=[], max_length=20)
     controls: list[Assumption] = Field(default=[], max_length=20)
     seeds: list[Annotated[int, Field(ge=0, le=2**31 - 1)]] = Field(default=[], max_length=50)
-    compute_estimate: dict[str, Any] = {}
+    compute_estimate: SmallObject = {}
     planned_conditions: list[PlannedConditionIn] = Field(default=[], max_length=20)
     baselines: list[BaselineIn] = Field(default=[], max_length=20)
 
@@ -1718,7 +1728,7 @@ class HypothesisReviewRequest(VersionedRequest):
 
 class DraftFromGapRequest(Request):
     gap_run_id: UUID
-    candidate_index: int = Field(ge=0)
+    candidate_index: int = Field(ge=0, le=10_000)
 
 
 class DraftFromConflictRequest(Request):
@@ -1892,6 +1902,8 @@ class ProviderCredential(Response):
 CredentialLabel = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
 ]
+# Long enough for every provider's keys, which have some hundred characters at most.
+ApiKey = Annotated[SecretStr, Field(max_length=4000)]
 BaseUrl = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
@@ -1899,7 +1911,7 @@ class CredentialCreate(Request):
     provider: ProviderId
     label: CredentialLabel
     # Write-only. Checked with the provider, then stored encrypted; never returned.
-    api_key: SecretStr | None = None
+    api_key: ApiKey | None = None
     # Only for providers whose endpoint is editable (Ollama, an OpenAI-compatible endpoint).
     base_url: BaseUrl | None = None
 
@@ -1908,7 +1920,7 @@ class CredentialUpdate(Request):
     """Rename a credential, or replace its key or endpoint. Fields left out keep their value."""
 
     label: CredentialLabel | None = None
-    api_key: SecretStr | None = None
+    api_key: ApiKey | None = None
     base_url: BaseUrl | None = None
 
 

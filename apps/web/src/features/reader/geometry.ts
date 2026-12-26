@@ -46,6 +46,44 @@ export function cssRect([ax, ay, bx, by]: readonly number[]): CssRect {
   };
 }
 
+/** Browsers stop drawing above roughly these sizes; a page of a paper is far below them. */
+const MAX_SIDE = 16_384;
+const MAX_AREA = 64_000_000;
+
+export interface PageScale {
+  /** CSS pixels per PDF point. */
+  scale: number;
+  /** Canvas pixels per CSS pixel. */
+  ratio: number;
+}
+
+/**
+ * How large to draw a page: as wide as the pane times the zoom, unless the page is so tall or
+ * the result so large that the browser would run out of memory. The file decides the size of
+ * its pages, and one point by two hundred inches is a valid one. Null if there is nothing to draw.
+ */
+export function pageScale(
+  page: { width: number; height: number },
+  width: number,
+  zoom: number,
+  deviceRatio: number,
+): PageScale | null {
+  if (!(page.width > 0 && page.height > 0)) return null;
+  const scale = Math.min(
+    (width / page.width) * zoom,
+    MAX_SIDE / page.height,
+    MAX_SIDE / page.width,
+  );
+  if (!(scale > 0)) return null;
+  const shown = { width: page.width * scale, height: page.height * scale };
+  const ratio = Math.min(
+    deviceRatio,
+    MAX_SIDE / Math.max(shown.width, shown.height),
+    Math.sqrt(MAX_AREA / (shown.width * shown.height)),
+  );
+  return { scale, ratio };
+}
+
 /** The boxes of the given spans that lie on one page. */
 export function boxesOnPage(
   spans: readonly { bounding_boxes: readonly BoundingBox[] }[],

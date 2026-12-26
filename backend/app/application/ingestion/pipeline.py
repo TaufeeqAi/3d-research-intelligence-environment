@@ -11,6 +11,9 @@ completely or not at all, and repeating a job never duplicates records (ADR-018)
 * EXTRACTING reuses an earlier succeeded extraction of that parse with the same extractor
   identity; then VERIFYING and PERSISTING have nothing to do.
 * Failures are classified. Retryable ones come back after a backoff, at the stage that failed.
+* An outage of the platform itself (the file store, the database) is not a failure of the paper:
+  the job waits in its stage, without using an attempt, until the dependency is back.
+* A worker asked to stop finishes the stage it is in and hands the job back at once.
 """
 
 import logging
@@ -25,22 +28,26 @@ from uuid import UUID
 from app.application.access import Clock, utc_now
 from app.application.claims.service import claim_snapshot
 from app.application.ingestion import artifacts
+from app.application.observation import SILENT, TRACEPARENT, Observer, Step, StepRecord
 from app.application.ports import (
     BlobStore,
     ClaimedJob,
     DocumentParser,
     Extractor,
+    OutboxDelivery,
     SupportVerifier,
     TaskModels,
     UnitOfWork,
     UnitOfWorkFactory,
 )
+from app.domain.ai.budget import TokenBudget
 from app.domain.claims.models import Claim, ClaimEvidence, ClaimReview
 from app.domain.common.errors import (
     DomainError,
     InvalidInputError,
     InvariantViolationError,
     NotFoundError,
+    UnavailableError,
 )
 from app.domain.common.ids import new_id
 from app.domain.common.numbers import first_number
@@ -97,6 +104,8 @@ type StoreFactory = Callable[[UUID], BlobStore]
 S = IngestionState
 _CODE_VERIFIER = "code:evidence-policy"
 _CODE_VERIFIER_VERSION = "1.0"
+# Pages with hidden text that are listed one by one; the count of characters covers them all.
+_MAX_HIDDEN_NOTES = 50
 _CONDITION_KEY_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 
 
@@ -107,6 +116,8 @@ class PipelineSettings:
     token_budget: int = 400_000
     min_located_share: float = MIN_LOCATED_SHARE
     indexing_poll_seconds: float = 5.0
+    # How long a job rests before it tries a dependency that was down again.
+    outage_poll_seconds: float = 30.0
 
 
 class LostLease(Exception):  # noqa: N818 - a signal, not an error
@@ -114,15 +125,44 @@ class LostLease(Exception):  # noqa: N818 - a signal, not an error
 
 
 class _Wait(Exception):  # noqa: N818 - a signal, not an error
-    def __init__(self, until: datetime) -> None:
+    def __init__(self, until: datetime, reason: str | None = None) -> None:
         super().__init__("waiting")
         self.until = until
+        self.reason = reason
+
+
+def _never() -> bool:
+    return False
 
 
 class _ReviewRequired(NeedsReview):
     def __init__(self, reason: str, outputs: Mapping[str, Any], **details: Any) -> None:
         super().__init__(reason, **details)
         self.outputs = outputs
+
+
+def _as_failure(error: Exception) -> IngestionFailure:
+    """The failure class of whatever stopped a stage."""
+    if isinstance(error, IngestionFailure):
+        return error
+    if isinstance(error, (InvariantViolationError, InvalidInputError)):
+        return IngestionFailure(FailureClass.EXTRACTION_SCHEMA_VIOLATION, error.detail)
+    return IngestionFailure(
+        FailureClass.INTERNAL_ERROR, f"unexpected error: {type(error).__name__}"
+    )
+
+
+def _note_job(record: StepRecord, job: IngestionJob | None, now: datetime) -> None:
+    if job is None:
+        record.note(outcome="lost")
+        return
+    outcome = "waiting" if job.is_active else job.state.value.lower()
+    record.note(
+        outcome=outcome,
+        failure_class=job.failure_class.value if job.failure_class is not None else None,
+    )
+    if job.is_finished or job.state is S.NEEDS_REVIEW:
+        record.note(seconds_since_upload=(now - job.created_at).total_seconds())
 
 
 class IngestionPipeline:
@@ -137,6 +177,7 @@ class IngestionPipeline:
         clock: Clock = utc_now,
         *,
         models: TaskModels | None = None,
+        observer: Observer = SILENT,
     ) -> None:
         """``extractor`` and ``verifier`` are the deployment's own; ``models``, when given,
         chooses per workspace instead (ADR-027)."""
@@ -146,6 +187,7 @@ class IngestionPipeline:
         self._extractor = extractor
         self._verifier = verifier
         self._models = models
+        self._observer = observer
         self._settings = settings or PipelineSettings()
         self._clock = clock
         self._stages: dict[IngestionState, Callable[[IngestionJob, str], IngestionJob]] = {
@@ -159,40 +201,101 @@ class IngestionPipeline:
         }
 
     # ------------------------------------------------------------------ driving
-    def process(self, claimed: ClaimedJob, worker_id: str) -> IngestionJob | None:
-        """Run the job until it finishes, waits, needs review or fails. None if it was lost."""
+    def process(
+        self,
+        claimed: ClaimedJob,
+        worker_id: str,
+        should_stop: Callable[[], bool] = _never,
+    ) -> IngestionJob | None:
+        """Run the job until it finishes, waits, needs review or fails. None if it was lost.
+
+        ``should_stop`` is asked between stages: when it says yes, the job is handed back where
+        it is, ready for another worker. Raises UnavailableError when the database is down: then
+        nothing about the job could be saved, and its lease lets a worker take it up again.
+        """
         with self._uow.begin(claimed.tenant_id) as uow:
             job = uow.ingestion.get_job(claimed.workspace_id, claimed.job_id)
         if job is None or job.lease_owner != worker_id:
             return None
+        if (wait := self._wait_for(self._delivery(job))) is not None:
+            # Not a step: the look is repeated every few seconds for as long as the index is
+            # behind, and each would add to the trace of the upload.
+            return self._look_again_later(job, wait)
+        # The job continues the trace of the request that asked for it.
+        with self._observer.step(
+            Step.INGESTION_JOB,
+            follows=job.options.get(TRACEPARENT),
+            job_id=str(job.id),
+            tenant_id=str(job.tenant_id),
+            workspace_id=str(job.workspace_id),
+            paper_version_id=str(job.paper_version_id),
+            attempt=job.attempt_count + 1,
+        ) as record:
+            after = self._run(job, worker_id, should_stop)
+            _note_job(record, after, self._clock())
+            return after
+
+    def _run(
+        self, job: IngestionJob, worker_id: str, should_stop: Callable[[], bool]
+    ) -> IngestionJob | None:
         try:
+            if job.was_interrupted:
+                raise IngestionFailure(
+                    FailureClass.INTERNAL_ERROR, "the worker stopped in the middle of this stage"
+                )
             if job.state is S.RETRY_PENDING:
                 job = self._save(job.resumed(), worker_id)
+            elif job.state is not S.UPLOADED:  # nothing of the file has been touched there
+                job = self._save(job.taken_up(), worker_id)
             while job.state in self._stages:
-                job = self._stages[job.state](job, worker_id)
+                if should_stop():
+                    logger.info("ingestion.handed_back job_id=%s stage=%s", job.id, job.state.value)
+                    return self._save(job.waiting(self._clock()), None)
+                job = self._stage(job, worker_id)
             return job
         except LostLease:
             logger.info("ingestion.lease_lost job_id=%s", job.id)
             return None
         except _Wait as wait:
-            return self._save(job.waiting(wait.until), None)
+            return self._save(job.waiting(wait.until, wait.reason), None)
+        except UnavailableError as outage:
+            return self._pause(job, outage)
         except _ReviewRequired as review:
             return self._save(job.needs_review(review, review.outputs), None)
-        except IngestionFailure as failure:
-            return self._fail(job, failure)
-        except (InvariantViolationError, InvalidInputError) as error:
-            return self._fail(
-                job,
-                IngestionFailure(FailureClass.EXTRACTION_SCHEMA_VIOLATION, error.detail),
-            )
         except Exception as error:
-            logger.exception("ingestion.stage_crashed job_id=%s", job.id)
-            return self._fail(
-                job,
-                IngestionFailure(
-                    FailureClass.INTERNAL_ERROR, f"unexpected error: {type(error).__name__}"
-                ),
-            )
+            failure = _as_failure(error)
+            if failure.failure_class is FailureClass.INTERNAL_ERROR:
+                logger.exception("ingestion.stage_crashed job_id=%s", job.id)
+            return self._fail(job, failure)
+
+    def _stage(self, job: IngestionJob, worker_id: str) -> IngestionJob:
+        """Run the job's current stage and report how it went."""
+        with self._observer.step(Step.INGESTION_STAGE, stage=job.state.value) as record:
+            try:
+                after = self._stages[job.state](job, worker_id)
+            except _Wait, UnavailableError:  # for the index, or for a dependency that is down
+                record.note(outcome="waiting")
+                raise
+            except _ReviewRequired:
+                record.note(outcome="needs_review")
+                raise
+            except LostLease:
+                record.note(outcome="lost")
+                raise
+            except Exception as error:
+                record.note(outcome="failed", failure_class=_as_failure(error).failure_class.value)
+                raise
+            record.note(outcome="completed")
+            return after
+
+    def _pause(self, job: IngestionJob, outage: UnavailableError) -> IngestionJob | None:
+        """Wait for a dependency without counting an attempt against the paper."""
+        logger.warning("ingestion.paused job_id=%s stage=%s", job.id, job.state.value)
+        until = self._clock() + timedelta(seconds=self._settings.outage_poll_seconds)
+        try:
+            return self._save(job.waiting(until, outage.detail), None)
+        except LostLease:
+            return None
 
     def _fail(self, job: IngestionJob, failure: IngestionFailure) -> IngestionJob | None:
         logger.warning(
@@ -210,7 +313,7 @@ class IngestionPipeline:
     def _save(
         self, job: IngestionJob, worker_id: str | None, uow: UnitOfWork | None = None
     ) -> IngestionJob:
-        if worker_id is not None:
+        if worker_id is not None and not job.is_finished:
             job = job.leased(
                 worker_id, self._clock() + timedelta(seconds=self._settings.lease_seconds)
             )
@@ -311,9 +414,8 @@ class IngestionPipeline:
                     "figures": len(figures),
                 },
             )
-            return self._advance(
-                job, worker_id, {"parse_run_id": str(parse_run.id), "metadata": metadata}, uow
-            )
+            outputs = {"parse_run_id": str(parse_run.id), "metadata": metadata}
+            return self._advance(job, worker_id, {**outputs, **_visibility(document)}, uow)
 
     def _adapters(self, job: IngestionJob) -> tuple[Extractor, SupportVerifier | None]:
         """The workspace's extractor and support check, chosen when the stage starts."""
@@ -326,13 +428,15 @@ class IngestionPipeline:
         identity = extractor.identity
         parse_run_id = UUID(job.stage_outputs["parse_run_id"])
         with self._uow.begin(job.tenant_id) as uow:
-            existing = uow.extraction.find_succeeded_run(parse_run_id, identity.config_hash)
+            # First, so that an earlier result is reused only from the job's own workspace.
+            parse_run = self._parse_run(uow, job, parse_run_id)
+            existing = uow.extraction.find_succeeded_run(parse_run.id, identity.config_hash)
             if existing is not None:
                 return self._advance(
                     job, worker_id,
                     {"extraction_run_id": str(existing.id), "extraction_reused": True}, uow,
                 )  # fmt: skip
-            parse_run = self._parse_run(uow, job, parse_run_id)
+            self._close_abandoned_runs(uow, job, parse_run_id)
             uow.extraction.register_prompt(
                 identity.prompt_name, identity.prompt_version, identity.prompt_template,
                 identity.prompt_hash,
@@ -375,7 +479,17 @@ class IngestionPipeline:
         try:
             document = self._document(job, parse_run)
             outcome = extractor.extract(document, token_budget=self._settings.token_budget)
-        except IngestionFailure as failure:
+        except Exception as error:
+            # Whatever went wrong, the run is over: it must not be shown as running for ever.
+            if isinstance(error, IngestionFailure):
+                failure = error
+            else:
+                failure = IngestionFailure(
+                    FailureClass.INTERNAL_ERROR,
+                    error.detail
+                    if isinstance(error, DomainError)
+                    else "the extraction stopped unexpectedly",
+                )
             with self._uow.begin(job.tenant_id) as uow:
                 uow.extraction.finish_run(
                     _finished(run, RunStatus.FAILED, self._clock(), error={
@@ -407,6 +521,21 @@ class IngestionPipeline:
             },
         )
 
+    def _close_abandoned_runs(self, uow: UnitOfWork, job: IngestionJob, parse_run_id: UUID) -> None:
+        """Finish the runs of earlier attempts whose worker died before it could.
+
+        A paper version has one unfinished job at a time, so a run of this parse that is still
+        marked running when extraction starts again belongs to an attempt that is gone. If that
+        worker is only slow (its lease expired), it finds out at its next save.
+        """
+        for run in uow.extraction.list_runs(job.workspace_id, job.paper_version_id):
+            if run.parse_run_id == parse_run_id and run.status is RunStatus.RUNNING:
+                uow.extraction.finish_run(
+                    _finished(run, RunStatus.FAILED, self._clock(), error={
+                        "failure_class": FailureClass.INTERNAL_ERROR.value,
+                        "message": "the worker stopped before the extraction finished"})
+                )  # fmt: skip
+
     def _verify(self, job: IngestionJob, worker_id: str) -> IngestionJob:
         if job.stage_outputs.get("extraction_reused"):
             return self._advance(job, worker_id)
@@ -422,7 +551,14 @@ class IngestionPipeline:
         if verifier is not None:
             questions = _support_questions(plan, document)
             if questions:
-                verdicts = {v.key: v for v in verifier.check(questions)}
+                # The check draws on what the extraction left of the paper's budget.
+                usage = job.stage_outputs.get("token_usage") or {}
+                budget = TokenBudget(
+                    self._settings.token_budget,
+                    "the support check with the extraction before it",
+                    spent=sum(usage.values()),
+                )
+                verdicts = {v.key: v for v in verifier.check(questions, budget=budget)}
             verifier_info = {
                 "verifier_id": verifier.identity.verifier_id,
                 "version": verifier.identity.version,
@@ -494,17 +630,48 @@ class IngestionPipeline:
 
     def _index(self, job: IngestionJob, worker_id: str) -> IngestionJob:
         """Done when the outbox has delivered the ingestion event to every projection."""
-        event = job.stage_outputs.get("ingested_event_id")
-        if event is None:
-            return self._advance(job, worker_id)
-        with self._uow.begin(job.tenant_id) as uow:
-            processed = uow.ingestion.outbox_event_processed(UUID(event))
-        if processed is False:
-            raise _Wait(self._clock() + timedelta(seconds=self._settings.indexing_poll_seconds))
+        delivery = self._delivery(job)
+        if delivery is OutboxDelivery.GIVEN_UP:
+            raise IngestionFailure(
+                FailureClass.INTERNAL_ERROR,
+                "the paper was stored, but the search index and the graph could not be updated",
+                final=True,  # the delivery had its own, longer row of attempts
+            )
+        if (wait := self._wait_for(delivery)) is not None:
+            raise wait
         return self._advance(job, worker_id)
+
+    def _delivery(self, job: IngestionJob) -> OutboxDelivery | None:
+        """How far the event that the paper was stored is. None when the job waits for none."""
+        event = job.stage_outputs.get("ingested_event_id")
+        if job.state is not S.INDEXING or event is None:
+            return None
+        with self._uow.begin(job.tenant_id) as uow:
+            return uow.ingestion.outbox_delivery(UUID(event))
+
+    def _wait_for(self, delivery: OutboxDelivery | None) -> _Wait | None:
+        if delivery not in (OutboxDelivery.PENDING, OutboxDelivery.RETRYING):
+            return None
+        return _Wait(
+            self._clock() + timedelta(seconds=self._settings.indexing_poll_seconds),
+            "updating the search index and the graph failed and is tried again"
+            if delivery is OutboxDelivery.RETRYING
+            else None,
+        )
+
+    def _look_again_later(self, job: IngestionJob, wait: _Wait) -> IngestionJob | None:
+        try:
+            return self._save(job.waiting(wait.until, wait.reason), None)
+        except LostLease:
+            return None
 
     # ------------------------------------------------------------------ helpers
     def _read(self, job: IngestionJob, key: str, what: str) -> bytes:
+        """An object of the job's workspace. The store itself only knows the tenant."""
+        if not key.startswith(artifacts.workspace_prefix(job.tenant_id, job.workspace_id)):
+            raise IngestionFailure(
+                FailureClass.INTERNAL_ERROR, f"{what} does not belong to the workspace of the job"
+            )
         try:
             return self._store(job).get(key)
         except NotFoundError as error:
@@ -668,6 +835,25 @@ def _structure(
         for f in document.figures
     ]
     return sections, tables, figures
+
+
+def _visibility(document: ParsedDocument) -> dict[str, Any]:
+    """What the person who uploaded the file should know about its text: that parts of it cannot
+    be seen on the page and were left out, or can be seen only as a picture."""
+    notes: dict[str, Any] = {}
+    if document.hidden_text:
+        notes["hidden_text"] = [
+            {"page": hidden.page, "reason": hidden.reason.value, "characters": hidden.characters}
+            for hidden in document.hidden_text[:_MAX_HIDDEN_NOTES]
+        ]
+        notes["hidden_characters"] = sum(h.characters for h in document.hidden_text)
+    if document.text_over_images:
+        notes["pages_with_text_over_images"] = [
+            page.number
+            for page in document.pages
+            if document.is_over_image(page.text_start, page.text_end)
+        ]
+    return notes
 
 
 def _box_json(page: int, box: tuple[float, float, float, float] | None) -> dict[str, Any] | None:

@@ -7,11 +7,16 @@
 # with environment variables (see .env.example). Never reuse them outside local development.
 #
 # The API and the ingestion worker normally run on the host with `uv run` (pnpm api:dev and
-# pnpm api:worker). To run both in containers instead:
+# pnpm api:worker), and the web app with `pnpm dev`. To run them in containers instead, with the
+# web app on http://127.0.0.1:8088:
 #   docker compose -f infrastructure/compose.yaml --profile app up -d --build
 #
 # An OpenID provider for trying OIDC sign-in locally (ADR-029), with a development realm:
 #   docker compose -f infrastructure/compose.yaml --profile identity up -d --wait identity
+#
+# An encrypted backup of the database and the stored files (ADR-0032,
+# docs/operations/backup-and-restore.md); it needs RESEARCH_BACKUP_RECIPIENTS:
+#   docker compose -f infrastructure/compose.yaml run --rm --build backup create
 
 name: research-intelligence
 
@@ -116,10 +121,11 @@ services:
     build:
       context: ../backend
     environment:
+      # Never the schema owner's address (RESEARCH_MIGRATION_DATABASE_URL): row-level security does
+      # not hold for the owner. Migrations and operator commands run on the host.
       RESEARCH_ENVIRONMENT: local
       RESEARCH_LOG_FORMAT: json
       RESEARCH_DATABASE_URL: postgresql+psycopg://research_app:${POSTGRES_APP_PASSWORD:-research_app_dev}@postgres:5432/research
-      RESEARCH_MIGRATION_DATABASE_URL: postgresql+psycopg://research_owner:${POSTGRES_OWNER_PASSWORD:-research_owner_dev}@postgres:5432/research
       RESEARCH_STORAGE_BACKEND: s3
       RESEARCH_S3_ENDPOINT_URL: http://object-storage:9000
       RESEARCH_S3_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-research_dev}
@@ -130,6 +136,12 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OTEL_SERVICE_NAME: research-api
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      # Request limits (ADR-034), counted in Redis as in a deployment.
+      RESEARCH_RATE_LIMIT_STORE: redis
+      RESEARCH_REDIS_URL: redis://redis:6379/0
+      # The web service below names the browser's address. Docker gives its networks addresses
+      # from this range; a deployment names its own proxies and nothing else.
+      RESEARCH_TRUSTED_PROXIES: '["172.16.0.0/12"]'
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -146,14 +158,56 @@ services:
         condition: service_healthy
       qdrant:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # The built web app, and /api passed on to the API (apps/web/Caddyfile). As in a deployment,
+  # except that nothing in front of it provides TLS.
+  web:
+    profiles: ["app"]
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      WEB_API_UPSTREAM: api:8000
+      # The OpenID provider of the "identity" profile. A page may reach no other origin.
+      WEB_CONNECT_SRC: ${WEB_CONNECT_SRC:-http://127.0.0.1:8080}
+    ports:
+      - "127.0.0.1:8088:8080"
+    read_only: true
+    tmpfs: ["/tmp:size=1m"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    depends_on:
+      api:
+        condition: service_healthy
 
   # Runs ingestion jobs and relays outbox events, which is what writes the search index.
   # Several can run side by side.
+  #
+  # This is the container that opens files from strangers. The parser is a process of its own
+  # inside it, closed in by the kernel (docs/security/untrusted-content.md); the settings below
+  # are the second wall, for a file that gets out of that process.
   ingestion-worker:
     profiles: ["app"]
     build:
       context: ../backend
     command: ["python", "-m", "app.worker"]
+    # A stopped worker finishes the stage it is in and hands the job back. The longest stage waits
+    # for a model provider; a worker killed before that loses the stage, not the job.
+    stop_grace_period: 2m
+    read_only: true
+    tmpfs:
+      # Besides the volume for exports, the only place that can be written: one folder per file
+      # being parsed. In memory, so it counts towards mem_limit.
+      - /tmp:size=512m,mode=1777,nosuid,nodev,noexec
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    # The parser (RESEARCH_PARSER_MEMORY_BYTES, 1.5 GB), the folder above and the worker itself.
+    mem_limit: 2560m
+    memswap_limit: 2560m
     environment:
       RESEARCH_ENVIRONMENT: local
       RESEARCH_LOG_FORMAT: json
@@ -164,16 +218,54 @@ services:
       RESEARCH_S3_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-research_dev_secret}
       RESEARCH_QDRANT_URL: http://qdrant:6333
       RESEARCH_EXTRACTOR: ${RESEARCH_EXTRACTOR:-builtin}
+      # Exports can be larger than the memory /tmp is in.
+      RESEARCH_EXPORT_SCRATCH_PATH: /srv/scratch
+      # Do not start on a kernel that cannot isolate the parser.
+      RESEARCH_REQUIRE_PARSER_ISOLATION: ${RESEARCH_REQUIRE_PARSER_ISOLATION:-true}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OTEL_SERVICE_NAME: research-ingestion-worker
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    volumes:
+      - export-scratch:/srv/scratch
     depends_on:
       postgres:
         condition: service_healthy
       qdrant:
         condition: service_healthy
 
+  # Makes and restores encrypted backups. Runs one command and ends; schedule it on the host.
+  backup:
+    profiles: ["backup"]
+    build:
+      context: ..
+      dockerfile: infrastructure/backup/Dockerfile
+    environment:
+      RESEARCH_ENVIRONMENT: local
+      RESEARCH_DATABASE_URL: postgresql+psycopg://research_app:${POSTGRES_APP_PASSWORD:-research_app_dev}@postgres:5432/research
+      RESEARCH_MIGRATION_DATABASE_URL: postgresql+psycopg://research_owner:${POSTGRES_OWNER_PASSWORD:-research_owner_dev}@postgres:5432/research
+      RESEARCH_STORAGE_BACKEND: s3
+      RESEARCH_S3_ENDPOINT_URL: http://object-storage:9000
+      RESEARCH_S3_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-research_dev}
+      RESEARCH_S3_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-research_dev_secret}
+      RESEARCH_QDRANT_URL: http://qdrant:6333
+      # Only `restore` and `verify` use it, to see whether the stored provider keys can be opened.
+      RESEARCH_CREDENTIALS_KEY: ${RESEARCH_CREDENTIALS_KEY:-}
+      # Public keys only. The private key is mounted for a restore and is never set here.
+      RESEARCH_BACKUP_RECIPIENTS: ${RESEARCH_BACKUP_RECIPIENTS:-}
+      RESEARCH_BACKUP_KEEP_DAILY: ${RESEARCH_BACKUP_KEEP_DAILY:-7}
+      RESEARCH_BACKUP_KEEP_WEEKLY: ${RESEARCH_BACKUP_KEEP_WEEKLY:-4}
+      RESEARCH_BACKUP_KEEP_MONTHLY: ${RESEARCH_BACKUP_KEEP_MONTHLY:-6}
+    volumes:
+      # A named volume on this machine by default. A real backup goes to another disk, and from
+      # there to another place.
+      - ${RESEARCH_BACKUP_HOST_DIR:-backup-sets}:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
+  export-scratch:
+  backup-sets:
   postgres-data:
   qdrant-data:
   object-data:

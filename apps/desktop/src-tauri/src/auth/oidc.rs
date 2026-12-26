@@ -166,11 +166,15 @@ pub fn s256(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
+/// `again`: the person has to prove who they are although the browser may still be signed in at
+/// the provider. The server refuses what a session from before "sign out everywhere" gives
+/// (ADR-035), and the provider would answer with that session.
 pub fn authorization_url(
     provider: &Provider,
     redirect_uri: &str,
     state: &str,
     challenge: &str,
+    again: bool,
 ) -> Result<Url, OidcError> {
     let mut url = checked_endpoint(
         "authorization endpoint",
@@ -188,6 +192,9 @@ pub fn authorization_url(
             .append_pair("code_challenge_method", "S256");
         if let Some(audience) = &provider.sign_in.audience {
             query.append_pair("audience", audience);
+        }
+        if again {
+            query.append_pair("prompt", "login");
         }
     }
     Ok(url)
@@ -361,6 +368,7 @@ mod tests {
             "http://127.0.0.1:50123/callback",
             "the-state",
             "the-challenge",
+            false,
         )
         .unwrap();
         let query: std::collections::HashMap<_, _> = url.query_pairs().into_owned().collect();
@@ -375,6 +383,18 @@ mod tests {
         assert_eq!(query["code_challenge"], "the-challenge");
         assert_eq!(query["code_challenge_method"], "S256");
         assert_eq!(query["audience"], "https://api.example.org");
+        assert!(!query.contains_key("prompt"));
+    }
+
+    #[test]
+    fn signing_in_again_asks_the_provider_to_check_the_person() {
+        let url = authorization_url(&provider(), "http://127.0.0.1:1/callback", "s", "c", true);
+
+        assert!(
+            url.unwrap()
+                .query_pairs()
+                .any(|(name, value)| name == "prompt" && value == "login")
+        );
     }
 
     #[test]

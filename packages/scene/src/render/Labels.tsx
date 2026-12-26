@@ -8,6 +8,7 @@ import type { LayoutGuide } from "../layout/common";
 import { SCENE_SURFACE } from "../styles";
 import { LabelDeclutter, labelLift, labelPixelSize } from "./declutter";
 import { LABEL_FONT, configureLabels } from "./font";
+import { labelText } from "./labelText";
 
 /** World size of a label per unit of camera distance: keeps labels at a steady screen size. */
 const SCREEN_SCALE = 0.0165;
@@ -20,7 +21,8 @@ const PRIMARY_SCALE = 1.12;
 const MAX_CHARACTERS = 34;
 const MAX_PRIMARY_CHARACTERS = 60;
 
-function truncateLabel(text: string, primary: boolean): string {
+function truncateLabel(name: string, primary: boolean): string {
+  const text = labelText(name);
   const limit = primary ? MAX_PRIMARY_CHARACTERS : MAX_CHARACTERS;
   return text.length > limit ? `${text.slice(0, limit - 1).trimEnd()}…` : text;
 }
@@ -187,7 +189,7 @@ function NodeLabel({
           outlineColor={SCENE_SURFACE.background}
           renderOrder={40}
         >
-          {item.detail}
+          {labelText(item.detail)}
         </Text>
       ) : null}
     </group>
@@ -282,7 +284,7 @@ function GuideLabel({ text, at, material, highContrast }: GuideLabelProps) {
         letterSpacing={0.06}
         renderOrder={35}
       >
-        {text}
+        {labelText(text)}
       </Text>
     </group>
   );

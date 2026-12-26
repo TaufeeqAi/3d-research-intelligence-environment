@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeApi, json, type FakeApi } from "./fakeApi";
@@ -163,6 +163,15 @@ const UNAUTHORIZED = {
   status: 401,
   detail: "this identity is not registered or is not active",
   code: "unauthenticated",
+};
+
+// What the API answers when the session was ended on the server.
+const SESSION_ENDED = {
+  type: "about:blank",
+  title: "Session ended",
+  status: 401,
+  detail: "this session was ended; sign in again",
+  code: "session_ended",
 };
 
 // What the API answers while it cannot load the provider's signing keys.
@@ -422,5 +431,81 @@ describe("browser sign-in", () => {
       expect(calls()).toContainEqual(["signoutRedirect", { id_token_hint: "id-token" }]),
     );
     expect(calls()).toContainEqual(["revokeTokens", ["refresh_token"]]);
+  });
+
+  it("says when the session was ended elsewhere, and has the person prove who they are", async () => {
+    oidc.state.stored = user();
+    const api = oidcApi({ "GET /api/v1/me": () => json(SESSION_ENDED, 401) });
+    renderRoot({ api, url: "/" });
+
+    expect(await screen.findByText("You were signed out")).toBeTruthy();
+    expect(calls()).toContainEqual(["removeUser", null]);
+    // Another token of the same session would be refused too.
+    expect(silentCalls()).toBe(0);
+
+    // The provider may still know the browser: it is told to ask for the password again.
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with your organization" }));
+    await waitFor(() =>
+      expect(calls()).toContainEqual(["signinRedirect", { state: { next: "/" }, prompt: "login" }]),
+    );
+  });
+
+  it("does not accept a provider session from before the sessions were ended", async () => {
+    oidc.state.callbackUser = user();
+    const api = oidcApi({ "GET /api/v1/me": () => json(SESSION_ENDED, 401) });
+    renderRoot({ api, url: "/auth/callback?code=abc&state=xyz" });
+
+    expect(await screen.findByText("You were signed out")).toBeTruthy();
+    expect(currentLocation()).toBe("/sign-in");
+    expect(calls()).toContainEqual(["removeUser", null]);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with your organization" }));
+    await waitFor(() =>
+      expect(calls()).toContainEqual(["signinRedirect", { state: { next: "/" }, prompt: "login" }]),
+    );
+  });
+
+  it("signs out everywhere from the user menu", async () => {
+    oidc.state.stored = user();
+    const api = oidcApi({ "POST /api/v1/me/sessions/end": { body: { revoked_tokens: 2 } } });
+    renderRoot({ api, url: "/" });
+
+    fireEvent.pointerDown(
+      await screen.findByRole("button", { name: "Account: Alice Researcher" }),
+      { button: 0, pointerType: "mouse" },
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out everywhere…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Sign out everywhere?" });
+    expect(api.callsTo("POST /api/v1/me/sessions/end")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Also revoke my API tokens" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sign out everywhere" }));
+
+    expect(await screen.findByText("You are signed out everywhere")).toBeTruthy();
+    const [call] = api.callsTo("POST /api/v1/me/sessions/end");
+    expect(await call!.request.json()).toEqual({ revoke_api_tokens: true });
+    // The provider's own session in this browser ends as well.
+    await waitFor(() =>
+      expect(calls()).toContainEqual(["signoutRedirect", { id_token_hint: "id-token" }]),
+    );
+  });
+
+  it("stays signed in when signing out everywhere did not work", async () => {
+    oidc.state.stored = user();
+    const api = oidcApi({
+      "POST /api/v1/me/sessions/end": () => json(KEYS_UNAVAILABLE, 503),
+    });
+    renderRoot({ api, url: "/" });
+
+    fireEvent.pointerDown(
+      await screen.findByRole("button", { name: "Account: Alice Researcher" }),
+      { button: 0, pointerType: "mouse" },
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out everywhere…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Sign out everywhere?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sign out everywhere" }));
+
+    // Saying "signed out" here would be wrong: the other devices still are signed in.
+    expect(await within(dialog).findByText(KEYS_UNAVAILABLE.detail)).toBeTruthy();
+    expect(currentLocation()).toBe("/");
+    expect(calls()).not.toContainEqual(["removeUser", null]);
   });
 });

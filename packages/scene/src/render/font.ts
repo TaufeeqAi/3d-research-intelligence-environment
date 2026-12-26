@@ -2,13 +2,15 @@
 // declarations of the font URL and of troika along wherever this file goes.
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="../ambient.d.ts" />
+import greekUrl from "@fontsource/inter/files/inter-greek-500-normal.woff?url";
 import fontUrl from "@fontsource/inter/files/inter-latin-500-normal.woff?url";
 import { configureTextBuilder } from "troika-three-text";
 
 /**
- * Labels are set in Inter, the app's typeface, from a file bundled with the app: no request to
+ * Labels are set in Inter, the app's typeface, from files bundled with the app: no request to
  * a font CDN, so labels work offline and under the desktop shell's content security policy.
- * (Glyphs outside Latin fall back to troika's own resolver, which needs network access.)
+ * Troika asks a public server for glyphs that neither file has, and no setting turns that off,
+ * so every text goes through ./labelText first.
  */
 export const LABEL_FONT = fontUrl;
 
@@ -21,5 +23,6 @@ let configured = false;
 export function configureLabels() {
   if (configured) return;
   configured = true;
-  configureTextBuilder({ useWorker: false });
+  // The "default" font is the one tried after the label's own.
+  configureTextBuilder({ useWorker: false, defaultFontURL: greekUrl });
 }

@@ -34,6 +34,10 @@ evaluations/
   reports/                      (planned) versioned evaluation reports
 ```
 
+## The security probe set (C5)
+
+Set C5 of the benchmark specification has two parts. The synthetic part is code, not files: `backend/tests/support/hostile_pdfs.py` writes the hostile PDFs and `backend/tests/support/obedient_model.py` holds the injected instructions, so nothing hostile is stored in the repository. It runs with the backend's tests; [`docs/security/untrusted-content.md`](../docs/security/untrusted-content.md) §6 lists what each file covers. A set of probes against real models, which would measure how often a model gives in, does not exist yet.
+
 ## Running the retrieval comparison
 
 Configurations A (keyword), B (dense), C (hybrid) and D (hybrid with graph leads) of the benchmark specification §8 are run by an operator command against a project whose papers are ingested, indexed and in the knowledge graph:

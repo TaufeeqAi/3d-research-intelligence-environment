@@ -8,6 +8,8 @@ from fastapi import APIRouter, Query, status
 from app.api import schemas
 from app.api.dependencies import GraphDep, PrincipalDep, SceneDep
 from app.api.errors import ERROR_RESPONSES
+from app.api.guard import GuardedRoute
+from app.api.json_limits import MAX_OFFSET
 from app.application.graph.scene import (
     MAX_EVIDENCE_EDGES,
     EdgeEvidence,
@@ -36,14 +38,16 @@ from app.domain.graph.scene import (
 from app.domain.library.models import EvidenceSpan
 from app.domain.vocabulary import EntityType, Predicate, RefType, ReviewStatus
 
-router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["knowledge graph"])
+router = APIRouter(
+    route_class=GuardedRoute, prefix="/workspaces/{workspace_id}", tags=["knowledge graph"]
+)
 
 ProjectScope = Annotated[
     UUID | None,
     Query(description="Limit the graph to the papers selected into this project."),
 ]
-Predicates = Annotated[list[str] | None, Query(alias="predicate")]
-Statuses = Annotated[list[ReviewStatus] | None, Query(alias="review_status")]
+Predicates = Annotated[list[str] | None, Query(alias="predicate", max_length=100)]
+Statuses = Annotated[list[ReviewStatus] | None, Query(alias="review_status", max_length=100)]
 
 
 def _node(node: GraphNode, depth: int | None = None) -> schemas.GraphNode:
@@ -471,7 +475,7 @@ def list_relationships(
     review_status: ReviewStatus | None = None,
     predicate: Predicate | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
 ) -> schemas.RelationshipList:
     """The workspace's relationships, newest first.
 

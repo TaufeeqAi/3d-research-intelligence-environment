@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily backup of the research environment
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10m
+# A host that was off at that time makes up for it when it starts.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

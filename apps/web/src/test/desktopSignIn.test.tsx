@@ -20,6 +20,15 @@ const UNAUTHORIZED = {
   code: "unauthenticated",
 };
 
+// What the API answers when the session was ended on the server.
+const SESSION_ENDED = {
+  type: "about:blank",
+  title: "Session ended",
+  status: 401,
+  detail: "this session was ended; sign in again",
+  code: "session_ended",
+};
+
 // What the API answers while it cannot load the provider's signing keys.
 const KEYS_UNAVAILABLE = {
   type: "about:blank",
@@ -309,5 +318,50 @@ describe("desktop sign-in", () => {
       { button: 0, pointerType: "mouse" },
     );
     expect(await screen.findByText("alice@lab.example")).toBeTruthy();
+  });
+
+  it("forgets a session the server has ended, and asks the provider to check again", async () => {
+    const bridge = fakeBridge();
+    let ended = true;
+    let forgotten = false;
+    bridge.answer("authAccessToken", async () => (forgotten && ended ? null : fakeJwt()));
+    bridge.answer("authSignOut", async () => {
+      forgotten = true;
+    });
+    bridge.answer("authSignIn", async () => {
+      ended = false;
+      return { expires_at: "2026-12-15T12:00:00Z", persisted: true };
+    });
+    const refuse = (body: unknown) => () => (ended ? json(SESSION_ENDED, 401) : json(body));
+    const api = oidcApi({
+      "GET /api/v1/me": refuse(me()),
+      "GET /api/v1/workspaces": refuse({ items: [workspace()] }),
+    });
+    renderRoot({ api, bridge });
+
+    expect(await screen.findByText("You were signed out")).toBeTruthy();
+    // Another token of the same session would be refused too, so none was asked for; and the
+    // refresh token in the credential store is of no more use.
+    expect(bridge.callsTo("authAccessToken")).toHaveLength(1);
+    expect(bridge.callsTo("authSignOut")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with your organization" }));
+    expect(await screen.findByRole("heading", { name: "Workspaces" })).toBeTruthy();
+    expect(bridge.callsTo("authSignIn")).toEqual([[true]]);
+  });
+
+  it("does not make an ordinary sign-in ask for the password again", async () => {
+    const bridge = fakeBridge();
+    let signedIn = false;
+    bridge.answer("authSignIn", async () => {
+      signedIn = true;
+      return { expires_at: "2026-12-15T12:00:00Z", persisted: true };
+    });
+    bridge.answer("authAccessToken", async () => (signedIn ? fakeJwt() : null));
+    renderRoot({ api: oidcApi(), bridge });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with your organization" }));
+    expect(await screen.findByRole("heading", { name: "Workspaces" })).toBeTruthy();
+    expect(bridge.callsTo("authSignIn")).toEqual([[false]]);
   });
 });

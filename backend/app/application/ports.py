@@ -8,9 +8,13 @@ from collections.abc import Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from typing import Any, Protocol
 from uuid import UUID
 
+from app.application.identity.ports import AccessRepository
+from app.application.lifecycle.ports import LifecycleRepository
+from app.domain.ai.budget import TokenBudget
 from app.domain.ai.models import (
     ModelTask,
     ProviderCredential,
@@ -120,6 +124,9 @@ class VerifiedIdentity:
 
     issuer: str
     subject: str
+    # When the person signed in, as far as the credential tells: a session that was ended on this
+    # server is recognised by it (ADR-035).
+    session_started_at: datetime
     email: str | None = None
     name: str | None = None
 
@@ -301,8 +308,12 @@ class IngestionRepository(Protocol):
         job (with its new row version), or None when somebody else changed it first."""
         ...
 
-    def outbox_event_processed(self, event_id: UUID) -> bool | None:
-        """Whether an outbox event has been delivered; None if there is no such event."""
+    def outbox_delivery(self, event_id: UUID) -> OutboxDelivery | None:
+        """How far the delivery of an outbox event is; None if there is no such event."""
+        ...
+
+    def requeue_event(self, event_id: UUID) -> bool:
+        """Queue an event that was given up again. False when it was not given up."""
         ...
 
 
@@ -800,6 +811,10 @@ class UnitOfWork(Protocol):
     @property
     def ai(self) -> AiSettingsRepository: ...
     @property
+    def lifecycle(self) -> LifecycleRepository: ...
+    @property
+    def access(self) -> AccessRepository: ...
+    @property
     def activity(self) -> ActivityLog: ...
 
 
@@ -812,11 +827,15 @@ class UnitOfWorkFactory(Protocol):
 # ------------------------------------------------------------------------ outside world
 class BlobStore(Protocol):
     """Object storage for document bytes and pipeline artifacts. Keys are derived by the
-    backend and always begin with the owning tenant (SEC-TI-2)."""
+    backend and always begin with the owning tenant (SEC-TI-2). Every method raises
+    UnavailableError when the store cannot be used, and a failed ``put`` leaves no object."""
 
     def put(self, key: str, data: bytes, media_type: str) -> None: ...
     def get(self, key: str) -> bytes: ...
     def exists(self, key: str) -> bool: ...
+    def delete(self, key: str) -> None:
+        """Remove an object that no record points at. Nothing happens when it is not there."""
+        ...
 
 
 class PaperSource(Protocol):
@@ -858,7 +877,12 @@ class SupportVerifier(Protocol):
 
     @property
     def identity(self) -> VerifierIdentity: ...
-    def check(self, questions: Sequence[SupportQuestion]) -> list[SupportVerdict]: ...
+    def check(
+        self, questions: Sequence[SupportQuestion], *, budget: TokenBudget
+    ) -> list[SupportVerdict]:
+        """Raises IngestionFailure with a failure class when a provider fails or the budget
+        cannot cover the next call."""
+        ...
 
 
 class CounterEvidenceJudge(Protocol):
@@ -868,9 +892,15 @@ class CounterEvidenceJudge(Protocol):
     @property
     def identity(self) -> JudgeIdentity: ...
     def judge(
-        self, statement: str, passages: Sequence[Passage], *, max_findings: int
+        self,
+        statement: str,
+        passages: Sequence[Passage],
+        *,
+        max_findings: int,
+        budget: TokenBudget,
     ) -> CounterOutcome:
-        """Raises IngestionFailure with a failure class when a provider fails."""
+        """Raises IngestionFailure with a failure class when a provider fails or the budget
+        cannot cover the call."""
         ...
 
 
@@ -881,11 +911,17 @@ class CommunityReporter(Protocol):
     @property
     def identity(self) -> ReporterIdentity: ...
     def report(
-        self, community: CommunityInput, evidence: Mapping[UUID, str], *, max_findings: int
+        self,
+        community: CommunityInput,
+        evidence: Mapping[UUID, str],
+        *,
+        max_findings: int,
+        budget: TokenBudget,
     ) -> ReportOutcome:
         """``evidence`` holds the text of the community's evidence spans, by span id.
 
-        Raises IngestionFailure with a failure class when a provider fails.
+        Raises IngestionFailure with a failure class when a provider fails or the budget cannot
+        cover the call.
         """
         ...
 
@@ -910,6 +946,17 @@ class OutboxMessage:
     created_at: datetime
 
 
+class OutboxDelivery(StrEnum):
+    """How far the delivery of one outbox event to its projections is."""
+
+    PENDING = "pending"
+    # At least one delivery failed; the next one is scheduled.
+    RETRYING = "retrying"
+    DELIVERED = "delivered"
+    # No attempt could deliver it; it stays undelivered until somebody queues it again.
+    GIVEN_UP = "given_up"
+
+
 class WorkQueue(Protocol):
     """Hands work to workers across tenants. Returns identifiers only; the work itself is then
     done in a tenant-scoped unit of work."""
@@ -919,6 +966,24 @@ class WorkQueue(Protocol):
         self, worker_id: str, limit: int, lease_seconds: int
     ) -> list[OutboxMessage]: ...
     def complete_event(self, event_id: UUID, worker_id: str, error: str | None) -> None: ...
+    def fail_event(
+        self, event_id: UUID, worker_id: str, error: str, *, transient: bool, max_attempts: int
+    ) -> bool:
+        """Record a failed delivery; True when the event is given up. A ``transient`` failure
+        (a dependency is down) is repeated without limit and does not count as an attempt."""
+        ...
+
+    def extend_lease(self, job_id: UUID, worker_id: str, lease_seconds: int) -> bool:
+        """Renew the lease of a job this worker holds. False when it no longer holds it."""
+        ...
+
+    def release(self, worker_id: str, *, interrupted: bool = False) -> int:
+        """Free every job and event this worker still holds, so others can take them now.
+
+        ``interrupted`` says that an earlier process of this name was killed while it held them.
+        A job it was in the middle of then counts that as an attempt.
+        """
+        ...
 
 
 # --------------------------------------------------------------------------- retrieval
@@ -951,6 +1016,15 @@ class ChunkIndex(Protocol):
         ...
 
     def delete(self, scope: IndexScope, chunk_ids: Collection[UUID]) -> None: ...
+    def purge(self, tenant_id: UUID, workspace_id: UUID | None) -> int:
+        """Delete every point of a workspace, or of the tenant, also from collections of
+        earlier embedding models (ADR-031); how many there were."""
+        ...
+
+    def count(self, tenant_id: UUID, workspace_id: UUID | None) -> int:
+        """The points of a workspace, or of the tenant, in every collection."""
+        ...
+
     def reachable(self) -> bool:
         """Whether the index answers. Must not raise."""
         ...
@@ -979,9 +1053,15 @@ class Synthesizer(Protocol):
     @property
     def identity(self) -> SynthesizerIdentity: ...
     def synthesize(
-        self, question: str, passages: Sequence[Passage], *, max_statements: int
+        self,
+        question: str,
+        passages: Sequence[Passage],
+        *,
+        max_statements: int,
+        budget: TokenBudget,
     ) -> Draft:
-        """Raises IngestionFailure with a failure class when a provider fails."""
+        """Raises IngestionFailure with a failure class when a provider fails or the budget
+        cannot cover the call."""
         ...
 
 

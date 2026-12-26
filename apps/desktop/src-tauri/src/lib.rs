@@ -16,6 +16,7 @@ pub mod error;
 pub mod http;
 pub mod import;
 pub mod menu;
+pub mod navigation;
 pub mod notify;
 pub mod paths;
 pub mod server;
@@ -156,6 +157,7 @@ pub fn run() {
             },
         ))
         .plugin(log_plugin())
+        .plugin(navigation::plugin())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())

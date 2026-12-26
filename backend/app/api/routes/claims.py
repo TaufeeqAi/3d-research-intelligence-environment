@@ -6,12 +6,17 @@ from fastapi import APIRouter, Query, status
 from app.api import schemas
 from app.api.dependencies import ClaimsDep, PrincipalDep
 from app.api.errors import ERROR_RESPONSES
+from app.api.guard import GuardedRoute
+from app.api.json_limits import MAX_OFFSET
 from app.application.claims.service import ClaimRecord, CorrectClaim, CreateClaim, EvidenceInput
 from app.domain.claims import models
 from app.domain.vocabulary import ReviewStatus
 
 router = APIRouter(
-    prefix="/workspaces/{workspace_id}/claims", tags=["claims"], responses=ERROR_RESPONSES
+    route_class=GuardedRoute,
+    prefix="/workspaces/{workspace_id}/claims",
+    tags=["claims"],
+    responses=ERROR_RESPONSES,
 )
 
 
@@ -83,7 +88,7 @@ def list_claims(
     ] = False,
     review_status: ReviewStatus | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
 ) -> schemas.ClaimList:
     """Claims of the workspace library, or of one project when ``project_id`` is given."""
     found = claims.list_claims(

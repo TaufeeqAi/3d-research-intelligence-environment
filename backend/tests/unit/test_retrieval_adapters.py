@@ -44,6 +44,7 @@ from app.infrastructure.synthesis.claude import (
     render_passages,
 )
 from app.infrastructure.synthesis.extractive import ExtractiveSynthesizer
+from tests.support.budget import ample
 from tests.support.claude import fake_client, fake_message
 
 
@@ -582,7 +583,7 @@ def test_the_claude_synthesizer_sends_passages_as_data_and_returns_a_draft() -> 
     )
 
     draft = ClaudeSynthesizer(client).synthesize(
-        "What FVD does <b>WorldSim</b> reach?", [RESULTS, hostile], max_statements=2
+        "What FVD does <b>WorldSim</b> reach?", [RESULTS, hostile], max_statements=2, budget=ample()
     )
 
     [request] = client.messages.calls
@@ -643,7 +644,7 @@ def test_a_reply_that_cannot_be_used_fails_the_run_with_its_class(
 ) -> None:
     synthesizer = ClaudeSynthesizer(fake_client([reply]))
     with pytest.raises(IngestionFailure) as raised:
-        synthesizer.synthesize("What FVD?", [RESULTS], max_statements=3)
+        synthesizer.synthesize("What FVD?", [RESULTS], max_statements=3, budget=ample())
     assert raised.value.failure_class is failure
 
 

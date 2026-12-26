@@ -15,6 +15,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.domain.ai.budget import TokenBudget
 from app.domain.common.text import normalize_text
 from app.domain.documents.sentences import sentence_ranges
 from app.domain.research.models import (
@@ -95,8 +96,14 @@ class ExtractiveSynthesizer:
         )
 
     def synthesize(
-        self, question: str, passages: Sequence[Passage], *, max_statements: int
+        self,
+        question: str,
+        passages: Sequence[Passage],
+        *,
+        max_statements: int,
+        budget: TokenBudget | None = None,
     ) -> Draft:
+        """``budget`` is part of the port and has nothing to limit here: no model is called."""
         wanted = set(terms(question))
         units = [unit for passage in passages for unit in _units(passage)]
         if not wanted or not units:

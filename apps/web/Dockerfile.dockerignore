@@ -1,0 +1,13 @@
+# Only what the build of the web app needs. No .env, no history, nothing of the backend.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!packages
+!apps
+apps/*
+!apps/web
+**/node_modules
+**/dist
+**/.env*

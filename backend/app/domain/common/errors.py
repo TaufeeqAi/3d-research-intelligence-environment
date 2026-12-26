@@ -31,6 +31,13 @@ class UnauthenticatedError(DomainError):
     code = "unauthenticated"
 
 
+class SessionEndedError(UnauthenticatedError):
+    """The credential is genuine, but the person or an administrator ended the session it belongs
+    to. Signing in again helps, renewing the credential does not."""
+
+    code = "session_ended"
+
+
 class InvalidInputError(DomainError):
     code = "invalid_input"
 

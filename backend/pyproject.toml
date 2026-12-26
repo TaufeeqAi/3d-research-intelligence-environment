@@ -10,6 +10,7 @@ dependencies = [
     "boto3>=1.44.20",
     "cryptography>=51.0.1",
     "fastapi>=0.165.2",
+    "httpx2>=2.18.1",
     "numpy>=2.5.5",
     "openai>=3.68.0",
     "opentelemetry-api>=1.46.1",
@@ -24,6 +25,7 @@ dependencies = [
     "pyjwt[crypto]>=2.15.1",
     "python-multipart>=0.0.34",
     "qdrant-client>=1.20.0",
+    "redis>=8.2.1",
     "sqlalchemy[asyncio]>=2.1.10",
     "structlog>=26.1.0",
     "uvicorn[standard]>=0.56.0",
@@ -32,7 +34,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "boto3-stubs[s3]>=1.44.20",
-    "httpx2>=2.18.1",
     "import-linter>=2.17",
     "jsonschema>=4.26.0",
     "mypy>=2.4.1",
@@ -64,20 +65,25 @@ select = ["E", "W", "F", "I", "B", "UP", "N", "S", "SIM", "RUF", "PT", "C4", "PT
 # These tests commit a transaction inside pytest.raises because deferred constraints fire at
 # commit, and they build SQL from constants to attack the schema directly.
 "tests/integration/test_schema_rules.py" = ["SIM117", "PT012", "S608"]
+"tests/integration/isolation/**" = ["S608"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
 python_version = "3.14"
 strict = true
-packages = ["app", "tests"]
+packages = ["app", "tests", "research_backup"]
+# The backup tool lives with the infrastructure and uses the application's packages (ADR-0032).
+mypy_path = "$MYPY_CONFIG_FILE_DIR/../infrastructure/backup"
 plugins = ["pydantic.mypy"]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["../infrastructure/backup"]
 addopts = "-ra --strict-markers --strict-config"
 markers = [
     "integration: needs a running PostgreSQL (RESEARCH_TEST_DATABASE_URL); skipped when unset",
+    "containers: starts and stops its own containers; skipped unless RESEARCH_TEST_CONTAINERS=1",
 ]
 
 # ---------------------------------------------------------------- import-linter
@@ -117,6 +123,12 @@ forbidden_modules = [
     "qdrant_client",
     "jwt",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Application services report to an observer and know no telemetry library"
+type = "forbidden"
+source_modules = ["app.application"]
+forbidden_modules = ["opentelemetry", "structlog", "app.core"]
 
 [[tool.importlinter.contracts]]
 name = "Application services are free of web and database frameworks"

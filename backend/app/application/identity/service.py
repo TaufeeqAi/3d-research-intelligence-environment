@@ -4,11 +4,16 @@ from uuid import UUID
 
 from app.application.access import Clock, open_workspace, utc_now
 from app.application.ports import AccessTokenVerifier, PrincipalDirectory, UnitOfWorkFactory
-from app.domain.common.errors import InvalidInputError, NotFoundError, UnauthenticatedError
+from app.domain.common.errors import (
+    InvalidInputError,
+    NotFoundError,
+    SessionEndedError,
+    UnauthenticatedError,
+)
 from app.domain.common.ids import new_id
 from app.domain.identity.models import Principal, Project, ProjectPaper, Workspace
 from app.domain.identity.overview import WorkspaceOverview
-from app.domain.identity.policy import Permission, authorize
+from app.domain.identity.policy import Permission, authorize, is_allowed
 from app.domain.library.identifiers import PaperIdentifier
 from app.domain.library.models import Paper
 from app.domain.vocabulary import RecordStatus
@@ -47,7 +52,12 @@ class IdentityService:
         if self._tokens is None:
             raise UnauthenticatedError("this server does not accept access tokens")
         verified = self._tokens.verify(token)
-        return self.authenticate(verified.issuer, verified.subject)
+        principal = self.authenticate(verified.issuer, verified.subject)
+        ended = principal.sessions_valid_from
+        # No tolerance for clock differences: in doubt the person signs in once more (ADR-035).
+        if ended is not None and verified.session_started_at < ended:
+            raise SessionEndedError("this session was ended; sign in again")
+        return principal
 
     def organization_names(self, principal: Principal) -> dict[UUID, str]:
         """Names of the organizations the caller holds a role in."""
@@ -56,8 +66,19 @@ class IdentityService:
 
     # ------------------------------------------------------------------ workspaces
     def list_workspaces(self, principal: Principal) -> list[Workspace]:
+        """The workspaces the caller may read. A role that cannot open a workspace, such as
+        the system operator's, does not list it either."""
+        readable = [org for org in principal.roles if is_allowed(principal, org, Permission.READ)]
         with self._uow.begin(principal.tenant_id) as uow:
-            return uow.identity.list_workspaces(list(principal.roles))
+            workspaces = uow.identity.list_workspaces(readable)
+        if principal.token is None:
+            return workspaces
+        # The same ones ``open_workspace`` lets a program into.
+        return [
+            workspace
+            for workspace in workspaces
+            if principal.may_enter(workspace.id) and workspace.status is RecordStatus.ACTIVE
+        ]
 
     def get_workspace(self, principal: Principal, workspace_id: UUID) -> Workspace:
         with self._uow.begin(principal.tenant_id) as uow:

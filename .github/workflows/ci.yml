@@ -14,11 +14,46 @@ concurrency:
 
 env:
   UV_VERSION: "0.8.2"
+  # Scanners, pinned by digest: they read everything that is built.
+  SYFT_IMAGE: anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03
+  GRYPE_IMAGE: anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77
 
 jobs:
   backend:
-    name: Backend (lint, types, boundaries, tests)
+    name: Backend (lint, types, boundaries)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - name: Architecture boundaries (import-linter)
+        run: uv run lint-imports
+
+  backend-tests:
+    name: Backend tests (${{ matrix.part.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - name: unit
+            tests: tests/unit
+          - name: tenant isolation
+            tests: tests/integration/isolation
+          # Everything that is not above, so that a new folder is never left out.
+          - name: integration
+            tests: tests --ignore=tests/unit --ignore=tests/integration/isolation
+    # The images of infrastructure/compose.yaml.
     services:
       postgres:
         image: postgres:18.7-alpine
@@ -33,41 +68,57 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 30
+      object-storage:
+        image: rustfs/rustfs:1.0.7
+        env:
+          RUSTFS_ACCESS_KEY: research_ci
+          RUSTFS_SECRET_KEY: research_ci_secret
+        ports:
+          - 9000:9000
+      qdrant:
+        image: qdrant/qdrant:v1.20.3
+        ports:
+          - 6333:6333
+      redis:
+        image: redis:8.6-alpine
+        ports:
+          - 6379:6379
     env:
       PGPASSWORD: research_owner_ci
       RESEARCH_TEST_DATABASE_URL: postgresql+psycopg://research_owner:research_owner_ci@127.0.0.1:5432/research_test
       RESEARCH_TEST_APP_DATABASE_URL: postgresql+psycopg://research_app:research_app_ci@127.0.0.1:5432/research_test
+      RESEARCH_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+      # Deletion is also tested against the real stores.
+      RESEARCH_TEST_S3_ENDPOINT_URL: http://127.0.0.1:9000
+      RESEARCH_TEST_S3_ACCESS_KEY: research_ci
+      RESEARCH_TEST_S3_SECRET_KEY: research_ci_secret
+      RESEARCH_TEST_QDRANT_URL: http://127.0.0.1:6333
     defaults:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --frozen
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run mypy
-      - name: Architecture boundaries (import-linter)
-        run: uv run lint-imports
       - name: Create database roles and test database
         run: >-
           psql --host 127.0.0.1 --username research_owner --dbname research
           --set ON_ERROR_STOP=1 --set app_password=research_app_ci
           --file ../infrastructure/docker/postgres/sql/roles-and-databases.sql
-      - name: Unit and integration tests
-        run: uv run pytest
+      - name: Tests
+        run: uv run pytest ${{ matrix.part.tests }}
 
   frontend:
     name: Frontend (lint, format, types, tests, build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -82,14 +133,14 @@ jobs:
     name: API contract and generated client are current
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -112,21 +163,22 @@ jobs:
         # Bash on every runner, so a failing command in a multi-line step fails the step.
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: System libraries for Tauri on Linux
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev build-essential
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12
         with:
+          toolchain: stable
           components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -168,7 +220,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: System libraries, WebKitWebDriver and a virtual display on Linux
         if: runner.os == 'Linux'
         run: |
@@ -176,13 +228,15 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev build-essential \
             webkit2gtk-driver xvfb dbus-x11
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
           key: e2e
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -221,7 +275,7 @@ jobs:
         run: pnpm --filter @research/desktop e2e:start-check
       - name: Keep the app and driver logs of a failed run
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-e2e-${{ matrix.os }}
           path: apps/desktop/e2e/.output/
@@ -230,41 +284,86 @@ jobs:
           retention-days: 7
 
   infrastructure:
-    name: Infrastructure (compose config, API image)
+    name: Infrastructure (compose config, images)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker compose -f infrastructure/compose.yaml config --quiet
       - run: docker build --tag research-api:ci backend
+      - run: docker build --tag research-web:ci --file apps/web/Dockerfile .
+      # The scanners run from images pinned by digest and get the image as a file, not the
+      # Docker socket, which would give them control of the runner.
+      - name: Software bill of materials of each image
+        run: |
+          mkdir -p "$RUNNER_TEMP/scan"
+          for image in api web; do
+            docker save "research-$image:ci" --output "$RUNNER_TEMP/scan/$image.tar"
+            docker run --rm --volume "$RUNNER_TEMP/scan:/scan" "$SYFT_IMAGE" \
+              scan "docker-archive:/scan/$image.tar" --source-name "research-$image" \
+              --output "cyclonedx-json=/scan/sbom-$image-image.cdx.json"
+          done
+      # The database of known vulnerabilities is downloaded once and used for every scan.
+      - name: Known vulnerabilities in the images (fail on high, when a fix exists)
+        run: |
+          mkdir -p "$RUNNER_TEMP/grype-db"
+          grype() {
+            docker run --rm --env GRYPE_DB_CACHE_DIR=/db --volume "$RUNNER_TEMP/grype-db:/db" \
+              --volume "$RUNNER_TEMP/scan:/scan" \
+              --volume "$PWD/.github/grype.yaml:/grype.yaml:ro" "$GRYPE_IMAGE" "$@"
+          }
+          found=0
+          for image in api web; do
+            sbom="sbom:/scan/sbom-$image-image.cdx.json"
+            grype "$sbom" --output "json=/scan/vulnerabilities-$image.json" --quiet
+            grype "$sbom" --config /grype.yaml --only-fixed --fail-on high || found=1
+          done
+          exit "$found"
+      - name: Keep the bill of materials and the full list of findings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-scans
+          path: |
+            ${{ runner.temp }}/scan/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   dependency-audit:
     name: Dependency audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
-      - name: JavaScript dependencies (fail on critical)
+      - name: JavaScript dependencies that ship to people (fail on moderate)
+        run: pnpm audit --prod --audit-level moderate
+      - name: JavaScript build and test tools (fail on critical)
         run: pnpm audit --audit-level critical
       - name: Python dependencies
         working-directory: backend
         run: |
           uv export --frozen --no-dev --output-file "$RUNNER_TEMP/requirements.txt"
           uvx pip-audit --requirement "$RUNNER_TEMP/requirements.txt" --disable-pip
+      - name: Rust dependencies of the desktop app
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: apps/desktop/src-tauri/Cargo.toml
+          arguments: --all-features --locked
+          command: check advisories bans sources
 
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v3
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

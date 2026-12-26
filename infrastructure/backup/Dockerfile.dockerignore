@@ -1,0 +1,11 @@
+# Only what the image needs; everything else, .env files above all, stays out of the build.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/.python-version
+!backend/alembic.ini
+!backend/migrations
+!backend/app
+!infrastructure/backup/research_backup
+**/__pycache__
+**/.env*

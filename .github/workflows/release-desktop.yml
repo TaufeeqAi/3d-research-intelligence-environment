@@ -35,7 +35,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Read the version from tauri.conf.json
@@ -70,7 +70,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: System libraries for Tauri on Linux
@@ -79,11 +79,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev build-essential
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12
         with:
+          toolchain: stable
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - run: pnpm install --frozen-lockfile
@@ -148,7 +149,7 @@ jobs:
       # set only in the step that has them.
       - name: Build, sign with a Developer ID, notarize and upload to the draft release
         if: steps.secrets.outputs.apple == 'true'
-        uses: tauri-apps/tauri-action@v1
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -174,7 +175,7 @@ jobs:
 
       - name: Build, sign the update bundles and upload to the draft release
         if: steps.secrets.outputs.apple != 'true'
-        uses: tauri-apps/tauri-action@v1
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -191,3 +192,41 @@ jobs:
           prerelease: false
           uploadUpdaterJson: true
           args: ${{ matrix.args }}
+
+  bill-of-materials:
+    # What the released app is made of (SEC-SC-3), read from the lockfiles of the same commit.
+    # It has no signing secrets, so it does not run in the desktop-release environment.
+    name: Software bill of materials
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: List the Rust and JavaScript packages in the lockfiles
+        env:
+          SYFT_IMAGE: anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03
+        run: |
+          mkdir -p "$RUNNER_TEMP/source" "$RUNNER_TEMP/out"
+          cp apps/desktop/src-tauri/Cargo.lock pnpm-lock.yaml "$RUNNER_TEMP/source/"
+          docker run --rm --volume "$RUNNER_TEMP/source:/source:ro" "$SYFT_IMAGE" \
+            scan dir:/source --source-name research-desktop \
+            --source-version "${GITHUB_REF_NAME#desktop-v}" --output cyclonedx-json \
+            > "$RUNNER_TEMP/out/research-desktop.cdx.json"
+          node -e '
+            const bom = require(process.argv[1]);
+            const kinds = new Set((bom.components ?? []).map((c) => (c.purl ?? "").split("/")[0]));
+            if (!kinds.has("pkg:cargo") || !kinds.has("pkg:npm")) {
+              console.error("::error::The bill of materials lacks Rust or JavaScript packages");
+              process.exit(1);
+            }
+            console.log(`${bom.components.length} components`);
+          ' "$RUNNER_TEMP/out/research-desktop.cdx.json"
+      - name: Attach it to the draft release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/out/research-desktop.cdx.json"
+          --repo "$GITHUB_REPOSITORY" --clobber

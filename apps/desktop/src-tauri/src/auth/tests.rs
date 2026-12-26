@@ -324,7 +324,7 @@ async fn signing_in_refreshing_and_signing_out() {
     let store: Arc<dyn SecretStore> = Arc::new(mock_store());
     let auth = auth(&fake, &dir, store.clone(), following_browser());
 
-    let signed_in = auth.sign_in().await.unwrap();
+    let signed_in = auth.sign_in(false).await.unwrap();
 
     assert!(signed_in.persisted);
     assert!(OffsetDateTime::parse(&signed_in.expires_at, &Rfc3339).is_ok());
@@ -361,7 +361,7 @@ async fn a_session_is_restored_after_a_restart() {
     let dir = temp_dir("restore");
     let store: Arc<dyn SecretStore> = Arc::new(mock_store());
     auth(&fake, &dir, store.clone(), following_browser())
-        .sign_in()
+        .sign_in(false)
         .await
         .unwrap();
 
@@ -380,7 +380,7 @@ async fn a_refused_refresh_signs_out() {
     let dir = temp_dir("refused");
     let store: Arc<dyn SecretStore> = Arc::new(mock_store());
     let auth = auth(&fake, &dir, store.clone(), following_browser());
-    auth.sign_in().await.unwrap();
+    auth.sign_in(false).await.unwrap();
     fake.set(|state| state.refuse_refresh = true);
 
     assert_eq!(auth.access_token().await.unwrap(), None);
@@ -397,7 +397,7 @@ async fn stray_callbacks_neither_end_nor_answer_a_sign_in() {
     let auth = Arc::new(auth(&fake, &dir, Arc::new(mock_store()), browser));
     let waiting = tokio::spawn({
         let auth = auth.clone();
-        async move { auth.sign_in().await }
+        async move { auth.sign_in(false).await }
     });
     until(|| opened.lock().unwrap().is_some()).await;
     let authorize = opened.lock().unwrap().clone().unwrap();
@@ -448,7 +448,7 @@ async fn declining_in_the_browser_cancels() {
     let dir = temp_dir("deny");
     let auth = auth(&fake, &dir, Arc::new(mock_store()), following_browser());
 
-    assert_eq!(auth.sign_in().await.unwrap_err().code, "cancelled");
+    assert_eq!(auth.sign_in(false).await.unwrap_err().code, "cancelled");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -458,7 +458,7 @@ async fn signing_out_cancels_a_sign_in_waiting_for_the_browser() {
     let auth = Arc::new(auth(&fake, &dir, Arc::new(mock_store()), idle_browser()));
     let waiting = tokio::spawn({
         let auth = auth.clone();
-        async move { auth.sign_in().await }
+        async move { auth.sign_in(false).await }
     });
     // The sign-in registers itself as pending before anything else.
     until(|| auth.pending.lock().unwrap().is_some()).await;
@@ -475,7 +475,7 @@ async fn without_a_credential_store_the_session_lasts_until_the_app_closes() {
     let dir = temp_dir("broken");
     let auth = auth(&fake, &dir, Arc::new(BrokenStore), following_browser());
 
-    let signed_in = auth.sign_in().await.unwrap();
+    let signed_in = auth.sign_in(false).await.unwrap();
 
     assert!(!signed_in.persisted);
     assert_eq!(
@@ -495,7 +495,7 @@ async fn a_development_server_or_no_server_has_no_provider_sign_in() {
     fake.set(|state| state.development = true);
     let dir = temp_dir("dev");
     let auth = auth(&fake, &dir, Arc::new(mock_store()), following_browser());
-    assert_eq!(auth.sign_in().await.unwrap_err().code, "not_oidc");
+    assert_eq!(auth.sign_in(false).await.unwrap_err().code, "not_oidc");
 
     let unconnected = Auth::new(
         crate::http::client(),
@@ -504,7 +504,10 @@ async fn a_development_server_or_no_server_has_no_provider_sign_in() {
         Vault::new(Arc::new(mock_store())),
         following_browser(),
     );
-    assert_eq!(unconnected.sign_in().await.unwrap_err().code, "no_server");
+    assert_eq!(
+        unconnected.sign_in(false).await.unwrap_err().code,
+        "no_server"
+    );
     assert_eq!(unconnected.access_token().await.unwrap(), None);
 }
 
@@ -523,7 +526,10 @@ async fn an_unreachable_server_is_reported_as_such() {
         following_browser(),
     );
 
-    assert_eq!(auth.sign_in().await.unwrap_err().code, "server_unreachable");
+    assert_eq!(
+        auth.sign_in(false).await.unwrap_err().code,
+        "server_unreachable"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -533,7 +539,7 @@ async fn signing_out_after_a_restart_revokes_only_at_the_issuing_provider() {
     let dir = temp_dir("revoke-issuer");
     let store: Arc<dyn SecretStore> = Arc::new(mock_store());
     auth(&fake, &dir, store.clone(), following_browser())
-        .sign_in()
+        .sign_in(false)
         .await
         .unwrap();
 
@@ -550,7 +556,7 @@ async fn signing_out_after_a_restart_revokes_only_at_the_issuing_provider() {
     // With the same provider it is revoked there.
     fake.set(|state| state.issuer = None);
     auth(&fake, &dir, store.clone(), following_browser())
-        .sign_in()
+        .sign_in(false)
         .await
         .unwrap();
     auth(&fake, &dir, store.clone(), idle_browser())
@@ -565,7 +571,7 @@ async fn a_token_past_its_time_on_either_clock_is_refreshed() {
     let fake = Fake::start().await;
     let dir = temp_dir("clocks");
     let auth = auth(&fake, &dir, Arc::new(mock_store()), following_browser());
-    auth.sign_in().await.unwrap();
+    auth.sign_in(false).await.unwrap();
     assert_eq!(
         auth.access_token().await.unwrap().as_deref(),
         Some("access-2")
@@ -632,7 +638,7 @@ async fn a_huge_token_lifetime_is_capped() {
     let dir = temp_dir("huge");
     let auth = auth(&fake, &dir, Arc::new(mock_store()), following_browser());
 
-    let signed_in = auth.sign_in().await.unwrap();
+    let signed_in = auth.sign_in(false).await.unwrap();
 
     let expires_at = OffsetDateTime::parse(&signed_in.expires_at, &Rfc3339).unwrap();
     let latest = OffsetDateTime::now_utc() + MAX_LIFETIME;
@@ -652,7 +658,7 @@ async fn a_credential_store_that_cannot_be_read_now_keeps_the_session() {
     let dir = temp_dir("locked");
     let store = Arc::new(FlakyStore::working());
     let auth = auth(&fake, &dir, store.clone(), following_browser());
-    auth.sign_in().await.unwrap();
+    auth.sign_in(false).await.unwrap();
 
     // The keychain is locked when the short first token needs refreshing.
     store.fail(true);
@@ -689,7 +695,7 @@ async fn a_busy_or_failing_provider_keeps_the_session() {
     let dir = temp_dir("busy");
     let store: Arc<dyn SecretStore> = Arc::new(mock_store());
     let auth = auth(&fake, &dir, store.clone(), following_browser());
-    auth.sign_in().await.unwrap();
+    auth.sign_in(false).await.unwrap();
 
     for failure in [
         reply(
@@ -735,7 +741,7 @@ async fn signing_out_during_the_code_exchange_keeps_nothing() {
     let auth = Arc::new(auth(&fake, &dir, store.clone(), following_browser()));
     let signing_in = tokio::spawn({
         let auth = auth.clone();
-        async move { auth.sign_in().await }
+        async move { auth.sign_in(false).await }
     });
     until(|| fake.read(|state| state.token_started) == 1).await;
 

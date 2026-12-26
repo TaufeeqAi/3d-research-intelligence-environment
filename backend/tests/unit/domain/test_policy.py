@@ -18,8 +18,18 @@ def principal(role: Role) -> Principal:
     ("role", "allowed"),
     [
         (Role.ORG_ADMIN, set(Permission)),
-        # Provider keys belong to the organization, so only its administrators store them.
-        (Role.WORKSPACE_OWNER, set(Permission) - {Permission.MANAGE_AI_PROVIDERS}),
+        # Provider keys belong to the organization, so only its administrators store them, and a
+        # workspace with its shared papers is theirs to export and delete (ADR-031). So is who has
+        # access: everybody's API tokens and sessions (ADR-035).
+        (
+            Role.WORKSPACE_OWNER,
+            set(Permission)
+            - {
+                Permission.MANAGE_AI_PROVIDERS,
+                Permission.EXPORT_AND_DELETE_WORKSPACES,
+                Permission.MANAGE_ACCESS,
+            },
+        ),
         (
             Role.RESEARCHER,
             {

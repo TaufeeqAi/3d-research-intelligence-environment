@@ -6,17 +6,24 @@ from fastapi import APIRouter, Query, Response
 from app.api import schemas
 from app.api.dependencies import DocumentsDep, ExtractionDep, PrincipalDep
 from app.api.errors import ERROR_RESPONSES
+from app.api.guard import GuardedRoute
+from app.api.json_limits import MAX_OFFSET
+from app.api.protection import API_POLICY
 from app.application.extraction.service import ProjectResult, ResultRecord
+from app.application.ingestion.service import PDF_MEDIA_TYPE
 from app.domain.analysis.comparability import Comparability
 from app.domain.extraction.models import Entity, EvidenceLink
 from app.domain.vocabulary import EntityType
 
 router = APIRouter(
-    prefix="/workspaces/{workspace_id}", tags=["documents"], responses=ERROR_RESPONSES
+    route_class=GuardedRoute,
+    prefix="/workspaces/{workspace_id}",
+    tags=["documents"],
+    responses=ERROR_RESPONSES,
 )
 
 Limit = Annotated[int, Query(ge=1, le=200)]
-Offset = Annotated[int, Query(ge=0)]
+Offset = Annotated[int, Query(ge=0, le=MAX_OFFSET)]
 
 
 # --------------------------------------------------------------------------- files
@@ -31,13 +38,20 @@ def get_asset_content(
 ) -> Response:
     """The stored file, after checking that it still has its recorded checksum."""
     asset, data = documents.asset_content(principal, workspace_id, asset_id)
+    # Somebody chose the recorded type when they registered the file, and somebody else wrote
+    # the file. A browser that is given anything but a PDF only saves it, and if it opened the
+    # file all the same, nothing in it could run.
+    is_pdf = asset.media_type == PDF_MEDIA_TYPE
     return Response(
         content=data,
-        media_type=asset.media_type,
+        media_type=PDF_MEDIA_TYPE if is_pdf else "application/octet-stream",
         headers={
-            "Content-Disposition": f'inline; filename="{asset.sha256}.pdf"',
-            "Cache-Control": "private, max-age=3600, immutable",
-            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f'inline; filename="{asset.sha256}.pdf"'
+            if is_pdf
+            else f'attachment; filename="{asset.sha256}"',
+            "Content-Security-Policy": f"{API_POLICY}; sandbox",
+            # Not kept on a computer that several people use. The apps keep it in memory.
+            "Cache-Control": "private, no-store",
         },
     )
 
@@ -79,6 +93,7 @@ def resolve_evidence_span(
         span=schemas.EvidenceSpan.model_validate(resolution.span),
         resolved=resolution.resolved,
         rules=[schemas.LocatorRule.model_validate(rule) for rule in resolution.rules],
+        notices=resolution.notices,
     )
 
 

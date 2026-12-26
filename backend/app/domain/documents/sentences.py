@@ -12,8 +12,16 @@ _ABBREVIATIONS = re.compile(
     r"(?:\bet al|\be\.g|\bi\.e|\bFig|\bFigs|\bEq|\bEqs|\bSec|\bvs|\bcf|\bapprox|\bresp|\bTab|"
     r"\bNo|\bal)\.$"
 )
+# Longer than any of them with its full stop. The search looks no further back: a text full of
+# abbreviations would otherwise be read again from the start of the sentence at each of them.
+_LONGEST_ABBREVIATION = 12
 _SENTENCE_END = re.compile(r"[.!?][\"')\]]*(?=\s+[A-Z0-9(\[\"'])")
 _PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n\s*")
+
+
+def ends_with_abbreviation(text: str, start: int, end: int) -> bool:
+    """Whether ``text[start:end]`` ends with an abbreviation rather than a sentence."""
+    return _ABBREVIATIONS.search(text, max(start, end - _LONGEST_ABBREVIATION), end) is not None
 
 
 def _trimmed(text: str, start: int, end: int) -> tuple[int, int] | None:
@@ -42,7 +50,7 @@ def sentence_ranges(text: str, start: int, end: int) -> Iterator[tuple[int, int]
     for block_start, block_end in paragraph_ranges(text, start, end):
         position = block_start
         for match in _SENTENCE_END.finditer(text, block_start, block_end):
-            if _ABBREVIATIONS.search(text, position, match.end()):
+            if ends_with_abbreviation(text, position, match.end()):
                 continue
             sentence = _trimmed(text, position, match.end())
             if sentence is not None:

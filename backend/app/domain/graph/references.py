@@ -189,11 +189,13 @@ def _hanging(
 ) -> Iterator[tuple[int, int, str | None, int | None]]:
     """Unlabelled entries: a line at the column's left margin starts an entry."""
     lefts = [line.edges[0] if line.edges else 0.0 for line in lines]
+    # Looked up by bisection: a hostile file can give every line a margin of its own.
     margins = sorted({round(x, 1) for x in lefts})
-    indented = any(abs(a - b) > 2.0 and abs(a - b) < 40.0 for a in margins for b in margins)
+    nexts = ((m, bisect_right(margins, m + 2.0)) for m in margins)
+    indented = any(i < len(margins) and margins[i] - m < 40.0 for m, i in nexts)
 
     def margin(x: float) -> float:
-        return min(m for m in margins if abs(m - x) < 40.0)
+        return margins[min(bisect_right(margins, x - 40.0), len(margins) - 1)]
 
     current: tuple[int, int] | None = None
     previous = ""

@@ -1,0 +1,29 @@
+# Supply-chain rules for the desktop app's Rust dependencies, checked in CI by cargo-deny
+# (SEC-SC-2). Run it here with:  cargo deny check advisories bans sources
+
+[graph]
+# The platforms that are released. Advisories for other targets do not reach anyone.
+targets = [
+  "x86_64-pc-windows-msvc",
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+]
+
+[advisories]
+# Any known vulnerability fails the check, and so does a version its author has withdrawn.
+yanked = "deny"
+# An unmaintained crate is not a vulnerability. Fail only for those this app chose itself; the
+# ones that come with Tauri's Linux webview bindings are Tauri's to replace.
+unmaintained = "workspace"
+# Every entry needs a reason and a condition for removing it.
+ignore = []
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+# Crates come from crates.io only, never from a git branch or another registry.
+unknown-registry = "deny"
+unknown-git = "deny"

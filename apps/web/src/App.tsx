@@ -5,11 +5,13 @@ import { Link, Navigate, Route, Routes } from "react-router";
 
 import { AppShell, RequireSession } from "./components/AppShell";
 import { WorkspaceLayout } from "./components/WorkspaceLayout";
+import { AccessPage } from "./features/access/AccessPage";
 import { ConflictPage } from "./features/analysis/ConflictPage";
 import { ConflictsPage } from "./features/analysis/ConflictsPage";
 import { GapAnalysisPage, GapsPage } from "./features/analysis/GapsPage";
 import { HypothesesPage } from "./features/analysis/HypothesesPage";
 import { HypothesisPage } from "./features/analysis/HypothesisPage";
+import { ProjectDataPage, WorkspaceDataPage } from "./features/data/DataPages";
 import { EntitiesPage } from "./features/entities/EntitiesPage";
 import { EntityPage } from "./features/entities/EntityPage";
 import { ExplorePage } from "./features/explore/ExplorePage";
@@ -109,9 +111,12 @@ export function App() {
               <Route path="gaps/:runId" element={<GapAnalysisPage />} />
               <Route path="hypotheses" element={<HypothesesPage />} />
               <Route path="hypotheses/:hypothesisId" element={<HypothesisPage />} />
+              <Route path="data" element={<ProjectDataPage />} />
             </Route>
             <Route path="settings" element={<Navigate to="ai" replace />} />
             <Route path="settings/ai" element={<AiSettingsPage />} />
+            <Route path="access" element={<AccessPage />} />
+            <Route path="data" element={<WorkspaceDataPage />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Route>

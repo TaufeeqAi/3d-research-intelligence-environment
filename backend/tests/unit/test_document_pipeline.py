@@ -98,7 +98,7 @@ def test_a_pdf_without_text_is_refused() -> None:
 
 def test_the_parser_identity_changes_with_its_settings() -> None:
     assert PdfLayoutParser().config_hash != PdfLayoutParser(ParserLimits(max_pages=5)).config_hash
-    assert PdfLayoutParser().version.startswith("1.0+pdfminer.six-")
+    assert PdfLayoutParser().version.startswith("1.1+pdfminer.six-")
 
 
 # ----------------------------------------------------------------------- locating

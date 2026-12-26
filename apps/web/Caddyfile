@@ -1,0 +1,107 @@
+# Serves the built web app, and passes /api on to the API (ADR-034, docs/operations/edge-security.md).
+#
+#   WEB_API_UPSTREAM      the API, as host:port (default api:8000)
+#   WEB_CONNECT_SRC       other origins the app talks to, separated by spaces: the OpenID
+#                         provider, and the API when it has an origin of its own
+#   WEB_TRUSTED_PROXIES   networks of the proxies in front of this server, separated by spaces;
+#                         only what they write into X-Forwarded-For is passed on
+#
+# TLS ends in front of this server. It listens on a high port, so it needs no privileges.
+{
+	admin off
+	auto_https off
+	persist_config off
+	log {
+		format json
+	}
+	servers {
+		# The API accepts 32 KiB. A little more here, so that its answer is the one people see.
+		max_header_size 40KiB
+		trusted_proxies static {$WEB_TRUSTED_PROXIES:127.0.0.1/32}
+		trusted_proxies_strict
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
+(protection) {
+	header {
+		# Scripts come only from this server. Styles may be inline: the menus, dialogs and the
+		# map set positions that way. The map starts the workers of its text renderer from blobs.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' {$WEB_CONNECT_SRC:}; frame-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+	}
+	# Browsers ignore it on a connection without TLS.
+	@https header X-Forwarded-Proto https
+	header @https Strict-Transport-Security "max-age=31536000"
+}
+
+:8080 {
+	header {
+		-Server
+		-Via
+		defer
+	}
+
+	# The API answers for itself: its own headers, its own limits for sizes and times.
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy {$WEB_API_UPSTREAM:api:8000} {
+			# Each event of a streamed answer goes out when it arrives.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		root * /srv
+		import protection
+
+		# The name of these files changes with their content.
+		@asset {
+			path /assets/*
+			file
+		}
+		handle @asset {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server {
+				precompressed br gzip
+			}
+		}
+
+		# A page that was opened before an update asks for files that are gone. It must get an
+		# error, which it can handle, and not the start page as a script.
+		@gone path /assets/*
+		handle @gone {
+			header Cache-Control "no-store"
+			respond "Not found" 404
+		}
+
+		# Everything else is a file of the app or one of its pages, which the app itself shows.
+		# Asked for again each time, so an update is seen at the next visit.
+		handle {
+			@other not method GET HEAD
+			respond @other "Method not allowed" 405
+			header Cache-Control "no-cache"
+			try_files {path} /index.html
+			file_server {
+				precompressed br gzip
+			}
+		}
+	}
+
+	handle_errors {
+		import protection
+		header {
+			Cache-Control "no-store"
+			-Server
+			defer
+		}
+		respond "{err.status_code} {err.status_text}" {err.status_code}
+	}
+}

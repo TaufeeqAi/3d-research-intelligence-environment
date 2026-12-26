@@ -10,6 +10,10 @@ be traced to the code that produced it. Better parsers can replace this one behi
 (ADR-020); evidence never depends on the heuristics being right, because quotations are checked
 against the text layer itself.
 
+The text layer holds what a reader can see (:mod:`app.infrastructure.parsing.visibility`), and
+everything that is counted here has an upper bound, so that a file made to be expensive is
+refused instead of being worked on.
+
 Never call this in the API or worker process directly on uploaded bytes: run it through
 :mod:`app.infrastructure.parsing.sandbox`.
 """
@@ -19,13 +23,13 @@ import io
 import json
 import re
 import statistics
+import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import pdfminer
-from pdfminer.converter import PDFPageAggregator
 from pdfminer.layout import (
     LAParams,
     LTAnno,
@@ -42,15 +46,16 @@ from pdfminer.layout import (
     LTTextLineHorizontal,
 )
 from pdfminer.pdfdocument import PDFDocument, PDFPasswordIncorrect
-from pdfminer.pdfinterp import PDFPageInterpreter, PDFResourceManager
+from pdfminer.pdfinterp import PDFResourceManager
 from pdfminer.pdfpage import PDFPage
 from pdfminer.pdfparser import PDFParser
-from pdfminer.psexceptions import PSException
 from pdfminer.utils import decode_text
 
+from app.domain.common.characters import visible_text
 from app.domain.documents.parsed import (
     Box,
     DocumentMetadata,
+    HiddenText,
     PageInfo,
     ParsedCell,
     ParsedDocument,
@@ -61,9 +66,15 @@ from app.domain.documents.parsed import (
 )
 from app.domain.ingestion.models import IngestionFailure
 from app.domain.vocabulary import FailureClass, SectionKind
+from app.infrastructure.parsing.library_limits import BoundedDocument, bounded_library
+from app.infrastructure.parsing.visibility import (
+    VisibleTextDevice,
+    VisibleTextInterpreter,
+    layers_off,
+)
 
 PARSER_NAME = "pdfminer-layout"
-PARSER_VERSION = f"1.0+pdfminer.six-{pdfminer.__version__}"
+PARSER_VERSION = f"1.1+pdfminer.six-{pdfminer.__version__}"
 
 _LAPARAMS: dict[str, Any] = {
     "line_overlap": 0.5,
@@ -73,7 +84,17 @@ _LAPARAMS: dict[str, Any] = {
     "boxes_flow": 0.5,
 }
 
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+# More than any paper has. What is over the limit is not lost: it stays in the text layer.
+_MAX_HEADINGS = 1_000
+_MAX_HEADING_LEVEL = 6
+_MAX_TABLES = 300
+_MAX_CELLS = 5_000
+_MAX_COLUMNS = 200
+_MAX_FIGURES = 500
+_MAX_RULES = 1_000
+_MAX_AUTHORS = 1_000
+_MAX_NAME_LENGTH = 200
+
 _KNOWN_HEADINGS: tuple[tuple[re.Pattern[str], SectionKind], ...] = tuple(
     (re.compile(pattern, re.IGNORECASE), kind)
     for pattern, kind in (
@@ -115,7 +136,9 @@ _NUMERIC = re.compile(r"^[\s(]*[-+−]?\d[\d.,]*\s*(%|±\s*[\d.]+)?[)*†‡]*$"
 @dataclass(frozen=True, slots=True)
 class ParserLimits:
     max_pages: int = 300
-    max_characters: int = 5_000_000
+    # Counted after compatibility normalization, which makes eighteen letters of one ligature.
+    max_characters: int = 2_000_000
+    max_page_characters: int = 100_000
 
 
 @dataclass(slots=True)
@@ -155,6 +178,7 @@ class _Page:
     chars: list[_Char] = field(default_factory=list)
     rules: list[Box] = field(default_factory=list)
     graphics: list[Box] = field(default_factory=list)
+    expanded: int = 0  # characters after compatibility normalization
 
 
 def _is_bold(fontname: str) -> bool:
@@ -186,16 +210,23 @@ class PdfLayoutParser:
 
     # ------------------------------------------------------------------ entry point
     def parse(self, data: bytes) -> ParsedDocument:
+        with bounded_library():
+            return self._parse(data)
+
+    def _parse(self, data: bytes) -> ParsedDocument:
         if not data.lstrip()[:5].startswith(b"%PDF-") and b"%PDF-" not in data[:1024]:
             raise IngestionFailure(FailureClass.INVALID_INPUT, "the file is not a PDF")
         try:
-            parser = PDFParser(io.BytesIO(data))
-            document = PDFDocument(parser)
+            document = BoundedDocument(PDFParser(io.BytesIO(data)))
+            switched_off = layers_off(document)
         except PDFPasswordIncorrect as error:
             raise IngestionFailure(
                 FailureClass.INVALID_INPUT, "the PDF is encrypted and needs a password"
             ) from error
-        except (PSException, ValueError, KeyError, TypeError) as error:
+        except IngestionFailure, MemoryError, RecursionError:
+            raise
+        except Exception as error:
+            # A malformed file can make the library fail in any way; none of them is our fault.
             raise IngestionFailure(
                 FailureClass.INVALID_INPUT, "the PDF is malformed and cannot be read"
             ) from error
@@ -206,33 +237,49 @@ class PdfLayoutParser:
 
         pages: list[_Page] = []
         resources = PDFResourceManager(caching=True)
-        aggregator = PDFPageAggregator(resources, laparams=LAParams(**_LAPARAMS))
-        interpreter = PDFPageInterpreter(resources, aggregator)
+        limits = self._limits
+        device = VisibleTextDevice(
+            resources,
+            LAParams(**_LAPARAMS),
+            max_characters=limits.max_characters,
+            max_page_characters=limits.max_page_characters,
+        )
+        interpreter = VisibleTextInterpreter(resources, device, switched_off)
         builder = _TextBuilder()
+        expanded = 0
         try:
             for number, page in enumerate(PDFPage.create_pages(document), start=1):
-                if number > self._limits.max_pages:
+                if number > limits.max_pages:
                     raise IngestionFailure(
                         FailureClass.INVALID_INPUT,
-                        f"the PDF has more than {self._limits.max_pages} pages",
+                        f"the PDF has more than {limits.max_pages} pages",
                     )
                 interpreter.process_page(page)
-                layout = aggregator.get_result()
-                pages.append(builder.add_page(number, layout))
-                if builder.length > self._limits.max_characters:
+                pages.append(builder.add_page(number, device.get_result(), device.over_image))
+                expanded += pages[-1].expanded
+                if expanded > limits.max_characters:
                     raise IngestionFailure(
                         FailureClass.INVALID_INPUT, "the PDF has too much text to process"
                     )
-        except IngestionFailure:
+        except IngestionFailure, MemoryError, RecursionError:
             raise
-        except (PSException, ValueError, KeyError, TypeError, AssertionError,
-                IndexError, ZeroDivisionError) as error:  # fmt: skip
+        except Exception as error:
             raise IngestionFailure(
-                FailureClass.PARSER_ERROR, f"the parser failed: {type(error).__name__}"
+                FailureClass.PARSER_ERROR,
+                f"page {len(pages) + 1} of the PDF cannot be read ({type(error).__name__})",
             ) from error
         if not pages:
             raise IngestionFailure(FailureClass.INVALID_INPUT, "the PDF has no pages")
+        hidden = tuple(
+            HiddenText(page, reason, count)
+            for (page, reason), count in sorted(device.hidden.items())
+            if count
+        )
         if not builder.text.strip():
+            if hidden:
+                raise IngestionFailure(
+                    FailureClass.INVALID_INPUT, "the PDF has no text that a reader can see"
+                )
             raise IngestionFailure(
                 FailureClass.INVALID_INPUT,
                 "the PDF has no text layer (a scanned document needs OCR, which is not supported)",
@@ -253,6 +300,8 @@ class PdfLayoutParser:
             tables=tuple(tables),
             figures=tuple(figures),
             metadata=metadata,
+            hidden_text=hidden,
+            text_over_images=tuple(builder.over_images),
         )
 
 
@@ -263,20 +312,25 @@ class _TextBuilder:
         self._length = 0
         self.lines: list[TextLine] = []
         self.pages: list[PageInfo] = []
+        self.over_images: list[tuple[int, int]] = []
 
     @property
     def text(self) -> str:
         return "".join(self._parts)
 
-    @property
-    def length(self) -> int:
-        return self._length
-
     def _append(self, value: str) -> None:
         self._parts.append(value)
         self._length += len(value)
 
-    def add_page(self, number: int, layout: LTPage) -> _Page:
+    def _mark_over_image(self, start: int, end: int) -> None:
+        """Note a range, joined to the one before it when only a line break separates them."""
+        if self.over_images and start - self.over_images[-1][1] <= 2:
+            start = self.over_images.pop()[0]
+        self.over_images.append((start, end))
+
+    def add_page(self, number: int, layout: LTPage, over_image: set[int]) -> _Page:
+        """Add the text of a page. ``over_image`` has the ids of the characters that lie
+        invisibly over a picture."""
         x_origin, y_top = layout.x0, layout.y1
         page = _Page(number, round(layout.width, 2), round(layout.height, 2))
         start = self._length
@@ -291,13 +345,15 @@ class _TextBuilder:
 
         for item in layout:
             if isinstance(item, LTTextBoxHorizontal):
-                block = self._add_block(page, item, box_of)
+                block = self._add_block(page, item, box_of, over_image)
                 if block is not None:
                     page.blocks.append(block)
             elif isinstance(item, (LTLine, LTRect)):
                 x0, top, x1, bottom = box_of(item)
                 if bottom - top <= 2.0 and x1 - x0 >= 20:
-                    page.rules.append((x0, top, x1, bottom))
+                    # A page with thousands of long lines is a drawing, not a table.
+                    if len(page.rules) < _MAX_RULES:
+                        page.rules.append((x0, top, x1, bottom))
                 elif bottom - top > 20 and x1 - x0 > 20:
                     page.graphics.append((x0, top, x1, bottom))
             elif isinstance(item, (LTFigure, LTImage, LTCurve)):
@@ -310,7 +366,9 @@ class _TextBuilder:
         self.pages.append(PageInfo(number, page.width, page.height, start, self._length))
         return page
 
-    def _add_block(self, page: _Page, box: LTTextBoxHorizontal, box_of: Any) -> _Block | None:
+    def _add_block(
+        self, page: _Page, box: LTTextBoxHorizontal, box_of: Any, over_image: set[int]
+    ) -> _Block | None:
         start = self._length
         sizes: list[float] = []
         bold = 0
@@ -327,11 +385,14 @@ class _TextBuilder:
             char_sizes: list[float] = []
             last_x = None
             top = bottom = None
+            marked = False
             for obj in line:
                 if isinstance(obj, LTChar):
-                    text = _CONTROL.sub("", obj.get_text())
+                    text = _shown(obj)
                     if not text:
                         continue
+                    marked = marked or id(obj) in over_image
+                    page.expanded += len(unicodedata.normalize("NFKC", text))
                     x0, ctop, x1, cbottom = box_of(obj)
                     step = (x1 - x0) / len(text)
                     for index, char in enumerate(text):
@@ -362,6 +423,8 @@ class _TextBuilder:
             self.lines.append(
                 TextLine(page.number, line_start, self._length, top, bottom, tuple(edges))
             )
+            if marked:
+                self._mark_over_image(line_start, self._length)
             self._append("\n")
             lines += 1
             line_texts.append(line_text)
@@ -385,10 +448,15 @@ class _TextBuilder:
         )
 
 
+def _shown(char: LTChar) -> str:
+    """What the character stands for, on one line and without what a reader cannot see."""
+    return visible_text(char.get_text().replace("\n", " ").replace("\t", " "))
+
+
 def _chars_in(container: LTContainer[Any], box_of: Any) -> Iterator[_Char]:
     for obj in container:
         if isinstance(obj, LTChar):
-            text = _CONTROL.sub("", obj.get_text())
+            text = _shown(obj)
             if text:
                 x0, top, x1, bottom = box_of(obj)
                 yield _Char(text, x0, x1, top, bottom, obj.size)
@@ -443,7 +511,8 @@ def _heading(block: _Block, body_size: float) -> _Heading | None:
             return None
         if len(title.split()) > 12:
             return None
-        return _Heading(block, title, number.count(".") + 1, _classify(title), block.end)
+        level = min(number.count(".") + 1, _MAX_HEADING_LEVEL)
+        return _Heading(block, title, level, _classify(title), block.end)
     clean = text.rstrip(":.")
     if _UNNUMBERED_HEADINGS.match(clean) and (larger or bold or text.isupper()):
         return _Heading(block, clean, 0, _classify(clean), block.end)
@@ -498,7 +567,7 @@ def _sections(pages: list[_Page], builder: _TextBuilder, body_size: float) -> li
                 h.kind is SectionKind.ABSTRACT for h in headings
             ):
                 headings.append(_Heading(block, "Abstract", 1, SectionKind.ABSTRACT, block.start))
-    headings = _without_front_matter(headings)
+    headings = _without_front_matter(headings)[:_MAX_HEADINGS]
     _assign_levels(headings)
     text_end = len(builder.text)
     page_of = _PageLookup(builder.pages)
@@ -592,6 +661,8 @@ def _figures(pages: list[_Page]) -> list[ParsedFigure]:
             found = _caption_label(caption)
             if found is None or found[0] != "figure" or found[1] in seen:
                 continue
+            if len(figures) == _MAX_FIGURES:
+                return figures
             seen.add(found[1])
             figures.append(
                 ParsedFigure(
@@ -633,12 +704,18 @@ def _tables(pages: list[_Page]) -> list[ParsedTable]:
     tables: list[ParsedTable] = []
     seen: set[str] = set()
     for page in pages:
+        captions = [
+            b.box for b in page.blocks if _caption_label(" ".join(b.text.split())) is not None
+        ]
+        groups = _rule_groups(page.rules, captions) if captions else []
         for block in page.blocks:
             caption = " ".join(block.text.split())
             found = _caption_label(caption)
             if found is None or found[0] != "table" or found[1] in seen:
                 continue
-            region, rules = _table_region(page, block)
+            if len(tables) == _MAX_TABLES:
+                return tables
+            region, rules = _table_region(page, block, groups)
             if region is None:
                 continue
             cells = _cells(page, region, rules, exclude=block.box)
@@ -681,14 +758,15 @@ def _rule_groups(rules: list[Box], captions: list[Box]) -> list[list[Box]]:
         for group in groups:
             last = group[-1]
             width = min(rule[2] - rule[0], last[2] - last[0])
-            separated = any(
-                last[3] <= c[1] and c[3] <= rule[1] and _overlap(c[0], c[2], rule[0], rule[2]) > 0
-                for c in captions
-            )
             if (
                 _overlap(rule[0], rule[2], last[0], last[2]) >= 0.6 * width
                 and rule[1] - last[3] < 260
-                and not separated
+                and not any(
+                    last[3] <= c[1]
+                    and c[3] <= rule[1]
+                    and _overlap(c[0], c[2], rule[0], rule[2]) > 0
+                    for c in captions
+                )
             ):
                 group.append(rule)
                 break
@@ -697,11 +775,12 @@ def _rule_groups(rules: list[Box], captions: list[Box]) -> list[list[Box]]:
     return [group for group in groups if len(group) >= 2]
 
 
-def _table_region(page: _Page, caption: _Block) -> tuple[Box | None, list[Box]]:
+def _table_region(
+    page: _Page, caption: _Block, rule_groups: Sequence[list[Box]]
+) -> tuple[Box | None, list[Box]]:
     cx0, ctop, cx1, cbottom = caption.box
     best: tuple[float, list[Box]] | None = None
-    captions = [b.box for b in page.blocks if _caption_label(" ".join(b.text.split())) is not None]
-    for group in _rule_groups(page.rules, captions):
+    for group in rule_groups:
         gx0 = min(r[0] for r in group)
         gx1 = max(r[2] for r in group)
         if _overlap(gx0, gx1, cx0, cx1) <= 0.3 * min(gx1 - gx0, cx1 - cx0):
@@ -763,7 +842,9 @@ def _cells(page: _Page, region: Box, rules: list[Box], *, exclude: Box) -> list[
     if not body:
         return []
     bands = _bands([group for groups in body for group in groups])
-    if len(bands) < 2:
+    if not 2 <= len(bands) <= _MAX_COLUMNS:
+        return []
+    if sum(len(groups) for groups in groups_by_row) > _MAX_CELLS:
         return []
     cells: list[ParsedCell] = []
     for row_index, groups in enumerate(groups_by_row):
@@ -818,12 +899,14 @@ def _rows(chars: list[_Char]) -> list[list[_Char]]:
     ordered = sorted(chars, key=lambda c: (c.center_y, c.x0))
     height = statistics.median(c.bottom - c.top for c in ordered) or 5.0
     rows: list[list[_Char]] = []
+    total = 0.0
     for char in ordered:
-        if rows and abs(char.center_y - statistics.fmean(c.center_y for c in rows[-1])) <= \
-                height * 0.5:  # fmt: skip
+        if rows and abs(char.center_y - total / len(rows[-1])) <= height * 0.5:
             rows[-1].append(char)
+            total += char.center_y
         else:
             rows.append([char])
+            total = char.center_y
     return [sorted(row, key=lambda c: c.x0) for row in rows]
 
 
@@ -888,7 +971,7 @@ def _decode(value: Any) -> str | None:
         text = value
     else:
         return None
-    text = _CONTROL.sub("", text).strip()
+    text = " ".join(visible_text(text).split())
     return text or None
 
 
@@ -912,19 +995,21 @@ def _metadata(document: PDFDocument, pages: list[_Page], body_size: float) -> Do
         layout_title = " ".join(" ".join(title_lines).split())
         if top_size >= body_size + 2 and 8 <= len(layout_title) <= 300:
             title = layout_title
-    if title and (len(title) < 8 or title.lower().endswith((".pdf", ".dvi", ".tex"))):
+    if title and (not 8 <= len(title) <= 500 or title.lower().endswith((".pdf", ".dvi", ".tex"))):
         title = None
     authors_raw = _decode(info.get("Author"))
     authors = tuple(
-        a.strip() for a in re.split(r";|,| and ", authors_raw or "") if len(a.strip()) > 1
-    )
+        a.strip()
+        for a in re.split(r";|,| and ", authors_raw or "")
+        if 1 < len(a.strip()) <= _MAX_NAME_LENGTH
+    )[:_MAX_AUTHORS]
     first_text = " ".join(b.text for page in pages[:2] for b in page.blocks)
     doi = _DOI.search(first_text)
     arxiv = _ARXIV.search(first_text)
     return DocumentMetadata(
         title=title,
         authors=authors,
-        doi=doi.group(1) if doi else None,
+        doi=doi.group(1) if doi and len(doi.group(1)) <= _MAX_NAME_LENGTH else None,
         arxiv_id=arxiv.group(1) if arxiv else None,
     )
 

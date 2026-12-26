@@ -1,0 +1,108 @@
+# The service levels of docs/operations/service-levels.md: how they are measured, and the alerts
+# that say they are being missed.
+#
+# Severity: "critical" means somebody has to act now, "warning" means somebody looks at it today.
+
+groups:
+  - name: service-level-measurements
+    interval: 30s
+    rules:
+      # Share of requests the service failed to answer. The two health routes are left out: a load
+      # balancer asks them all day, and a dependency that is down has its own alert.
+      - record: research:http_requests:rate5m
+        expr: sum(rate(research_http_request_duration_seconds_count{route!~"/api/v1/health.*"}[5m]))
+      - record: research:http_errors:ratio_rate5m
+        expr: >-
+          (sum(rate(research_http_request_duration_seconds_count{status_class="5xx",route!~"/api/v1/health.*"}[5m])) or vector(0))
+          / sum(rate(research_http_request_duration_seconds_count{route!~"/api/v1/health.*"}[5m]))
+      - record: research:http_errors:ratio_rate30m
+        expr: >-
+          (sum(rate(research_http_request_duration_seconds_count{status_class="5xx",route!~"/api/v1/health.*"}[30m])) or vector(0))
+          / sum(rate(research_http_request_duration_seconds_count{route!~"/api/v1/health.*"}[30m]))
+      - record: research:http_errors:ratio_rate1h
+        expr: >-
+          (sum(rate(research_http_request_duration_seconds_count{status_class="5xx",route!~"/api/v1/health.*"}[1h])) or vector(0))
+          / sum(rate(research_http_request_duration_seconds_count{route!~"/api/v1/health.*"}[1h]))
+      - record: research:http_errors:ratio_rate6h
+        expr: >-
+          (sum(rate(research_http_request_duration_seconds_count{status_class="5xx",route!~"/api/v1/health.*"}[6h])) or vector(0))
+          / sum(rate(research_http_request_duration_seconds_count{route!~"/api/v1/health.*"}[6h]))
+      # Requests that only accept or look up. Those that search, answer, analyse or take a file do
+      # their work before they reply and are measured by that work.
+      - record: research:http_acknowledgement:p95_30m
+        expr: >-
+          histogram_quantile(0.95, sum by (le) (rate(research_http_request_duration_seconds_bucket{route!~"/api/v1/health.*|.*/(uploads|search|research-runs|gap-analyses|conflicts/discover|drafts/from-gap|drafts/from-conflict|counterevidence-search|credentials|check)"}[30m])))
+      - record: research:retrieval:p95_30m
+        expr: histogram_quantile(0.95, sum by (le) (rate(research_retrieval_duration_seconds_bucket[30m])))
+      - record: research:answer_first_event:p95_30m
+        expr: histogram_quantile(0.95, sum by (le) (rate(research_answer_first_event_seconds_bucket[30m])))
+
+  - name: service-level-alerts
+    rules:
+      # Availability of 99.5% over 30 days leaves 0.5% for errors. At 14.4 times that rate, 2% of
+      # the month's allowance is gone in an hour. The short window ends the alert soon after the
+      # errors stop; the count keeps one error among three requests at night from waking anybody.
+      - alert: ApiErrorsFast
+        expr: >-
+          research:http_errors:ratio_rate1h > 0.072 and research:http_errors:ratio_rate5m > 0.072
+          and sum(increase(research_http_request_duration_seconds_count{status_class="5xx"}[1h])) > 5
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The API is failing {{ $value | humanizePercentage }} of its requests.
+          description: At this rate the error allowance of the month is used up in two days.
+          runbook_url: "{{ $externalLabels.runbooks }}/api-errors.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-api"
+          traces_url: "{{ $externalLabels.grafana }}/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22limit%22%3A20%2C%22query%22%3A%22%7Bkind%3Dserver%20%26%26%20span.http.status_code%3E%3D500%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+      - alert: ApiErrorsSlow
+        expr: >-
+          research:http_errors:ratio_rate6h > 0.03 and research:http_errors:ratio_rate30m > 0.03
+          and sum(increase(research_http_request_duration_seconds_count{status_class="5xx"}[6h])) > 5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: The API has been failing {{ $value | humanizePercentage }} of its requests for hours.
+          description: At this rate the error allowance of the month is used up in five days.
+          runbook_url: "{{ $externalLabels.runbooks }}/api-errors.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-api"
+          traces_url: "{{ $externalLabels.grafana }}/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22limit%22%3A20%2C%22query%22%3A%22%7Bkind%3Dserver%20%26%26%20span.http.status_code%3E%3D500%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-6h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+      # The slowest twentieth of three requests is one request, and one says nothing: the three
+      # latency alerts wait for twenty.
+      - alert: ApiSlow
+        expr: >-
+          research:http_acknowledgement:p95_30m > 0.5
+          and sum(increase(research_http_request_duration_seconds_count{route!~"/api/v1/health.*"}[30m])) > 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: One in twenty API requests takes longer than {{ $value | humanizeDuration }} to be acknowledged.
+          description: The target is 500 ms. Searches, answers and uploads are not counted here.
+          runbook_url: "{{ $externalLabels.runbooks }}/slow-responses.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-api"
+      - alert: RetrievalSlow
+        expr: >-
+          research:retrieval:p95_30m > 2
+          and sum(increase(research_retrieval_duration_seconds_count[30m])) > 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: One in twenty searches takes longer than {{ $value | humanizeDuration }}.
+          description: The target is 2 s.
+          runbook_url: "{{ $externalLabels.runbooks }}/slow-responses.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-retrieval"
+      - alert: FirstAnswerEventSlow
+        expr: >-
+          research:answer_first_event:p95_30m > 1
+          and sum(increase(research_answer_first_event_seconds_count[30m])) > 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: One in twenty questions waits longer than {{ $value | humanizeDuration }} for the first sign of an answer.
+          description: The target is 1 s.
+          runbook_url: "{{ $externalLabels.runbooks }}/slow-responses.md"
+          dashboard_url: "{{ $externalLabels.grafana }}/d/research-answers"

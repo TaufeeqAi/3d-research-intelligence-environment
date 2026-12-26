@@ -5,6 +5,7 @@ Importing this package registers every table on the shared metadata.
 
 from app.infrastructure.postgres.metadata import metadata
 from app.infrastructure.postgres.tables import (
+    access,
     ai,
     analysis,
     entities,
@@ -14,11 +15,13 @@ from app.infrastructure.postgres.tables import (
     governance,
     graphrag,
     identity,
+    lifecycle,
     projections,
     publications,
 )
 
 __all__ = [
+    "access",
     "ai",
     "analysis",
     "entities",
@@ -28,6 +31,7 @@ __all__ = [
     "governance",
     "graphrag",
     "identity",
+    "lifecycle",
     "metadata",
     "projections",
     "publications",

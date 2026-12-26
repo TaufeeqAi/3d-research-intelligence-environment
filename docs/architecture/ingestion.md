@@ -58,7 +58,9 @@ Every stage records what it produced in `ingestion_jobs.stage_outputs`. A stage 
 
 ## 3. Parsing
 
-- The parser runs in a child process (`app.infrastructure.parsing.sandbox_main`) with no secrets in its environment, an audit hook that refuses network, subprocess and native-code calls, resource limits on POSIX systems, and a timeout enforced by the parent (ADR-020).
+- The parser runs in a child process (`app.infrastructure.parsing.sandbox_main`) with an empty environment, resource limits and a timeout enforced by the parent. On Linux the kernel limits it to its own files and to the system calls it needs; an audit hook refuses network, subprocess and native-code calls on every platform. In staging and production the worker does not start without the kernel's part (ADR-020, ADR-036, [Untrusted content](../security/untrusted-content.md)).
+- Text that a reader cannot see is left out, and the job says where and why (`stage_outputs.hidden_text`). Recognized text on a scanned page is kept and marked.
+- A stage that a worker started and never reported, because it was killed, counts as a failed attempt.
 - Output is a `ParsedDocument`: the text in reading order, pages with their sizes, lines with character positions and boxes, sections with their kind, tables with cells and header paths, figures, and bibliographic details. It is stored gzip-compressed and deterministic, so its SHA-256 (`parse_runs.output_hash`) identifies it.
 - Coordinates are PDF points with the origin at the top left of the page (`page_coordinate_system`).
 - A parse is identified by parser name, version (which includes the `pdfminer.six` version) and a hash of its settings. The same file parsed with the same identity is never parsed twice.
@@ -75,7 +77,7 @@ The extractor fills the extraction schema: research questions, claims (type, pro
 
 An extraction run is identified by a hash of provider, model, prompt, schema and settings (`extraction_runs.config_hash`). A run that succeeded for the same parse with the same hash is reused. The prompt and schema are recorded in `prompt_registry` and `schema_registry`; the raw answer is kept in object storage (`output_storage_key`) so verification can be repeated and audited.
 
-The paper text is sent to the model as data inside `<paper>` tags; both system prompts state that instructions found in the document are content, not commands. The reference list is not sent. A token budget per paper (`RESEARCH_EXTRACTION_TOKEN_BUDGET`) is checked before the call and against actual use.
+The paper text is sent to the model as data inside `<paper>` tags, escaped so that it cannot end them; both system prompts state that instructions found in the document are content, not commands. The reference list is not sent. A token budget per paper (`RESEARCH_EXTRACTION_TOKEN_BUDGET`) is checked before each call and against actual use, and covers the support check as well.
 
 ## 5. Verification and review decisions
 
@@ -124,6 +126,14 @@ If the job update is lost after the records committed (a crash between the two),
 | `provider_error`, `timeout`, `internal_error` | overloaded API, slow parse, bug | Yes, with backoff (30 s doubling, at most 30 min), up to `RESEARCH_WORKER_MAX_ATTEMPTS` |
 
 A FAILED job can be retried by a person (`POST .../ingestion-jobs/{id}/retry`); it resumes at its failed stage. Cancelling (`.../cancel`) stops the job; a worker holding it notices at its next save and lets go, and a running extraction run is marked cancelled.
+
+Three things are not failures and use no attempt ([failure modes](../operations/failure-modes.md) has the whole list with its tests):
+
+- **An outage of the database, the file store or the search index.** The job stays in its stage, says in `error` what it waits for (`"waiting": true`), and tries again every 30 seconds for as long as it takes.
+- **A worker that dies.** Its lease runs out after `RESEARCH_WORKER_LEASE_SECONDS` (300) and another worker repeats the stage. A worker that works longer than that renews its lease; a restarted one frees the leases under its own name first.
+- **A worker that is asked to stop.** It finishes the stage it is in and hands the job back.
+
+An outbox event that cannot be delivered for another reason is given up after eight attempts in about an hour (`outbox_events.failed_at`), and stops holding back the later events of its record. The job then fails in INDEXING; a retry queues the event again. `python -m app.cli failed-events` lists what was given up.
 
 ## 8. Object storage
 

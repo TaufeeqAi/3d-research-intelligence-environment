@@ -108,8 +108,8 @@ pub async fn server_clear(app: AppHandle, state: State<'_, AppState>) -> Command
 }
 
 #[tauri::command]
-pub async fn auth_sign_in(state: State<'_, AppState>) -> CommandResult<SignedIn> {
-    state.auth.sign_in().await
+pub async fn auth_sign_in(state: State<'_, AppState>, again: bool) -> CommandResult<SignedIn> {
+    state.auth.sign_in(again).await
 }
 
 #[tauri::command]

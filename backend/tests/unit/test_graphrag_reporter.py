@@ -18,6 +18,7 @@ from app.domain.ingestion.models import IngestionFailure
 from app.domain.vocabulary import FailureClass, ReportKind
 from app.infrastructure.graphrag import claude
 from app.infrastructure.graphrag.claude import ClaudeCommunityReporter, render_community
+from tests.support.budget import ample
 from tests.support.claude import fake_client, fake_message
 
 
@@ -102,7 +103,7 @@ def test_findings_keep_only_the_links_they_name_and_the_evidence_of_those_links(
     client = fake_client([fake_message(parsed)])
     reporter = ClaudeCommunityReporter(client, model="claude-sonnet-5-5")
 
-    outcome = reporter.report(community, _evidence(community), max_findings=8)
+    outcome = reporter.report(community, _evidence(community), max_findings=8, budget=ample())
 
     report = outcome.report
     assert report.kind is ReportKind.MODEL
@@ -128,7 +129,7 @@ def test_no_more_findings_are_kept_than_asked_for(community: CommunityInput) -> 
     parsed = _report(findings=[{"text": f"Finding {n}.", "links": ["L1"]} for n in range(5)])
     reporter = ClaudeCommunityReporter(fake_client([fake_message(parsed)]))
 
-    outcome = reporter.report(community, _evidence(community), max_findings=2)
+    outcome = reporter.report(community, _evidence(community), max_findings=2, budget=ample())
 
     assert [finding.text for finding in outcome.report.findings] == ["Finding 0.", "Finding 1."]
 
@@ -159,5 +160,5 @@ def test_reporter_failures_are_classified(
 ) -> None:
     reporter = ClaudeCommunityReporter(fake_client([reply]))
     with pytest.raises(IngestionFailure) as raised:
-        reporter.report(community, _evidence(community), max_findings=8)
+        reporter.report(community, _evidence(community), max_findings=8, budget=ample())
     assert raised.value.failure_class is failure_class

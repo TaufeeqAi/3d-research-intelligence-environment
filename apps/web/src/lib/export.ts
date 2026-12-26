@@ -1,6 +1,8 @@
 import type { CounterEvidence, ProjectResultTable, ResearchRun } from "@research/api-client";
 
+import { csvCell, latexText, markdownInline as md, markdownQuote } from "./escaping";
 import { RETRIEVAL_PATH, conditionText, humanize } from "./format";
+import { isOverImage, OVER_IMAGE_WARNING } from "./visibility";
 
 const STATUS_TEXT: Record<string, string> = {
   answered: "Answered",
@@ -12,22 +14,13 @@ function pages(start: number, end: number): string {
   return start === end ? `p. ${start}` : `pp. ${start}–${end}`;
 }
 
-/** A Markdown table cell: pipes and line breaks would end the cell or the row. */
-function cell(text: string): string {
-  return text.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
-}
-
-function quoted(text: string): string {
-  return text
-    .split(/\r?\n/)
-    .map((line) => `> ${line}`)
-    .join("\n");
-}
-
 /** " (retracted)" after a paper title when the paper is flagged, otherwise nothing. */
 function retractionMark(status: string): string {
   return status !== "none" && status !== "unknown" ? ` (${humanize(status)})` : "";
 }
+
+/** Over the note of an answer. Nothing in it is checked, unlike the statements below it. */
+export const NOTE_TITLE = "Note of the drafting step, not checked against the papers";
 
 /** What an answer says when a search for counter-evidence found nothing (rule C7). */
 export const NONE_FOUND = "None found in the searched scope.";
@@ -45,39 +38,39 @@ function counterLines(counter: CounterEvidence): string[] {
   const lines = ["## Counter-evidence", ""];
   if (counter.status === "failed") {
     lines.push(
-      `The search for counter-evidence failed${counter.reason ? ` (${counter.reason})` : ""}; none is reported.`,
+      `The search for counter-evidence failed${counter.reason ? ` (${md(counter.reason)})` : ""}; none is reported.`,
       "",
     );
     return lines;
   }
   if (counter.status === "not_run") {
-    lines.push(`Not searched${counter.reason ? `: ${counter.reason}` : ""}.`, "");
+    lines.push(`Not searched${counter.reason ? `: ${md(counter.reason)}` : ""}.`, "");
     return lines;
   }
   if (counter.status === "nothing_to_search") {
     lines.push("No statement was supported, so no counter-evidence was searched for.", "");
     return lines;
   }
-  if (counter.summary) lines.push(counter.summary, "");
+  if (counter.summary) lines.push(md(counter.summary), "");
   const scope = [
     counter.scope,
     counter.judge ? `Judged by ${counterJudgeText(counter.judge)}.` : null,
   ]
     .filter(Boolean)
     .join(" ");
-  if (scope) lines.push(scope, "");
+  if (scope) lines.push(md(scope), "");
   for (const search of counter.searches) {
-    lines.push(`- Against: ${search.statement}`);
+    lines.push(`- Against: ${md(search.statement)}`);
     if (search.findings.length === 0) {
-      lines.push(`  - ${search.note ?? NONE_FOUND}`);
+      lines.push(`  - ${md(search.note ?? NONE_FOUND)}`);
     }
     for (const finding of search.findings) {
       const where = [finding.section, pages(finding.page_start, finding.page_end)]
         .filter(Boolean)
         .join(", ");
       lines.push(
-        `  - ${finding.relation === "contradicts" ? "May contradict" : "Qualifies"}: ${finding.reason} (${finding.paper_title}${retractionMark(finding.retraction_status)}, ${finding.version_label}, ${where}. Evidence span ${finding.span_id}.)`,
-        `    > ${(finding.display_text || finding.exact_text).replace(/\r?\n/g, " ")}`,
+        `  - ${finding.relation === "contradicts" ? "May contradict" : "Qualifies"}: ${md(finding.reason)} (${md(finding.paper_title)}${retractionMark(finding.retraction_status)}, ${md(finding.version_label)}, ${md(where)}. Evidence span ${finding.span_id}.)`,
+        `    > ${md(finding.display_text || finding.exact_text)}`,
       );
     }
   }
@@ -88,26 +81,27 @@ function counterLines(counter: CounterEvidence): string[] {
 /**
  * A research answer as Markdown with its citations intact: every statement keeps its
  * numbered citations, and each citation names the paper, version, section, page and the
- * exact passage it rests on (product requirements, C5).
+ * exact passage it rests on (product requirements, C5). Everything that comes from a paper, a
+ * model or a person is escaped (see ./escaping).
  */
 export function answerToMarkdown(run: ResearchRun, project?: string): string {
-  const lines: string[] = [`# ${run.question}`, ""];
+  const lines: string[] = [`# ${md(run.question)}`, ""];
   const meta = [
-    project ? `Project: ${project}` : null,
+    project ? `Project: ${md(project)}` : null,
     `Asked: ${run.created_at}`,
     `Run: ${run.id}`,
   ];
   lines.push(meta.filter(Boolean).join(" · "), "");
   const answer = run.answer;
   if (!answer) {
-    lines.push(run.error ? `The run failed: ${run.error.message}` : "No answer was produced.");
+    lines.push(run.error ? `The run failed: ${md(run.error.message)}` : "No answer was produced.");
     return `${lines.join("\n")}\n`;
   }
   lines.push(`**${STATUS_TEXT[answer.status] ?? humanize(answer.status)}**`, "");
-  if (answer.note) lines.push(answer.note, "");
+  if (answer.note) lines.push(`${NOTE_TITLE}: ${md(answer.note)}`, "");
   for (const statement of answer.statements) {
     const marks = statement.citations.map((n) => `[${n}]`).join("");
-    lines.push(`${statement.text}${marks ? ` ${marks}` : ""}`, "");
+    lines.push(`${md(statement.text)}${marks ? ` ${marks}` : ""}`, "");
   }
   if (answer.citations.length > 0) {
     lines.push("## Sources", "");
@@ -116,10 +110,11 @@ export function answerToMarkdown(run: ResearchRun, project?: string): string {
         .filter(Boolean)
         .join(", ");
       lines.push(
-        `[${citation.number}] ${citation.paper_title}${retractionMark(citation.retraction_status)}, ${citation.version_label}, ${where}. Evidence span ${citation.span_id}.`,
+        `[${citation.number}] ${md(citation.paper_title)}${retractionMark(citation.retraction_status)}, ${md(citation.version_label)}, ${md(where)}. Evidence span ${citation.span_id}.`,
         "",
-        quoted(citation.display_text || citation.exact_text),
+        markdownQuote(citation.display_text || citation.exact_text),
         "",
+        ...(isOverImage(citation.layers) ? [OVER_IMAGE_WARNING, ""] : []),
       );
     }
   }
@@ -127,7 +122,7 @@ export function answerToMarkdown(run: ResearchRun, project?: string): string {
     lines.push("## Reported results", "");
     for (const comparison of answer.comparisons) {
       lines.push(
-        `### ${comparison.metric_name}`,
+        `### ${md(comparison.metric_name)}`,
         "",
         "| Paper | Method | Value | Conditions | Comparability |",
         "| --- | --- | --- | --- | --- |",
@@ -142,7 +137,7 @@ export function answerToMarkdown(run: ResearchRun, project?: string): string {
             ? humanize(row.comparability.level)
             : "";
         lines.push(
-          `| ${cell(`${row.paper_title}, ${row.version_label}`)} | ${cell(row.subject ?? "")} | ${cell(`${row.value_text}${row.unit ? ` ${row.unit}` : ""}`)} | ${cell(conditions)} | ${comparability} |`,
+          `| ${md(`${row.paper_title}, ${row.version_label}`)} | ${md(row.subject ?? "")} | ${md(`${row.value_text}${row.unit ? ` ${row.unit}` : ""}`)} | ${md(conditions)} | ${comparability} |`,
         );
       }
       if (comparison.truncated) lines.push("", "More results were reported than are shown.");
@@ -158,7 +153,7 @@ export function answerToMarkdown(run: ResearchRun, project?: string): string {
       "",
     );
     for (const item of answer.unsupported) {
-      lines.push(`- ${item.text} (${item.reasons.map(humanize).join("; ") || "unsupported"})`);
+      lines.push(`- ${md(item.text)} (${item.reasons.map(humanize).join("; ") || "unsupported"})`);
     }
     lines.push("");
   }
@@ -168,43 +163,21 @@ export function answerToMarkdown(run: ResearchRun, project?: string): string {
     "",
     `- Papers in the project: ${coverage.papers_in_scope}, of which indexed: ${coverage.papers_indexed}`,
     `- Retrieval: ${coverage.retrieval_mode}, ${coverage.passages_considered} passages considered`,
-    `- Queries: ${coverage.queries.map((q) => `“${q}”`).join(", ") || "the question as asked"}`,
+    `- Queries: ${coverage.queries.map((q) => `“${md(q)}”`).join(", ") || "the question as asked"}`,
     `- Searched: ${coverage.paths.map((path) => RETRIEVAL_PATH[path]).join(", ")}`,
   );
   for (const community of coverage.communities) {
     lines.push(
-      `- Theme consulted (a guide, not cited): ${community.title} (${RETRIEVAL_PATH[community.path]})`,
+      `- Theme consulted (a guide, not cited): ${md(community.title)} (${RETRIEVAL_PATH[community.path]})`,
     );
   }
-  for (const limitation of coverage.limitations) lines.push(`- ${limitation}`);
+  for (const limitation of coverage.limitations) lines.push(`- ${md(limitation)}`);
   lines.push(`- Corpus snapshot: ${coverage.corpus_snapshot_id}`, "");
   return `${lines.join("\n")}\n`;
 }
 
-/** One cell of a CSV file (RFC 4180). */
-function csvCell(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-}
-
 export function toCsv(rows: readonly (readonly string[])[]): string {
   return `${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`;
-}
-
-const LATEX_SPECIAL: Record<string, string> = {
-  "\\": "\\textbackslash{}",
-  "&": "\\&",
-  "%": "\\%",
-  $: "\\$",
-  "#": "\\#",
-  _: "\\_",
-  "{": "\\{",
-  "}": "\\}",
-  "~": "\\textasciitilde{}",
-  "^": "\\textasciicircum{}",
-};
-
-function latexCell(value: string): string {
-  return value.replace(/[\\&%$#_{}~^]/g, (character) => LATEX_SPECIAL[character] ?? character);
 }
 
 export function toLatex(rows: readonly (readonly string[])[], caption: string): string {
@@ -213,12 +186,12 @@ export function toLatex(rows: readonly (readonly string[])[], caption: string): 
   return [
     "\\begin{table}[t]",
     "\\centering",
-    `\\caption{${latexCell(caption)}}`,
+    `\\caption{${latexText(caption)}}`,
     `\\begin{tabular}{${columns}}`,
     "\\toprule",
-    `${header.map(latexCell).join(" & ")} \\\\`,
+    `${header.map(latexText).join(" & ")} \\\\`,
     "\\midrule",
-    ...body.map((row) => `${row.map(latexCell).join(" & ")} \\\\`),
+    ...body.map((row) => `${row.map(latexText).join(" & ")} \\\\`),
     "\\bottomrule",
     "\\end{tabular}",
     "\\end{table}",
@@ -275,7 +248,12 @@ export function resultRows(table: ProjectResultTable): string[][] {
 
 /** Offers text to the person as a file download. */
 export function downloadText(filename: string, text: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+  downloadBlob(filename, new Blob([text], { type }));
+}
+
+/** Offers data to the person as a file download. */
+export function downloadBlob(filename: string, data: Blob): void {
+  const url = URL.createObjectURL(data);
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;

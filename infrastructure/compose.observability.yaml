@@ -1,0 +1,127 @@
+# The monitoring stack (ADR-033): Prometheus, Tempo, Loki and Grafana behind the collector.
+# Optional, and used together with compose.yaml:
+#
+#   pnpm monitoring:up      # start it, and point the collector at it
+#   pnpm monitoring:down    # stop it, and give the collector its default configuration back
+#
+# Then set OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 in .env, start the API and the
+# worker, and open http://127.0.0.1:3000 (user "admin", password GRAFANA_ADMIN_PASSWORD).
+#
+# Only Grafana has a login, so only Grafana is published, on 127.0.0.1. The three stores are on a
+# network of their own that the services of compose.yaml are not part of and that has no way out.
+
+services:
+  otel-collector:
+    command: ["--config=/etc/otelcol/collector.observability.yaml"]
+    environment:
+      TRACE_SAMPLE_PERCENT: ${TRACE_SAMPLE_PERCENT:-100}
+    volumes:
+      - ./otel/collector.observability.yaml:/etc/otelcol/collector.observability.yaml:ro
+    networks: [default, telemetry]
+    mem_limit: 256m
+
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      # Long enough for the 30 days of the service levels.
+      - --storage.tsdb.retention.time=31d
+      - --storage.tsdb.retention.size=5GB
+      - --enable-feature=exemplar-storage
+    environment:
+      GRAFANA_URL: ${GRAFANA_URL:-http://127.0.0.1:3000}
+      RUNBOOK_URL: ${RUNBOOK_URL:-https://github.com/TaufeeqAi/3d-research-intelligence-environment/blob/main/docs/operations/runbooks}
+    volumes:
+      - ./observability/prometheus/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - ./observability/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+    networks: [telemetry]
+    mem_limit: 384m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  tempo:
+    profiles: ["observability"]
+    image: grafana/tempo:2.10.11
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    networks: [telemetry]
+    mem_limit: 384m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  loki:
+    profiles: ["observability"]
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./observability/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+    networks: [telemetry]
+    mem_limit: 384m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:13.3.4
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-grafana_dev}
+      GF_SERVER_ROOT_URL: ${GRAFANA_URL:-http://127.0.0.1:3000}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # Nothing is sent to or fetched from the makers of Grafana.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # Each bundled data source is a process of its own; three of them are used.
+      GF_PLUGINS_DISABLE_PLUGINS: cloudwatch,elasticsearch,grafana-postgresql-datasource,grafana-pyroscope-datasource,influxdb,jaeger,mssql,mysql,opentsdb,stackdriver,zipkin
+      GF_METRICS_ENABLED: "true"
+      GF_LOG_LEVEL: warn
+      # Its own small database is written in far fewer steps this way, which a slow disk notices.
+      GF_DATABASE_WAL: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/service-levels.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    networks: [default, telemetry]
+    mem_limit: 768m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q -O /dev/null http://127.0.0.1:3000/api/health || curl -fsS -o /dev/null http://127.0.0.1:3000/api/health",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 120s
+    depends_on:
+      prometheus:
+        condition: service_healthy
+
+networks:
+  telemetry:
+    internal: true
+
+volumes:
+  prometheus-data:
+  tempo-data:
+  loki-data:
+  grafana-data:

@@ -8,13 +8,17 @@ from fastapi import APIRouter, Query, Response, status
 from app.api import schemas
 from app.api.dependencies import GraphRagDep, PrincipalDep
 from app.api.errors import ERROR_RESPONSES
+from app.api.guard import GuardedRoute
+from app.api.json_limits import MAX_OFFSET
 from app.application.graphrag.service import CommunityDetail
 from app.domain.graphrag.models import Community, GraphRagIndex
 
-router = APIRouter(prefix="/workspaces/{workspace_id}/graphrag", tags=["graphrag"])
+router = APIRouter(
+    route_class=GuardedRoute, prefix="/workspaces/{workspace_id}/graphrag", tags=["graphrag"]
+)
 
 Limit = Annotated[int, Query(ge=1, le=200)]
-Offset = Annotated[int, Query(ge=0)]
+Offset = Annotated[int, Query(ge=0, le=MAX_OFFSET)]
 
 
 def _build(index: GraphRagIndex | None) -> schemas.GraphRagBuild | None:
@@ -75,7 +79,7 @@ def list_communities(
     workspace_id: UUID,
     principal: PrincipalDep,
     graphrag: GraphRagDep,
-    level: Annotated[int | None, Query(ge=0)] = None,
+    level: Annotated[int | None, Query(ge=0, le=100)] = None,
     parent_id: UUID | None = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     limit: Limit = 50,

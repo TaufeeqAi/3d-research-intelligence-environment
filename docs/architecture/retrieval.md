@@ -197,7 +197,7 @@ The pipeline and its limits are in ADR-022. What decides whether a statement is 
 - Citations point to `source_spans`. A place that was cited before keeps its span; citing it again adds no row. Each citation records the outcome of every layer and is stored in `research_run_citations`.
 - The answer's status is `answered`, `partially_answered` (the synthesizer said what is missing) or `insufficient_evidence` (no statement survived; rule C6). It always states what was searched: papers in scope, papers indexed, the queries, the retrieval mode and the known limits of the search.
 - Each citation shows the paper's retraction status (policy §8).
-- Finished runs and their citations cannot be changed or deleted (database triggers).
+- Finished runs and their citations cannot be changed or deleted (database triggers), except with their whole project, workspace or tenant ([Data lifecycle](data-lifecycle.md)).
 - Since M7 every answer carries a `counterevidence` section (Evidence Policy rule C7): for each supported statement, the passages of the same papers that a judge found might contradict or qualify it, with their located quotes, or "None found in the searched scope." The cited passages are excluded. A failed search is reported as `failed` and never fails the answer; without a judge (`RESEARCH_COUNTEREVIDENCE=none`) the section says `not_run`, and the coverage limitations say which. How the judges decide is in [Research Intelligence](research-intelligence.md) §4.
 
 | Synthesizer | Use | Support check |
@@ -211,7 +211,7 @@ A run over the token budget (`RESEARCH_RESEARCH_TOKEN_BUDGET`) fails with `budge
 
 | Layer | Guarantee | Test |
 |---|---|---|
-| Index adapter | Every search, listing and deletion is built from an `IndexScope`; the filter always contains tenant and workspace. An identifier alone never deletes a point | `test_every_call_is_confined_to_its_tenant_and_workspace` |
+| Index adapter | Every search, listing and deletion is built from an `IndexScope`; the filter always contains tenant and workspace. An identifier alone never deletes a point. The deletion of a workspace or tenant ([Data lifecycle](data-lifecycle.md)) filters by tenant always, and by workspace unless the tenant goes | `test_every_call_is_confined_to_its_tenant_and_workspace` |
 | API | Scope comes from the authenticated principal and the path, never from the request body. Another tenant's workspace, project and runs answer `404` | `test_search_and_answers_stay_inside_the_tenant` |
 | PostgreSQL | Chunk text is read under row-level security. A point in the caller's scope that names another tenant's chunk resolves to nothing | `test_a_point_that_names_a_foreign_chunk_shows_nothing` |
 | Project | Only the project's papers are searched; `paper_ids` cannot widen the search | `test_search_never_leaves_the_project` |

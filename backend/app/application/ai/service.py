@@ -10,6 +10,7 @@ Every change is written to the activity log, without the key.
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from app.application.access import Clock, open_workspace, utc_now
@@ -40,7 +41,12 @@ from app.domain.ai.models import (
     key_hint,
     secret_context,
 )
-from app.domain.common.errors import ConflictError, NotFoundError, UnavailableError
+from app.domain.common.errors import (
+    ConflictError,
+    InvalidInputError,
+    NotFoundError,
+    UnavailableError,
+)
 from app.domain.common.ids import new_id
 from app.domain.identity.models import Principal
 from app.domain.identity.policy import Permission, authorize, is_allowed
@@ -222,9 +228,15 @@ class AiSettingsService:
             self._require_storage(new_key)
             key = new_key
             if key is None:
-                # A new endpoint is checked with the key already stored.
                 with self._uow.begin(principal.tenant_id) as uow:
                     key = self._endpoint(uow, before).api_key
+                if key is not None and not _same_origin(url, before.base_url):
+                    # A stored key is never shown again. Sending it to an address the caller
+                    # chose would show it to them, so another server needs the key typed again.
+                    raise InvalidInputError(
+                        "enter the key again to use it at another address; a stored key is only "
+                        "sent to the address it was stored for"
+                    )
             version = before.version + 1
             models = self._gateway.list_models(
                 ModelEndpoint(before.provider, url, key, before.id, version)
@@ -452,6 +464,17 @@ class AiSettingsService:
         return ModelEndpoint(
             credential.provider, credential.base_url, key, credential.id, credential.version
         )
+
+
+def _same_origin(first: str | None, second: str | None) -> bool:
+    """Whether two base URLs lead to the same server: scheme, host and port."""
+
+    def origin(url: str | None) -> tuple[str, str | None, int | None]:
+        parts = urlsplit(url or "")
+        default = {"https": 443, "http": 80}.get(parts.scheme)
+        return parts.scheme, parts.hostname, parts.port or default
+
+    return origin(first) == origin(second)
 
 
 def _described(credential: ProviderCredential) -> dict[str, object]:

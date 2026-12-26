@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from app.domain.common.text import normalize_text
 from app.domain.documents.parsed import ParsedDocument, ParsedSection, ParsedTable
+from app.domain.documents.sentences import ends_with_abbreviation
 from app.domain.extraction.contracts import ExtractionOutcome, ExtractorIdentity
 from app.domain.extraction.schema import (
     ClaimKind,
@@ -45,10 +46,6 @@ results: numeric cells of tables whose headers name a known metric
 
 _SKIPPED_SECTIONS = frozenset(
     {SectionKind.REFERENCES, SectionKind.ACKNOWLEDGEMENTS, SectionKind.APPENDIX}
-)
-_ABBREVIATIONS = re.compile(
-    r"(?:\bet al|\be\.g|\bi\.e|\bFig|\bFigs|\bEq|\bEqs|\bSec|\bvs|\bcf|\bapprox|\bresp|\bTab|"
-    r"\bNo|\bal)\.$"
 )
 _SENTENCE_END = re.compile(r"[.!?](?=\s+[A-Z(\[\"'])")
 _QUESTION = re.compile(
@@ -364,9 +361,9 @@ def _sentences(document: ParsedDocument) -> Iterator[_Sentence]:
             base = block.start()
             position = 0
             for match in _SENTENCE_END.finditer(text):
-                candidate = text[position : match.end()]
-                if _ABBREVIATIONS.search(candidate):
+                if ends_with_abbreviation(text, position, match.end()):
                     continue
+                candidate = text[position : match.end()]
                 yield from _accept(document, base + position, candidate, section, captions)
                 position = match.end()
             yield from _accept(document, base + position, text[position:], section, captions)

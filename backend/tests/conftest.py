@@ -1,3 +1,4 @@
+import os
 from collections.abc import Iterator
 
 import pytest
@@ -7,6 +8,11 @@ from fastapi.testclient import TestClient
 from app.application.system.readiness import ReadinessService
 from app.core.config import Settings
 from app.main import create_app
+
+# What tests measure is not for the collector of whoever runs them, where it looks like the
+# numbers of a real process and sets off alerts.
+for _name in [name for name in os.environ if name.startswith("OTEL_")]:
+    del os.environ[_name]
 
 
 class StubProbe:

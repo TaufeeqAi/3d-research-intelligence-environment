@@ -31,6 +31,7 @@ from app.application.evaluation.retrieval import GRAPHRAG_CONFIGURATIONS, Retrie
 from app.application.graphrag.indexer import GraphRagIndexer, GraphRagSettings
 from app.composition import RetrievalStack
 from app.core.config import Settings
+from app.domain.ai.budget import TokenBudget
 from app.domain.graphrag.models import CommunityReport, Finding
 from app.domain.graphrag.reports import CommunityInput, ReporterIdentity, ReportOutcome
 from app.domain.ingestion.models import IngestionFailure
@@ -706,7 +707,12 @@ class ScriptedReporter:
         )
 
     def report(
-        self, community: CommunityInput, evidence: Mapping[UUID, str], *, max_findings: int
+        self,
+        community: CommunityInput,
+        evidence: Mapping[UUID, str],
+        *,
+        max_findings: int,
+        budget: TokenBudget,
     ) -> ReportOutcome:
         self.calls.append(evidence)
         return self._script(len(self.calls), community)

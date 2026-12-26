@@ -1,8 +1,8 @@
 """The chunk index in Qdrant: one dense vector and one BM25 sparse vector per chunk (ADR-007).
 
-Tenant isolation does not depend on the caller. Every search, listing and deletion is built
-from an :class:`IndexScope`, and the filter this adapter sends always contains the tenant and
-the workspace of that scope. A point holds identifiers and locators only; chunk text is read
+Tenant isolation does not depend on the caller. Every search, listing, write and deletion is
+built from an :class:`IndexScope`, and the filter this adapter sends always contains the tenant
+and the workspace of that scope. A point holds identifiers and locators only; chunk text is read
 from PostgreSQL under row-level security, so even a wrong point could not show foreign text.
 """
 
@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID
 
 from qdrant_client import QdrantClient, models
-from qdrant_client.http.exceptions import ApiException
+from qdrant_client.http.exceptions import ApiException, UnexpectedResponse
 
 from app.domain.common.errors import InvariantViolationError, UnavailableError
 from app.domain.retrieval.models import (
@@ -27,6 +27,7 @@ from app.domain.retrieval.models import (
 
 DENSE = "dense"
 SPARSE = "sparse"
+UNREACHABLE = "the search index cannot be reached right now; try again shortly"
 _KEYWORD_FIELDS = ("tenant_id", "workspace_id", "paper_id", "paper_version_id", "parse_run_id")
 _UPSERT_BATCH = 128
 _DELETE_BATCH = 500
@@ -84,8 +85,9 @@ class QdrantChunkIndex:
             if not self._client.collection_exists(self._collection):
                 self._create()
             self._check_dimensions()
+            self._index_fields()
         except ApiException as error:
-            raise UnavailableError("the search index cannot be reached") from error
+            raise UnavailableError(UNREACHABLE) from error
         self._ready = True
 
     def _create(self) -> None:
@@ -106,10 +108,20 @@ class QdrantChunkIndex:
             # Another process created it between the check and the call.
             if not self._client.collection_exists(self._collection):
                 raise
-            return
+
+    def _index_fields(self) -> None:
+        """Create the payload indexes that are missing.
+
+        Looked at every time and not only after creating the collection: creating them takes a
+        while, and a process that was stopped or timed out in between leaves a collection that
+        works, slowly, without them.
+        """
         if not self._payload_indexes:
             return
+        present = self._client.get_collection(self._collection).payload_schema
         for field in _KEYWORD_FIELDS:
+            if field in present:
+                continue
             self._client.create_payload_index(
                 self._collection,
                 field,
@@ -147,6 +159,17 @@ class QdrantChunkIndex:
                 must.append(_any("section_kind", [kind.value for kind in where.section_kinds]))
         return models.Filter(must=must)
 
+    @classmethod
+    def _among(cls, scope: IndexScope, ids: Collection[Any]) -> models.Filter:
+        """The points with these identifiers that are in the scope."""
+        scoped = cls._filter(scope)
+        return models.Filter(
+            must=[
+                *(scoped.must if isinstance(scoped.must, list) else []),
+                models.HasIdCondition(has_id=list(ids)),
+            ]
+        )
+
     def _point_id(self, chunk: UUID) -> str:
         return str(point_id(chunk, self._embedding_key))
 
@@ -177,24 +200,97 @@ class QdrantChunkIndex:
                 )
                 for point in points[start : start + _UPSERT_BATCH]
             ]
-            self._call(self._client.upsert, self._collection, points=batch, wait=True)
+            result = self._call(
+                self._client.upsert,
+                self._collection,
+                points=batch,
+                # A point that exists is replaced only if it is in this scope.
+                update_filter=self._filter(scope),
+                wait=True,
+            )
+            # A busy server may answer while the write is still in its queue. The check below
+            # would then miss the points and blame another workspace.
+            if result.status is not models.UpdateStatus.COMPLETED:
+                raise UnavailableError("the search index has not finished writing yet")
+            self._check_written(scope, {point.id for point in batch})
+
+    def _check_written(self, scope: IndexScope, ids: set[Any]) -> None:
+        """Fail when a point of this batch was left alone because another scope holds it.
+
+        A point's identifier is made from its chunk's identifier alone, so a chunk identifier
+        that is not from this workspace could otherwise replace, and so remove, the point of
+        the workspace it belongs to. The index skips such a point without an error.
+        """
+        count = self._call(
+            self._client.count,
+            self._collection,
+            count_filter=self._among(scope, ids),
+            exact=True,
+        ).count
+        if count != len(ids):
+            raise InvariantViolationError(
+                "the search index holds an entry of another workspace under the identifier of "
+                "one of these chunks; nothing of that entry was changed"
+            )
 
     def delete(self, scope: IndexScope, chunk_ids: Collection[UUID]) -> None:
         self.ensure()
         ids = [self._point_id(chunk) for chunk in chunk_ids]
         for start in range(0, len(ids), _DELETE_BATCH):
-            scoped = self._filter(scope)
             # The scope is part of the selector: an identifier alone never deletes a point.
-            scoped.must = [
-                *(scoped.must if isinstance(scoped.must, list) else []),
-                models.HasIdCondition(has_id=list(ids[start : start + _DELETE_BATCH])),
-            ]
+            scoped = self._among(scope, ids[start : start + _DELETE_BATCH])
             self._call(
                 self._client.delete,
                 self._collection,
                 points_selector=models.FilterSelector(filter=scoped),
                 wait=True,
             )
+
+    # -------------------------------------------------------------------------- purge
+    def _collections(self) -> list[str]:
+        """This deployment's collections: the current one, and those of embedding models used
+        earlier, which nothing reads any more but which still hold points."""
+        family = self._collection.rsplit("_", 1)[0] + "_"
+        listed = self._call(self._client.get_collections)
+        return sorted(c.name for c in listed.collections if c.name.startswith(family))
+
+    @staticmethod
+    def _owner(tenant_id: UUID, workspace_id: UUID | None) -> models.Filter:
+        must: list[models.Condition] = [_match("tenant_id", tenant_id)]
+        if workspace_id is not None:
+            must.append(_match("workspace_id", workspace_id))
+        return models.Filter(must=must)
+
+    def _count(self, collection: str, owner: models.Filter) -> int:
+        counted = self._call(self._client.count, collection, count_filter=owner, exact=True)
+        return int(counted.count)
+
+    def count(self, tenant_id: UUID, workspace_id: UUID | None) -> int:
+        """Points of a workspace, or of the whole tenant, in every collection."""
+        owner = self._owner(tenant_id, workspace_id)
+        return sum(self._count(collection, owner) for collection in self._collections())
+
+    def purge(self, tenant_id: UUID, workspace_id: UUID | None) -> int:
+        """Delete the points of a workspace, or of the whole tenant, from every collection;
+        how many there were. Calling it again and getting zero shows that none is left.
+
+        A busy server answers a write after a minute although it is still in its queue. A count
+        does not see such points. So the delete is sent whatever the count says, and only one
+        that was carried out is accepted: writes are applied in order, those before it too."""
+        owner = self._owner(tenant_id, workspace_id)
+        found = 0
+        for collection in self._collections():
+            points = self._count(collection, owner)
+            result = self._call(
+                self._client.delete,
+                collection,
+                points_selector=models.FilterSelector(filter=owner),
+                wait=True,
+            )
+            if result.status is not models.UpdateStatus.COMPLETED:
+                raise UnavailableError("the search index has not finished deleting yet")
+            found += points
+        return found
 
     # -------------------------------------------------------------------------- reads
     def chunk_ids(self, scope: IndexScope, paper_version_id: UUID | None = None) -> set[UUID]:
@@ -304,9 +400,12 @@ class QdrantChunkIndex:
             if point.payload
         ]
 
-    @staticmethod
-    def _call(operation: Any, *arguments: Any, **keywords: Any) -> Any:
+    def _call(self, operation: Any, *arguments: Any, **keywords: Any) -> Any:
         try:
             return operation(*arguments, **keywords)
         except ApiException as error:
-            raise UnavailableError("the search index cannot be reached") from error
+            if isinstance(error, UnexpectedResponse) and error.status_code == 404:
+                # The server lost the collection (a new, empty volume). The next call creates it
+                # again; `reindex` then fills it.
+                self._ready = False
+            raise UnavailableError(UNREACHABLE) from error

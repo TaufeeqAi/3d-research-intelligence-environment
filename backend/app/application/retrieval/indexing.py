@@ -210,6 +210,13 @@ class IndexingService:
                     for chunk, vector in zip(wanted, vectors, strict=True)
                 ],
             )
+            # The workspace may have been deleted while the vectors were computed (ADR-031).
+            # Its rows go before the index is swept for the last time, so either that sweep
+            # finds these points, or the rows are gone by now and they are removed here.
+            with self._uow.begin(parse_run.tenant_id) as uow:
+                deleted = uow.library.get_parse_run(parse_run.workspace_id, parse_run.id) is None
+            if deleted:
+                self._index.delete(scope, [chunk.id for chunk in wanted])
         extra = indexed - current
         self._index.delete(scope, extra)
         return IndexReport(

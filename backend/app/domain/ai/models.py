@@ -40,6 +40,19 @@ class ModelTask(StrEnum):
     THEME_REPORTS = "theme_reports"
 
 
+# The tools a model may call in each task: none. A model that reads documents from outside and can
+# also act is one hidden sentence away from acting for the author of the document, so whatever a
+# reply asks for is done, or not done, by code (SEC-PR-4). A task without an entry cannot call a
+# model at all.
+ALLOWED_TOOLS: Mapping[ModelTask, frozenset[str]] = {
+    ModelTask.EXTRACTION: frozenset(),
+    ModelTask.SUPPORT_CHECK: frozenset(),
+    ModelTask.ANSWER_DRAFTING: frozenset(),
+    ModelTask.COUNTER_EVIDENCE: frozenset(),
+    ModelTask.THEME_REPORTS: frozenset(),
+}
+
+
 class ChoiceKind(StrEnum):
     BUILTIN = "builtin"
     MODEL = "model"

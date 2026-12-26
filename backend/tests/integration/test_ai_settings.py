@@ -226,6 +226,43 @@ def test_a_replaced_key_gets_a_new_version_and_hint(alpha: Lab, gateway: FakeGat
     assert (renamed["label"], renamed["version"]) == ("Groq (lab)", 2)
 
 
+def test_a_stored_key_is_not_sent_to_an_address_the_caller_chooses(
+    alpha: Lab, gateway: FakeGateway
+) -> None:
+    """A key is never shown again. An administrator who moved the endpoint to a server of their
+    own would read it there, so the key must be typed again for another server."""
+    created = alpha.admin.request(
+        "POST",
+        f"{_org(alpha)}/credentials",
+        {
+            "provider": "openai_compatible",
+            "label": "Lab server",
+            "api_key": GROQ_KEY,
+            "base_url": "https://llm.example.com/v1",
+        },
+    ).json()["credential"]
+    path = f"{_org(alpha)}/credentials/{created['id']}"
+    calls = len(gateway.calls)
+    for elsewhere in (
+        "https://attacker.example.net/v1",
+        "https://llm.example.com:8443/v1",
+        "http://llm.example.com/v1",
+    ):
+        refused = alpha.admin.request("PATCH", path, {"base_url": elsewhere})
+        assert refused.status_code == 422, refused.text
+        assert "enter the key again" in refused.json()["detail"]
+    assert len(gateway.calls) == calls
+
+    # Another path of the same server, or a new key for the new server, is an ordinary change.
+    same = alpha.admin.request("PATCH", path, {"base_url": "https://llm.example.com/v2"})
+    assert same.status_code == 200, same.text
+    moved = alpha.admin.request(
+        "PATCH", path, {"base_url": "https://attacker.example.net/v1", "api_key": OTHER_KEY}
+    )
+    assert moved.status_code == 200, moved.text
+    assert gateway.calls[-1].api_key == OTHER_KEY
+
+
 def test_a_check_that_the_provider_refuses_marks_the_key_rejected(
     alpha: Lab, gateway: FakeGateway, cipher: EnvelopeCipher, app_engine: Engine
 ) -> None:

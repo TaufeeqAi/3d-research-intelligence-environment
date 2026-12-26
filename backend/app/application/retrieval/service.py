@@ -24,6 +24,7 @@ from app.application.access import Clock, open_workspace, utc_now
 from app.application.extraction.service import latest_results, reported
 from app.application.graph.retrieval import find_leads
 from app.application.graphrag.retrieval import CommunityLeads, global_leads, local_leads
+from app.application.observation import SILENT, Observer, Step
 from app.application.ports import (
     ChunkIndex,
     Embedder,
@@ -193,6 +194,10 @@ def _overlaps(first: DocumentChunk, second: DocumentChunk) -> bool:
     return min(a1, b1) - max(a0, b0) > 0.5 * min(a1 - a0, b1 - b0)
 
 
+def _found(items: Sequence[object]) -> str:
+    return "found" if items else "empty"
+
+
 class RetrievalService:
     def __init__(
         self,
@@ -206,8 +211,10 @@ class RetrievalService:
         settings: RetrievalSettings | None = None,
         versions: dict[str, Any] | None = None,
         clock: Clock = utc_now,
+        observer: Observer = SILENT,
     ) -> None:
         self._uow = uow
+        self._observer = observer
         self._embedder = embedder
         self._index = index
         self._planner = planner
@@ -299,6 +306,32 @@ class RetrievalService:
         knowledge graph connects to the papers and entities the question names (configuration
         D); without such names it changes nothing.
         """
+        with self._observer.step(Step.RETRIEVAL) as record:
+            found = self._retrieve(
+                uow, scope, corpus, question, mode, top_k, paper_ids, use_planner, use_reranker,
+                use_graph, paths,
+            )  # fmt: skip
+            record.note(
+                outcome="found" if found.hits else "empty",
+                passages=len(found.hits),
+                candidates=found.candidates_considered,
+            )
+            return found
+
+    def _retrieve(
+        self,
+        uow: UnitOfWork,
+        scope: IndexScope,
+        corpus: Corpus,
+        question: str,
+        mode: RetrievalMode | None,
+        top_k: int | None,
+        paper_ids: Collection[UUID] | None,
+        use_planner: bool,
+        use_reranker: bool,
+        use_graph: bool,
+        paths: PathRequest | None,
+    ) -> Retrieved:
         limit = top_k or self._settings.top_k
         if not 1 <= limit <= MAX_TOP_K:
             raise InvalidInputError(f"top_k must be 1..{MAX_TOP_K}")
@@ -345,50 +378,34 @@ class RetrievalService:
         if not allowed:
             return Retrieved([], plan, chosen, 0, 0, routing=routing)
 
-        fused: dict[UUID, float] = {}
-        single: dict[UUID, float] = {}
-        for query in plan.queries:
-            papers = allowed if query.paper_ids is None else allowed & query.paper_ids
-            if not papers:
-                continue
-            hits = self._index.search(
-                scope,
-                IndexQuery(
-                    mode=chosen,
-                    limit=self._settings.candidates,
-                    dense=self._embedder.embed_query(query.text)
-                    if chosen is not RetrievalMode.KEYWORD
-                    else None,
-                    sparse=self._sparse.query(query.text)
-                    if chosen is not RetrievalMode.DENSE
-                    else None,
-                    where=IndexFilter(paper_ids=papers),
-                    candidates=self._settings.candidates,
-                ),
-            )
-            for rank, hit in enumerate(hits, start=1):
-                fused[hit.chunk_id] = fused.get(hit.chunk_id, 0.0) + 1.0 / (RRF_K + rank)
-                single[hit.chunk_id] = hit.score
-        # With one search the index's own score is kept; several are fused by reciprocal rank.
-        scores = single if len(plan.queries) == 1 else fused
-        ordered = sorted(scores.items(), key=lambda item: (-item[1], str(item[0])))
+        with self._observer.step(Step.RETRIEVAL_PATH, path=RetrievalPath.TEXT.value) as record:
+            ordered = self._search_text(scope, plan, chosen, allowed)
+            record.note(outcome=_found(ordered))
         from_text = {chunk for chunk, _ in ordered}
 
         notes: dict[str, Any] = {}
         rankings: list[list[UUID]] = []
         structured: Selection | None = None
         if routing.uses(RetrievalPath.GRAPH):
-            leads = find_leads(uow, scope.workspace_id, links, allowed, question)
-            from_graph = self._span_chunks(uow, [span for span, _ in leads.spans])
+            with self._observer.step(Step.RETRIEVAL_PATH, path=RetrievalPath.GRAPH.value) as record:
+                leads = find_leads(uow, scope.workspace_id, links, allowed, question)
+                from_graph = self._span_chunks(uow, [span for span, _ in leads.spans])
+                record.note(outcome=_found(from_graph))
             notes["graph"] = {**leads.as_json(), "chunks": len(from_graph)}
             rankings.append(from_graph)
         if routing.uses(RetrievalPath.STRUCTURED):
-            structured = self._structured(
-                uow, scope.workspace_id, corpus, allowed, routing_plan, links
-            )
-            from_results = list(
-                dict.fromkeys(chunk for row in structured.rows for chunk in sorted(row.chunk_ids))
-            )
+            with self._observer.step(
+                Step.RETRIEVAL_PATH, path=RetrievalPath.STRUCTURED.value
+            ) as record:
+                structured = self._structured(
+                    uow, scope.workspace_id, corpus, allowed, routing_plan, links
+                )
+                from_results = list(
+                    dict.fromkeys(
+                        chunk for row in structured.rows for chunk in sorted(row.chunk_ids)
+                    )
+                )
+                record.note(outcome=_found(from_results))
             notes["structured"] = {
                 **{key: value for key, value in structured.as_json().items()
                    if key != "comparisons"},
@@ -399,8 +416,12 @@ class RetrievalService:
             rankings.append(from_results)
         for path in (RetrievalPath.GRAPHRAG_LOCAL, RetrievalPath.GRAPHRAG_GLOBAL):
             if routing.uses(path):
-                found = self._communities(uow, scope.workspace_id, path, links, allowed, question)
-                chunks_found = self._span_chunks(uow, list(found.spans))
+                with self._observer.step(Step.RETRIEVAL_PATH, path=path.value) as record:
+                    found = self._communities(
+                        uow, scope.workspace_id, path, links, allowed, question
+                    )
+                    chunks_found = self._span_chunks(uow, list(found.spans))
+                    record.note(outcome=_found(chunks_found))
                 notes[path.value] = {**found.as_json(), "chunks": len(chunks_found)}
                 rankings.append(chunks_found)
         if any(rankings):
@@ -463,6 +484,42 @@ class RetrievalService:
             routing=routing,
             structured=structured,
         )
+
+    def _search_text(
+        self,
+        scope: IndexScope,
+        plan: QueryPlan,
+        mode: RetrievalMode,
+        allowed: frozenset[UUID],
+    ) -> list[tuple[UUID, float]]:
+        """The chunks the plan's searches find in the index, best first."""
+        fused: dict[UUID, float] = {}
+        single: dict[UUID, float] = {}
+        for query in plan.queries:
+            papers = allowed if query.paper_ids is None else allowed & query.paper_ids
+            if not papers:
+                continue
+            hits = self._index.search(
+                scope,
+                IndexQuery(
+                    mode=mode,
+                    limit=self._settings.candidates,
+                    dense=self._embedder.embed_query(query.text)
+                    if mode is not RetrievalMode.KEYWORD
+                    else None,
+                    sparse=self._sparse.query(query.text)
+                    if mode is not RetrievalMode.DENSE
+                    else None,
+                    where=IndexFilter(paper_ids=papers),
+                    candidates=self._settings.candidates,
+                ),
+            )
+            for rank, hit in enumerate(hits, start=1):
+                fused[hit.chunk_id] = fused.get(hit.chunk_id, 0.0) + 1.0 / (RRF_K + rank)
+                single[hit.chunk_id] = hit.score
+        # With one search the index's own score is kept; several are fused by reciprocal rank.
+        scores = single if len(plan.queries) == 1 else fused
+        return sorted(scores.items(), key=lambda item: (-item[1], str(item[0])))
 
     def _span_chunks(self, uow: UnitOfWork, spans: Sequence[UUID]) -> list[UUID]:
         """The chunks holding these evidence spans, in the order of the spans."""

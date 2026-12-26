@@ -31,6 +31,7 @@ from app.core.config import Settings
 from app.domain.vocabulary import Role
 from app.infrastructure.postgres.provisioning import add_user, provision_tenant
 from app.main import create_app
+from tests.support.limits import OUT_OF_THE_WAY
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -86,8 +87,9 @@ def owner_engine(test_database: TestDatabaseSettings) -> Iterator[Engine]:
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
         database = connection.execute(text("SELECT current_database()")).scalar_one()
         connection.execute(text(f'ALTER DATABASE "{database}" SET synchronous_commit TO off'))
-        # Every tenant-owned table references tenants, so one statement empties them all.
-        connection.execute(text("TRUNCATE tenants CASCADE"))
+        # Every tenant-owned table references tenants, so one statement empties them all. The
+        # record of a deletion references nothing, because it outlives what it names.
+        connection.execute(text("TRUNCATE tenants, deletion_requests CASCADE"))
     engine.dispose()
     yield engine
     engine.dispose()
@@ -122,6 +124,7 @@ def client(
         upload_max_bytes=2 * 1024 * 1024,
         # The search index lives inside the test process; nothing else needs to be running.
         vector_backend="memory",
+        **OUT_OF_THE_WAY,
     )
     with TestClient(create_app(settings)) as test_client:
         yield test_client
@@ -143,7 +146,13 @@ class Api:
 
     def __init__(self, client: TestClient, subject: str) -> None:
         self._client = client
+        self.subject = subject
         self._headers = {"X-Dev-Subject": subject}
+
+    @property
+    def headers(self) -> dict[str, str]:
+        """What the caller proves who they are with."""
+        return dict(self._headers)
 
     def request(self, method: str, path: str, json: Any = None) -> Response:
         return self._client.request(method, f"/api/v1{path}", json=json, headers=self._headers)

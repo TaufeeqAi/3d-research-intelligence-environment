@@ -5,10 +5,11 @@ from fastapi import APIRouter, status
 from app.api import schemas
 from app.api.dependencies import IdentityDep, PrincipalDep
 from app.api.errors import ERROR_RESPONSES
+from app.api.guard import GuardedRoute
 from app.api.routes.library import paper_out
-from app.domain.identity.policy import ROLE_PERMISSIONS
+from app.domain.identity.policy import permissions_in
 
-router = APIRouter(tags=["identity"], responses=ERROR_RESPONSES)
+router = APIRouter(route_class=GuardedRoute, tags=["identity"], responses=ERROR_RESPONSES)
 
 
 @router.get("/me", operation_id="getMe")
@@ -23,7 +24,7 @@ def get_me(principal: PrincipalDep, identity: IdentityDep) -> schemas.Me:
                 organization_id=organization_id,
                 organization_name=names.get(organization_id, ""),
                 role=role,
-                permissions=sorted(ROLE_PERMISSIONS[role]),
+                permissions=sorted(permissions_in(principal, organization_id)),
             )
             for organization_id, role in principal.roles.items()
         ],

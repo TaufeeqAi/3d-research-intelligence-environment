@@ -155,6 +155,11 @@ export function projects() {
   return { items: [project()] };
 }
 
+/** Nothing in the workspace is being deleted. */
+export function deletions() {
+  return { items: [] };
+}
+
 export function projectPapers() {
   return { items: [paper()] };
 }
@@ -224,7 +229,7 @@ export function evidenceSpan() {
 }
 
 export function spanResolution() {
-  return { span: evidenceSpan(), resolved: true, rules: [] };
+  return { span: evidenceSpan(), resolved: true, rules: [], notices: [] };
 }
 
 /** The finished research run: its one citation points at the span on page 1. */

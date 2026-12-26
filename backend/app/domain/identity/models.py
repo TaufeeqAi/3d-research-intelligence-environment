@@ -3,9 +3,24 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from app.domain.vocabulary import RecordStatus, Role
+
+if TYPE_CHECKING:
+    from app.domain.identity.policy import Permission
+
+
+@dataclass(frozen=True, slots=True)
+class TokenGrant:
+    """The API token a program signed in with, and what it narrows its person's rights to
+    (ADR-035)."""
+
+    token_id: UUID
+    scopes: frozenset[Permission]
+    # None: every workspace of the token's organization.
+    workspace_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,9 +32,17 @@ class Principal:
     display_name: str
     # Role held in each organization of the tenant.
     roles: Mapping[UUID, Role]
+    # How the caller signed in: None is the person, a grant is a program acting for them.
+    token: TokenGrant | None = None
+    # Sessions of this person that began earlier were ended (ADR-035).
+    sessions_valid_from: datetime | None = None
 
     def role_in(self, organization_id: UUID) -> Role | None:
         return self.roles.get(organization_id)
+
+    def may_enter(self, workspace_id: UUID) -> bool:
+        """False for a program whose token is for another workspace."""
+        return self.token is None or self.token.workspace_id in (None, workspace_id)
 
 
 @dataclass(frozen=True, slots=True)

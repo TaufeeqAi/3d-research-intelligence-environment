@@ -1,0 +1,12 @@
+# The dashboards in infrastructure/observability/grafana/dashboards. They are changed there:
+# a change made in Grafana is lost when it restarts.
+apiVersion: 1
+
+providers:
+  - name: research
+    folder: Research Intelligence
+    type: file
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

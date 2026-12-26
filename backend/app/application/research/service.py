@@ -25,12 +25,14 @@ that states a result's value and cites its evidence is linked to that result, so
 read with the conditions it was measured under (requirement C3).
 """
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
 from app.application.access import Clock, check_page, open_workspace, utc_now
+from app.application.observation import SILENT, Observer, Step
 from app.application.ports import (
     SupportVerifier,
     Synthesizer,
@@ -55,6 +57,7 @@ from app.application.retrieval.service import (
     Retrieved,
     check_question,
 )
+from app.domain.ai.budget import TokenBudget
 from app.domain.common.errors import (
     DomainError,
     InvalidInputError,
@@ -90,7 +93,6 @@ from app.domain.vocabulary import (
 
 RESEARCH = "research"
 # Rough characters per token, to refuse oversized work before calling a model.
-_CHARS_PER_TOKEN = 3.5
 _LIMITATIONS = (
     "Only the papers selected into this project and already indexed were searched.",
     "Reference lists and acknowledgements are not searched.",
@@ -183,6 +185,7 @@ class ResearchService:
         settings: ResearchSettings | None = None,
         clock: Clock = utc_now,
         models: TaskModels | None = None,
+        observer: Observer = SILENT,
     ) -> None:
         """``synthesizer`` and ``verifier`` are the deployment's own; ``models``, when given,
         chooses per workspace instead (ADR-027)."""
@@ -192,6 +195,7 @@ class ResearchService:
         self._synthesizer = synthesizer
         self._verifier = verifier
         self._models = models
+        self._observer = observer
         self._counter = counter
         self._settings = settings or ResearchSettings()
         self._clock = clock
@@ -261,6 +265,36 @@ class ResearchService:
         ``paths`` runs exactly those retrieval paths besides text; without it the router
         chooses among the configured ones.
         """
+        with self._observer.step(
+            Step.ANSWER,
+            tenant_id=str(principal.tenant_id),
+            workspace_id=str(workspace_id),
+            project_id=str(project_id),
+        ) as record:
+            run = self._ask(
+                principal, workspace_id, project_id, question, mode, top_k, paper_ids, paths,
+                progress,
+            )  # fmt: skip
+            failure = (run.error or {}).get("failure_class")
+            record.note(
+                run_id=str(run.id),
+                outcome=str((run.outputs or {}).get("status", "failed")),
+                failure_class=str(failure) if failure is not None else None,
+            )
+            return run
+
+    def _ask(
+        self,
+        principal: Principal,
+        workspace_id: UUID,
+        project_id: UUID,
+        question: str,
+        mode: RetrievalMode | None,
+        top_k: int | None,
+        paper_ids: Sequence[UUID] | None,
+        paths: Collection[RetrievalPath] | None,
+        progress: ProgressListener,
+    ) -> RunRecord:
         text = check_question(question)
         limit = top_k or self._settings.top_k
         request = self._retrieval.routed(paths)
@@ -294,7 +328,7 @@ class ResearchService:
         progress("started", {"run_id": str(run.id), "papers_in_scope": len(corpus.papers)})
 
         try:
-            with self._uow.begin(principal.tenant_id) as uow:
+            with self._step("retrieve"), self._uow.begin(principal.tenant_id) as uow:
                 retrieved = self._retrieval.retrieve(
                     uow,
                     scope,
@@ -328,12 +362,17 @@ class ResearchService:
                 )
                 for hit in retrieved.hits
             ]
-            draft = self._draft(text, passages, adapters[0])
+            # One budget for the draft and the check of it.
+            budget = TokenBudget(self._settings.token_budget, "the answer")
+            with self._step("draft"):
+                draft = self._draft(text, passages, adapters[0], budget)
             progress("drafted", {"statements": len(draft.statements)})
-            checked = self._check(principal, workspace_id, passages, draft, adapters[1])
+            with self._step("check"):
+                checked = self._check(principal, workspace_id, passages, draft, adapters[1], budget)
             supported = sum(1 for item in checked if item.supported)
             progress("checked", {"supported": supported, "unsupported": len(checked) - supported})
-            counter = self._counter_search(principal, workspace_id, corpus, checked, paper_ids)
+            with self._step("counterevidence"):
+                counter = self._counter_search(principal, workspace_id, corpus, checked, paper_ids)
             if counter is not None:
                 progress(
                     "counterevidence",
@@ -343,6 +382,10 @@ class ResearchService:
                         "found": counter.found,
                     },
                 )
+            # Inside, so that a run that cannot be stored is not left running for ever.
+            return self._finish(
+                principal, run, corpus, retrieved, passages, draft, checked, counter
+            )
         except IngestionFailure as failure:
             return self._fail(run, failure.failure_class, failure.detail)
         except InvalidInputError:
@@ -354,7 +397,12 @@ class ResearchService:
         except Exception:
             self._fail(run, FailureClass.INTERNAL_ERROR, "the run stopped unexpectedly")
             raise
-        return self._finish(principal, run, corpus, retrieved, passages, draft, checked, counter)
+
+    @contextmanager
+    def _step(self, name: str) -> Iterator[None]:
+        with self._observer.step(Step.ANSWER_STEP, step=name) as record:
+            yield
+            record.note(outcome="completed")
 
     def _fail(self, run: RunRecord, failure_class: FailureClass, message: str) -> RunRecord:
         failed = run.failed(
@@ -375,29 +423,22 @@ class ResearchService:
         except IngestionFailure as failure:
             raise UnavailableError(failure.detail) from failure
 
-    def _draft(self, question: str, passages: Sequence[Passage], synthesizer: Synthesizer) -> Draft:
+    def _draft(
+        self,
+        question: str,
+        passages: Sequence[Passage],
+        synthesizer: Synthesizer,
+        budget: TokenBudget,
+    ) -> Draft:
         if not passages:
             return Draft(
                 (), insufficient=True, note="nothing was retrieved from the papers in scope"
             )
         characters = len(question) + sum(len(passage.chunk.text) for passage in passages)
-        estimated = int(characters / _CHARS_PER_TOKEN) + self._settings.max_output_tokens
-        if estimated > self._settings.token_budget:
-            raise IngestionFailure(
-                FailureClass.BUDGET_EXCEEDED,
-                f"the answer would need about {estimated} tokens; the budget is "
-                f"{self._settings.token_budget}",
-            )
-        draft = synthesizer.synthesize(
-            question, passages, max_statements=self._settings.max_statements
+        budget.reserve(characters, self._settings.max_output_tokens)
+        return synthesizer.synthesize(
+            question, passages, max_statements=self._settings.max_statements, budget=budget
         )
-        if draft.input_tokens + draft.output_tokens > self._settings.token_budget:
-            raise IngestionFailure(
-                FailureClass.BUDGET_EXCEEDED,
-                f"the answer used {draft.input_tokens + draft.output_tokens} tokens; the budget "
-                f"is {self._settings.token_budget}",
-            )
-        return draft
 
     # ------------------------------------------------------------------------ checks
     def _check(
@@ -407,6 +448,7 @@ class ResearchService:
         passages: Sequence[Passage],
         draft: Draft,
         verifier: SupportVerifier | None,
+        budget: TokenBudget,
     ) -> list[_Checked]:
         cited = {citation.passage_key for s in draft.statements for citation in s.citations}
         sources = load_sources(
@@ -451,10 +493,12 @@ class ResearchService:
             elif any(is_table_row(statement.text, located.lines) for located in item.located):
                 item.basis = SupportBasis.TABLE_ROW
             checked.append(item)
-        self._check_support(checked, verifier)
+        self._check_support(checked, verifier, budget)
         return checked
 
-    def _check_support(self, checked: list[_Checked], verifier: SupportVerifier | None) -> None:
+    def _check_support(
+        self, checked: list[_Checked], verifier: SupportVerifier | None, budget: TokenBudget
+    ) -> None:
         """Layer V3 for statements that say more than their quotations do."""
         pending = [
             (index, item)
@@ -477,7 +521,7 @@ class ResearchService:
             )
             for index, item in pending
         ]
-        verdicts = {verdict.key: verdict for verdict in verifier.check(questions)}
+        verdicts = {verdict.key: verdict for verdict in verifier.check(questions, budget=budget)}
         identity = verifier.identity
         for index, item in pending:
             verdict = verdicts.get(f"s{index}")

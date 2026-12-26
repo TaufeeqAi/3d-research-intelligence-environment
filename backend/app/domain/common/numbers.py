@@ -29,6 +29,11 @@ _NUMBER = re.compile(
 )
 
 
+# "1e9999999" is not a measurement, and a decimal cannot hold it. It is not read as a number, so
+# a statement that repeats it is not confirmed by it.
+_MAX_EXPONENT_DIGITS = 4
+
+
 @dataclass(frozen=True, slots=True)
 class ReportedNumber:
     value: Decimal
@@ -69,6 +74,8 @@ def extract_numbers(text: str, *, thousands_separators: bool = True) -> list[Rep
             continue
         exponent = match["exp1"] or match["exp2"]
         if exponent is not None:
+            if len(exponent) > _MAX_EXPONENT_DIGITS:
+                continue
             value = value.scaleb(int(exponent))
         if match["sign"] == "-":
             value = -value

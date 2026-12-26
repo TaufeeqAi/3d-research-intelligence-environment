@@ -2,7 +2,7 @@ import { createApiClient, type ServerMeta } from "@research/api-client";
 import { createContext, useContext } from "react";
 
 import type { AppInfo, DesktopBridge } from "../desktop/bridge";
-import { ApiError, unwrap } from "../lib/api";
+import { ApiError, errorMessage, unwrap } from "../lib/api";
 import { compareVersions, SUPPORTED_API_VERSIONS } from "./versions";
 
 /** The server the app talks to, once it is known to be usable. */
@@ -56,6 +56,7 @@ async function readMeta(
     return meta;
   } catch (error) {
     if (error instanceof ApiError) {
+      if (error.retryAfter !== null) return `${origin} is busy. ${errorMessage(error)}`;
       return error.status === 404
         ? `${origin} answered, but not as a Research Intelligence server.`
         : `${origin} answered with status ${error.status}.`;

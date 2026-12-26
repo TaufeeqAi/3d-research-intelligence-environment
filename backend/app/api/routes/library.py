@@ -7,6 +7,8 @@ from fastapi import APIRouter, Query, Response, status
 from app.api import schemas
 from app.api.dependencies import LibraryDep, PrincipalDep
 from app.api.errors import ERROR_RESPONSES
+from app.api.guard import GuardedRoute
+from app.api.json_limits import MAX_OFFSET
 from app.application.library.service import (
     MAX_DESCRIBED_VERSIONS,
     CreateSpan,
@@ -18,10 +20,15 @@ from app.application.library.service import (
 from app.domain.library import models
 from app.domain.library.identifiers import PaperIdentifier
 
-router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["library"], responses=ERROR_RESPONSES)
+router = APIRouter(
+    route_class=GuardedRoute,
+    prefix="/workspaces/{workspace_id}",
+    tags=["library"],
+    responses=ERROR_RESPONSES,
+)
 
 Limit = Annotated[int, Query(ge=1, le=200)]
-Offset = Annotated[int, Query(ge=0)]
+Offset = Annotated[int, Query(ge=0, le=MAX_OFFSET)]
 
 
 def paper_out(paper: models.Paper, identifiers: Sequence[PaperIdentifier]) -> schemas.Paper:

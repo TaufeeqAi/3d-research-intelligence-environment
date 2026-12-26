@@ -61,9 +61,9 @@ Exporters can be added or swapped in Collector configuration without code change
 
 ## Validation criteria
 
-- [ ] A trace for one research question shows connected spans from HTTP request through retrieval, LLM synthesis and citation validation, including any worker hop (M1 basic, M4 full).
-- [ ] A test asserts no metric uses a forbidden high-cardinality label.
-- [ ] A test asserts prompt text and document text are not present in exported span attributes by default.
+- [ ] A trace for one research question shows connected spans from HTTP request through retrieval, LLM synthesis and citation validation, including any worker hop (M1 basic, M4 full). M11: shown for the built-in rules (`test_one_trace_follows_a_question_through_every_step_of_its_answer`) and for the worker hop of an upload (`test_one_trace_follows_a_paper_from_its_upload_to_the_index`); not yet with a real model.
+- [x] A test asserts no metric uses a forbidden high-cardinality label (`test_no_label_identifies_a_customer_a_person_a_document_or_a_request`; values outside the closed sets are recorded as `other`).
+- [x] A test asserts prompt text and document text are not present in exported span attributes by default (`test_nothing_anybody_wrote_is_in_any_telemetry`, which also covers logs and metrics).
 
 ## Reconsider when
 

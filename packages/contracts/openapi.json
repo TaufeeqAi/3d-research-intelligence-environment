@@ -145,6 +145,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -153,6 +163,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ]
       }
@@ -224,6 +237,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -232,6 +255,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ]
       },
@@ -311,6 +337,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -319,6 +355,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ]
       }
@@ -336,6 +375,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -410,6 +452,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -428,6 +480,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -502,6 +557,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -519,6 +584,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -593,6 +661,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -608,6 +686,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -692,6 +773,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -709,6 +800,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -793,6 +887,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -811,6 +915,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -891,6 +998,16 @@
           },
           "422": {
             "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -914,6 +1031,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -994,6 +1114,16 @@
           },
           "422": {
             "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -1019,6 +1149,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -1104,6 +1237,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "200": {
             "description": "The paper was already registered",
             "content": {
@@ -1128,6 +1271,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -1159,6 +1305,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -1225,6 +1372,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -1242,6 +1399,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -1326,6 +1486,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -1344,6 +1514,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -1439,6 +1612,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "200": {
             "description": "These bytes were already registered",
             "content": {
@@ -1463,6 +1646,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -1547,6 +1733,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -1565,6 +1761,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -1653,6 +1852,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -1670,6 +1879,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -1754,6 +1966,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -1771,6 +1993,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -1865,6 +2090,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -1880,6 +2115,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -1964,6 +2202,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -1982,6 +2230,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -2076,6 +2327,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2093,6 +2354,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -2134,6 +2398,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -2200,6 +2465,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2217,6 +2492,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -2301,6 +2579,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2319,6 +2607,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -2403,6 +2694,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -2419,6 +2720,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -2512,6 +2816,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -2578,6 +2883,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2595,6 +2910,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -2679,6 +2997,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2696,6 +3024,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -2790,6 +3121,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2808,6 +3149,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -2912,6 +3256,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2930,6 +3284,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -3024,6 +3381,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -3042,6 +3409,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -3136,6 +3506,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -3154,6 +3534,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -3239,6 +3622,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "413": {
             "description": "Payload too large",
             "content": {
@@ -3276,6 +3669,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -3360,6 +3756,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -3377,6 +3783,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -3441,6 +3850,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -3507,6 +3917,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -3524,6 +3944,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -3601,6 +4024,16 @@
           },
           "422": {
             "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -3626,6 +4059,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -3703,6 +4139,16 @@
           },
           "422": {
             "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -3728,6 +4174,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -3805,6 +4254,16 @@
           },
           "422": {
             "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -3829,6 +4288,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -3906,6 +4368,16 @@
           },
           "422": {
             "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -3931,6 +4403,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -4011,6 +4486,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4029,6 +4514,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -4113,6 +4601,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4131,6 +4629,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -4225,6 +4726,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4242,6 +4753,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -4326,6 +4840,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4343,6 +4867,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -4427,6 +4954,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4444,6 +4981,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -4528,6 +5068,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4546,6 +5096,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -4630,6 +5183,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4647,6 +5210,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -4711,6 +5277,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -4777,6 +5344,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4796,6 +5373,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -4914,6 +5494,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4932,6 +5522,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -5027,6 +5620,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Dependency unavailable",
             "content": {
@@ -5054,6 +5657,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -5149,6 +5755,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Dependency unavailable",
             "content": {
@@ -5173,6 +5789,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -5214,6 +5833,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -5280,6 +5900,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -5298,6 +5928,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -5389,6 +6022,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Dependency unavailable",
             "content": {
@@ -5416,6 +6059,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -5510,6 +6156,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -5528,6 +6184,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -5603,6 +6262,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Dependency unavailable",
             "content": {
@@ -5630,6 +6299,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -5704,6 +6376,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -5722,6 +6404,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -5876,6 +6561,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -5894,6 +6589,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -5963,7 +6661,8 @@
                   "type": "array",
                   "items": {
                     "type": "string"
-                  }
+                  },
+                  "maxItems": 100
                 },
                 {
                   "type": "null"
@@ -5982,7 +6681,8 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/ReviewStatus"
-                  }
+                  },
+                  "maxItems": 100
                 },
                 {
                   "type": "null"
@@ -6071,6 +6771,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -6089,6 +6799,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -6156,7 +6869,8 @@
                   "type": "array",
                   "items": {
                     "type": "string"
-                  }
+                  },
+                  "maxItems": 100
                 },
                 {
                   "type": "null"
@@ -6245,6 +6959,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -6263,6 +6987,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -6418,6 +7145,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -6436,6 +7173,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -6529,6 +7269,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -6547,6 +7297,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -6655,6 +7408,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -6673,6 +7436,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -6809,6 +7575,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -6827,6 +7603,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -6860,7 +7639,8 @@
                   "type": "array",
                   "items": {
                     "type": "string"
-                  }
+                  },
+                  "maxItems": 100
                 },
                 {
                   "type": "null"
@@ -6961,6 +7741,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -6979,6 +7769,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -7042,6 +7835,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -7108,6 +7902,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -7126,6 +7930,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -7210,6 +8017,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -7228,6 +8045,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -7322,6 +8142,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -7340,6 +8170,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -7424,6 +8257,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -7442,6 +8285,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -7526,6 +8372,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -7544,6 +8400,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -7646,6 +8505,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -7664,6 +8533,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -7758,6 +8630,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -7776,6 +8658,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -7870,6 +8755,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -7888,6 +8783,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -7972,6 +8870,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -7990,6 +8898,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -8064,6 +8975,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -8082,6 +9003,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -8156,6 +9080,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -8174,6 +9108,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -8195,6 +9132,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 100,
                   "minimum": 0
                 },
                 {
@@ -8256,6 +9194,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -8322,6 +9261,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -8340,6 +9289,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -8424,6 +9376,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -8442,6 +9404,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -8526,6 +9491,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -8544,6 +9519,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -8639,6 +9617,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "200": {
             "description": "The pair already has an assessment."
           }
@@ -8657,6 +9645,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -8763,6 +9754,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -8829,6 +9821,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -8846,6 +9848,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -8940,6 +9945,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -8958,6 +9973,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -9052,6 +10070,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -9070,6 +10098,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -9174,6 +10205,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -9192,6 +10233,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -9296,6 +10340,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -9313,6 +10367,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -9417,6 +10474,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -9435,6 +10502,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -9539,6 +10609,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -9556,6 +10636,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -9660,6 +10743,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -9678,6 +10771,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -9773,6 +10869,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Dependency unavailable",
             "content": {
@@ -9797,6 +10903,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -9838,6 +10947,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -9904,6 +11014,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -9921,6 +11041,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -10015,6 +11138,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -10033,6 +11166,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -10128,6 +11264,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Dependency unavailable",
             "content": {
@@ -10155,6 +11301,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -10250,6 +11399,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Dependency unavailable",
             "content": {
@@ -10276,6 +11435,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -10370,6 +11532,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -10385,6 +11557,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -10442,6 +11617,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -10508,6 +11684,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -10525,6 +11711,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -10619,6 +11808,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -10635,6 +11834,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -10739,6 +11941,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -10756,6 +11968,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -10860,6 +12075,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -10877,6 +12102,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -10928,6 +12156,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 2147483647,
                   "minimum": 1
                 },
                 {
@@ -10998,6 +12227,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -11015,6 +12254,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -11119,6 +12361,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -11136,6 +12388,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -11187,6 +12442,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 2147483647,
                   "minimum": 1
                 },
                 {
@@ -11257,6 +12513,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -11275,6 +12541,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -11379,6 +12648,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -11396,6 +12675,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -11447,6 +12729,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 2147483647,
                   "minimum": 1
                 },
                 {
@@ -11517,6 +12800,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -11535,6 +12828,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -11632,6 +12928,16 @@
           },
           "422": {
             "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -11666,6 +12972,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -11763,6 +13072,16 @@
           },
           "422": {
             "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -11788,6 +13107,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -11892,6 +13214,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -11910,6 +13242,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -12014,6 +13349,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -12031,6 +13376,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -12135,6 +13483,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -12207,6 +13565,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -12215,6 +13583,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ]
       }
@@ -12233,6 +13604,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -12307,6 +13681,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -12325,6 +13709,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -12417,6 +13804,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -12435,6 +13832,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -12520,6 +13920,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -12538,6 +13948,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -12623,6 +14036,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Dependency unavailable",
             "content": {
@@ -12650,6 +14073,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -12745,6 +14171,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Dependency unavailable",
             "content": {
@@ -12770,6 +14206,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -12847,6 +14286,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -12865,6 +14314,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -12950,6 +14402,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Dependency unavailable",
             "content": {
@@ -12977,6 +14439,9 @@
           },
           {
             "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
           }
         ],
         "parameters": [
@@ -13062,8 +14527,2427 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/deletion-preview": {
+      "get": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "Preview Workspace Deletion",
+        "description": "What deleting the workspace would remove.",
+        "operationId": "previewWorkspaceDeletion",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/deletion-preview": {
+      "get": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "Preview Project Deletion",
+        "description": "What deleting the project would remove, and what stays in the workspace.",
+        "operationId": "previewProjectDeletion",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/deletion": {
+      "post": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "Delete Workspace",
+        "description": "Close the workspace and delete it, with its projects, papers and files, after the grace\nperiod. Organization administrators only.",
+        "operationId": "deleteWorkspace",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionConfirm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deletion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/deletion": {
+      "post": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "Delete Project",
+        "description": "Close the project and delete it after the grace period. Its papers stay in the workspace.",
+        "operationId": "deleteProject",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionConfirm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deletion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/deletions": {
+      "get": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "List Deletions",
+        "description": "Deletions of the workspace and its projects, newest first.",
+        "operationId": "listDeletions",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/deletions": {
+      "get": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "List Organization Deletions",
+        "description": "Deletions in the organizations the caller administers, also of workspaces that are gone.\nEmpty for everyone else.",
+        "operationId": "listOrganizationDeletions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/deletions/{deletion_id}/cancel": {
+      "post": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "Cancel Deletion",
+        "description": "Call a deletion off while its grace period lasts, and open the target again.",
+        "operationId": "cancelDeletion",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "deletion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deletion Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deletion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/exports": {
+      "post": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "Export Workspace",
+        "description": "Prepare an archive of the whole workspace. Organization administrators only.",
+        "operationId": "exportWorkspace",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "List Exports",
+        "description": "The exports the caller may download, newest first; of one project with ``project_id``.",
+        "operationId": "listExports",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/exports": {
+      "post": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "Export Project",
+        "description": "Prepare an archive of the project: its records, its papers and their original files.",
+        "operationId": "exportProject",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/exports/{export_id}": {
+      "get": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "Get Export",
+        "operationId": "getExport",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/exports/{export_id}/content": {
+      "get": {
+        "tags": [
+          "export and deletion"
+        ],
+        "summary": "Download Export",
+        "description": "The archive of a finished export, until it expires. Every download is recorded.",
+        "operationId": "downloadExport",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/api-tokens": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "summary": "List Api Tokens",
+        "description": "The caller's tokens, newest first. One that ended stays in the list for 90 days.",
+        "operationId": "listApiTokens",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Create Api Token",
+        "description": "Make a token for a program that acts for the caller. Its text is in this answer only.",
+        "operationId": "createApiToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewApiToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/api-tokens/{token_id}/rotate": {
+      "post": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Rotate Api Token",
+        "description": "Give a token a new secret. The present one keeps working for the overlap.",
+        "operationId": "rotateApiToken",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Token Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenRotate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewApiToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/api-tokens/{token_id}": {
+      "delete": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Revoke Api Token",
+        "description": "Stop a token at once and for good.",
+        "operationId": "revokeApiToken",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Token Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organization_id}/api-tokens": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "summary": "List Organization Api Tokens",
+        "description": "Every token for the organization, whoever it belongs to. For administrators.",
+        "operationId": "listOrganizationApiTokens",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Organization Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationApiTokens"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organization_id}/api-tokens/{token_id}": {
+      "delete": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Revoke Organization Api Token",
+        "description": "Stop anybody's token for the organization, at once and for good. For administrators.",
+        "operationId": "revokeOrganizationApiToken",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Organization Id"
+            }
+          },
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Token Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organization_id}/api-token-settings": {
+      "put": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Set Api Token Settings",
+        "description": "Allow API tokens in the organization, or stop them all. For administrators.",
+        "operationId": "setApiTokenSettings",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Organization Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions/end": {
+      "post": {
+        "tags": [
+          "access"
+        ],
+        "summary": "End My Sessions",
+        "description": "Sign the caller out of every browser and device, this one too.",
+        "operationId": "endMySessions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionsEnd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsEnded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/members": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "summary": "List Organization Members",
+        "description": "Who has a role in the organization. For administrators.",
+        "operationId": "listOrganizationMembers",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Organization Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationMemberList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organization_id}/members/{user_id}/sessions/end": {
+      "post": {
+        "tags": [
+          "access"
+        ],
+        "summary": "End Member Sessions",
+        "description": "Sign a member out of every browser and device. For administrators.",
+        "operationId": "endMemberSessions",
+        "security": [
+          {
+            "DevelopmentIdentity": []
+          },
+          {
+            "OidcAccessToken": []
+          },
+          {
+            "ApiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Organization Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionsEnd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsEnded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule violated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -13542,6 +17426,237 @@
         ],
         "title": "ApiStyle",
         "description": "The wire protocol a provider speaks."
+      },
+      "ApiToken": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "shown_as": {
+            "type": "string",
+            "title": "Shown As"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "owner_name": {
+            "type": "string",
+            "title": "Owner Name"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TokenState"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "secret_created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Secret Created At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "previous_valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Valid Until"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "shown_as",
+          "user_id",
+          "owner_name",
+          "organization_id",
+          "workspace_id",
+          "scopes",
+          "state",
+          "created_at",
+          "secret_created_at",
+          "expires_at",
+          "previous_valid_until",
+          "last_used_at",
+          "revoked_at"
+        ],
+        "title": "ApiToken",
+        "description": "What the server knows about a token. The token itself is not part of it."
+      },
+      "ApiTokenCreate": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Scopes"
+          },
+          "expires_in_days": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expires In Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "organization_id",
+          "name",
+          "scopes",
+          "expires_in_days"
+        ],
+        "title": "ApiTokenCreate"
+      },
+      "ApiTokenList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiToken"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "max_days": {
+            "type": "integer",
+            "title": "Max Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "max_days"
+        ],
+        "title": "ApiTokenList"
+      },
+      "ApiTokenRotate": {
+        "properties": {
+          "overlap_hours": {
+            "type": "integer",
+            "maximum": 168.0,
+            "minimum": 0.0,
+            "title": "Overlap Hours",
+            "default": 24
+          },
+          "expires_in_days": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expires In Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expires_in_days"
+        ],
+        "title": "ApiTokenRotate"
+      },
+      "ApiTokenSettings": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "ApiTokenSettings"
       },
       "AskRequest": {
         "properties": {
@@ -15451,6 +19566,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -15973,6 +20089,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -16550,6 +20667,7 @@
             "anyOf": [
               {
                 "type": "string",
+                "maxLength": 4000,
                 "format": "password",
                 "writeOnly": true
               },
@@ -16608,6 +20726,7 @@
             "anyOf": [
               {
                 "type": "string",
+                "maxLength": 4000,
                 "format": "password",
                 "writeOnly": true
               },
@@ -16642,6 +20761,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -16682,6 +20802,279 @@
           "decision_rule"
         ],
         "title": "CriterionRequest"
+      },
+      "Deletion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeletionKind"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DeletionState"
+          },
+          "step": {
+            "$ref": "#/components/schemas/DeletionStep"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          },
+          "execute_after": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Execute After"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "records_removed": {
+            "type": "integer",
+            "title": "Records Removed"
+          },
+          "files_removed": {
+            "type": "integer",
+            "title": "Files Removed"
+          },
+          "index_points_removed": {
+            "type": "integer",
+            "title": "Index Points Removed"
+          },
+          "retrying": {
+            "type": "boolean",
+            "title": "Retrying"
+          },
+          "can_cancel": {
+            "type": "boolean",
+            "title": "Can Cancel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "workspace_id",
+          "project_id",
+          "name",
+          "state",
+          "step",
+          "requested_at",
+          "execute_after",
+          "cancelled_at",
+          "started_at",
+          "finished_at",
+          "records_removed",
+          "files_removed",
+          "index_points_removed",
+          "retrying",
+          "can_cancel"
+        ],
+        "title": "Deletion",
+        "description": "A requested deletion. After the end it is the record that the deletion happened: it has\nidentifiers and numbers, and no name any more."
+      },
+      "DeletionConfirm": {
+        "properties": {
+          "confirm_name": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Confirm Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirm_name"
+        ],
+        "title": "DeletionConfirm"
+      },
+      "DeletionKind": {
+        "type": "string",
+        "enum": [
+          "project",
+          "workspace",
+          "tenant"
+        ],
+        "title": "DeletionKind",
+        "description": "What a deletion request removes."
+      },
+      "DeletionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Deletion"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "DeletionList"
+      },
+      "DeletionPreview": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DeletionKind"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "removed": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/RecordGroup"
+            },
+            "type": "object",
+            "title": "Removed"
+          },
+          "kept": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/RecordGroup"
+            },
+            "type": "object",
+            "title": "Kept"
+          },
+          "total_records": {
+            "type": "integer",
+            "title": "Total Records"
+          },
+          "grace_seconds": {
+            "type": "integer",
+            "title": "Grace Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "workspace_id",
+          "project_id",
+          "name",
+          "removed",
+          "kept",
+          "total_records",
+          "grace_seconds"
+        ],
+        "title": "DeletionPreview",
+        "description": "What deleting a project or a workspace would remove, counted now."
+      },
+      "DeletionState": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "cancelled",
+          "running",
+          "completed"
+        ],
+        "title": "DeletionState"
+      },
+      "DeletionStep": {
+        "type": "string",
+        "enum": [
+          "stop",
+          "files",
+          "vectors",
+          "rows",
+          "verify"
+        ],
+        "title": "DeletionStep",
+        "description": "The steps of a running deletion, in order. An interrupted run resumes at its step."
       },
       "DevelopmentSignIn": {
         "properties": {
@@ -17051,6 +21444,7 @@
           },
           "candidate_index": {
             "type": "integer",
+            "maximum": 10000.0,
             "minimum": 0.0,
             "title": "Candidate Index"
           }
@@ -18017,6 +22411,152 @@
           "created_at"
         ],
         "title": "ExperimentProposal"
+      },
+      "Export": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExportState"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts"
+          },
+          "missing_files": {
+            "type": "integer",
+            "title": "Missing Files"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "project_id",
+          "state",
+          "created_at",
+          "finished_at",
+          "expires_at",
+          "counts",
+          "missing_files",
+          "size_bytes",
+          "sha256",
+          "error"
+        ],
+        "title": "Export",
+        "description": "An export of a workspace, or of one project when it names one."
+      },
+      "ExportList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Export"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ExportList"
+      },
+      "ExportState": {
+        "type": "string",
+        "enum": [
+          "requested",
+          "running",
+          "ready",
+          "failed",
+          "expired"
+        ],
+        "title": "ExportState"
       },
       "ExtractionRun": {
         "properties": {
@@ -19722,9 +24262,7 @@
             "title": "Predicted Observation"
           },
           "feasibility": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Feasibility",
+            "$ref": "#/components/schemas/SmallObject",
             "default": {}
           }
         },
@@ -20104,6 +24642,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -20202,6 +24741,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -20252,6 +24792,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -20345,14 +24886,12 @@
           "feasibility": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/SmallObject"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Feasibility"
+            ]
           }
         },
         "additionalProperties": false,
@@ -20859,6 +25398,23 @@
         ],
         "title": "NamedItem"
       },
+      "NewApiToken": {
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/ApiToken"
+          },
+          "secret": {
+            "type": "string",
+            "title": "Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "secret"
+        ],
+        "title": "NewApiToken"
+      },
       "OidcSignIn": {
         "properties": {
           "mode": {
@@ -20912,6 +25468,83 @@
         ],
         "title": "OidcSignIn",
         "description": "Authorization code flow with PKCE against an OpenID provider."
+      },
+      "OrganizationApiTokens": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiToken"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "items"
+        ],
+        "title": "OrganizationApiTokens"
+      },
+      "OrganizationMember": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RecordStatus"
+          },
+          "sessions_valid_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sessions Valid From"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "display_name",
+          "role",
+          "status",
+          "sessions_valid_from"
+        ],
+        "title": "OrganizationMember"
+      },
+      "OrganizationMemberList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrganizationMember"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "OrganizationMemberList"
       },
       "Origin": {
         "type": "string",
@@ -21270,6 +25903,7 @@
           },
           "byte_size": {
             "type": "integer",
+            "maximum": 1099511627776.0,
             "exclusiveMinimum": 0.0,
             "title": "Byte Size"
           },
@@ -21574,7 +26208,10 @@
           "write_library",
           "write_claims",
           "review",
-          "manage_ai_providers"
+          "manage_ai_providers",
+          "export_and_delete_projects",
+          "export_and_delete_workspaces",
+          "manage_access"
         ],
         "title": "Permission"
       },
@@ -22067,6 +26704,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -22122,9 +26760,7 @@
             "default": []
           },
           "compute_estimate": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Compute Estimate",
+            "$ref": "#/components/schemas/SmallObject",
             "default": {}
           },
           "planned_conditions": {
@@ -22371,6 +27007,30 @@
           "checks"
         ],
         "title": "ReadinessResponse"
+      },
+      "RecordGroup": {
+        "type": "string",
+        "enum": [
+          "projects",
+          "papers",
+          "files",
+          "evidence",
+          "claims",
+          "results",
+          "entities",
+          "relationships",
+          "conflicts",
+          "hypotheses",
+          "reviews",
+          "annotations",
+          "answers",
+          "searches",
+          "exports",
+          "people",
+          "supporting"
+        ],
+        "title": "RecordGroup",
+        "description": "What a person calls the records of a table. A deletion preview counts by these."
       },
       "RecordStatus": {
         "type": "string",
@@ -24001,6 +28661,36 @@
         ],
         "title": "ServerMeta"
       },
+      "SessionsEnd": {
+        "properties": {
+          "revoke_api_tokens": {
+            "type": "boolean",
+            "title": "Revoke Api Tokens",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SessionsEnd"
+      },
+      "SessionsEnded": {
+        "properties": {
+          "revoked_tokens": {
+            "type": "integer",
+            "title": "Revoked Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revoked_tokens"
+        ],
+        "title": "SessionsEnded",
+        "description": "Every session that began before now has ended."
+      },
+      "SmallObject": {
+        "additionalProperties": true,
+        "type": "object"
+      },
       "SpanKind": {
         "type": "string",
         "enum": [
@@ -24013,6 +28703,15 @@
           "reference_entry"
         ],
         "title": "SpanKind"
+      },
+      "SpanNotice": {
+        "type": "string",
+        "enum": [
+          "text_over_image",
+          "hidden_text_on_page"
+        ],
+        "title": "SpanNotice",
+        "description": "What a reader should know about the place a text was found in, although it is there."
       },
       "SpanResolution": {
         "properties": {
@@ -24029,13 +28728,21 @@
             },
             "type": "array",
             "title": "Rules"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/SpanNotice"
+            },
+            "type": "array",
+            "title": "Notices"
           }
         },
         "type": "object",
         "required": [
           "span",
           "resolved",
-          "rules"
+          "rules",
+          "notices"
         ],
         "title": "SpanResolution"
       },
@@ -24330,6 +29037,15 @@
         ],
         "title": "TaskSetting"
       },
+      "TokenState": {
+        "type": "string",
+        "enum": [
+          "active",
+          "expired",
+          "revoked"
+        ],
+        "title": "TokenState"
+      },
       "UnsupportedStatement": {
         "properties": {
           "text": {
@@ -24489,6 +29205,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -24737,6 +29454,11 @@
       "OidcAccessToken": {
         "type": "http",
         "description": "An access token issued by the server's OpenID provider (GET /api/v1/meta).",
+        "scheme": "bearer"
+      },
+      "ApiToken": {
+        "type": "http",
+        "description": "A personal API token (riat_...), made in the settings of the web app. It can do at most what its scopes and the present role of its owner allow.",
         "scheme": "bearer"
       }
     }

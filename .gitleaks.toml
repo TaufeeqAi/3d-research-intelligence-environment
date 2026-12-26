@@ -1,0 +1,10 @@
+# The secret scan of CI and of a developer's machine. Everything gitleaks looks for by default, and
+# the one kind of secret that this system hands out itself (docs/development/api-tokens.md).
+[extend]
+useDefault = true
+
+[[rules]]
+id = "research-api-token"
+description = "API token of the Research Intelligence Platform"
+regex = '''\briat_[0-9A-Za-z]{16}_[0-9A-Za-z]{49}\b'''
+keywords = ["riat_"]

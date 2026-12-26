@@ -1,19 +1,24 @@
 """Uploads and the control of ingestion jobs: what a person does to start, retry, approve or stop
 the pipeline. The pipeline itself runs in the worker (``pipeline.py``)."""
 
+import contextlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import PurePath
+from typing import Self
 from uuid import UUID
 
 from app.application.access import Clock, check_page, open_workspace, utc_now
 from app.application.ports import BlobStore, UnitOfWork, UnitOfWorkFactory
+from app.domain.common.characters import printable_text
 from app.domain.common.errors import (
     ConflictError,
+    DomainError,
     InvalidInputError,
     NotFoundError,
     PayloadTooLargeError,
+    UnavailableError,
 )
 from app.domain.common.ids import new_id
 from app.domain.documents.parsed import sha256_hex
@@ -81,6 +86,28 @@ class UploadRecord:
     created: bool
 
 
+class _StoredFile:
+    """A file that was stored before the records that point at it, and is removed again when
+    they are refused. Otherwise anybody could fill the storage with uploads that fail."""
+
+    def __init__(self, store: BlobStore, key: str) -> None:
+        self._store = store
+        self._key = key
+        self.needed = True
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, kind: type[BaseException] | None, *_: object) -> None:
+        # Only a refusal is certain to have left no records. After another error, such as a
+        # connection lost during the commit, they may be there.
+        if self.needed and not (kind is not None and issubclass(kind, DomainError)):
+            return
+        # The upload has its answer already, and a file too many harms nobody.
+        with contextlib.suppress(UnavailableError):
+            self._store.delete(self._key)
+
+
 class IngestionService:
     def __init__(
         self,
@@ -102,8 +129,9 @@ class IngestionService:
         """Store a PDF and queue it for ingestion. Idempotent on the file's bytes.
 
         The bytes are written to object storage before the records that point at them, so a
-        committed asset always has its file. A failed transaction can leave an unreferenced
-        object behind, never a record without its object.
+        committed asset always has its file. When the records are refused, the file is removed
+        again. A process that dies in between, or a database that is lost during the commit, can
+        leave an unreferenced object behind, never a record without its object.
         """
         data = command.data
         if len(data) > self._max_upload_bytes:
@@ -134,12 +162,14 @@ class IngestionService:
 
         asset_id = new_id()
         key = storage_key_for(workspace.tenant_id, workspace.id, asset_id, sha256)
-        self._stores(workspace.tenant_id).put(key, data, PDF_MEDIA_TYPE)
+        store = self._stores(workspace.tenant_id)
+        store.put(key, data, PDF_MEDIA_TYPE)
 
-        with self._uow.begin(principal.tenant_id) as uow:
+        with _StoredFile(store, key) as stored, self._uow.begin(principal.tenant_id) as uow:
             workspace = open_workspace(uow, principal, workspace_id, Permission.WRITE_LIBRARY)
             existing = uow.library.find_version_by_hash(workspace_id, sha256)
             if existing is not None:  # uploaded concurrently by somebody else
+                stored.needed = False
                 self._fill_year(uow, principal, workspace_id, existing.paper_id, command.year)
                 return self._existing(uow, existing)
             now = self._clock()
@@ -327,6 +357,10 @@ class IngestionService:
         with self._uow.begin(principal.tenant_id) as uow:
             open_workspace(uow, principal, workspace_id, Permission.WRITE_LIBRARY)
             job = self._job(uow, workspace_id, job_id)
+            event = job.stage_outputs.get("ingested_event_id")
+            if event is not None:
+                # The paper is stored; what failed is the delivery to the index and the graph.
+                uow.ingestion.requeue_event(UUID(event))
             saved = self._save(uow, job.retry_requested(self._clock()))
             self._record(uow, principal, saved, "ingestion_job.retry_requested")
             return saved
@@ -424,5 +458,6 @@ class IngestionService:
 
 
 def _placeholder_title(filename: str | None) -> str:
-    stem = PurePath(filename).stem.strip() if filename else ""
+    # The name of a file is whatever the client says, including characters nobody can see.
+    stem = PurePath(printable_text(filename)).stem.strip() if filename else ""
     return stem or "Untitled upload"

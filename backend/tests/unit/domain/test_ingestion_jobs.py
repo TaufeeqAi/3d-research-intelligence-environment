@@ -146,6 +146,39 @@ def test_stages_cannot_be_skipped() -> None:
         _job()._to(S.PERSISTING)
 
 
+def test_a_job_whose_worker_died_is_recognized_until_it_is_put_down() -> None:
+    job = _job()
+    assert not job.was_interrupted  # nobody has started on it
+    working = job.advanced({}, NOW)
+    assert working.was_interrupted  # as whoever claims it next would find it
+    failure = IngestionFailure(FailureClass.INTERNAL_ERROR, "stopped")
+    for resting in (
+        working.failed(failure, NOW, max_attempts=3),
+        working.failed(failure, NOW, max_attempts=1),
+        working.waiting(NOW),
+        working.cancelled(NOW),
+        working.needs_review(NeedsReview("look")),
+    ):
+        assert not resting.was_interrupted
+        assert "in_progress" not in resting.stage_outputs
+    resumed = working.failed(failure, NOW, max_attempts=3).resumed()
+    assert resumed.was_interrupted
+
+
+def test_a_job_that_had_been_put_down_is_marked_when_a_worker_takes_it_up() -> None:
+    """Otherwise a file that waited once could kill one worker after the other uncounted."""
+    waiting = _at(S.PARSING).waiting(NOW, "the file store is down")
+    assert not waiting.was_interrupted
+    assert waiting.taken_up().was_interrupted
+
+
+def test_an_error_message_is_stored_without_characters_that_cannot_be_stored() -> None:
+    failure = IngestionFailure(FailureClass.PARSER_ERROR, "bad \x00 name \u202e of a font")
+    failed = _job().advanced({}, NOW).failed(failure, NOW, max_attempts=1)
+    assert failed.error is not None
+    assert failed.error["message"] == "bad  name  of a font"
+
+
 def test_backoff_grows_and_is_capped() -> None:
     assert backoff(1) == timedelta(seconds=30)
     assert backoff(2) == timedelta(seconds=60)

@@ -90,5 +90,5 @@ def test_readiness_reports_ready_against_a_real_database(
     assert response.status_code == 200
     assert response.json() == {
         "status": "ready",
-        "checks": {"database": "ok", "search_index": "ok"},
+        "checks": {"database": "ok", "search_index": "ok", "object_storage": "ok"},
     }

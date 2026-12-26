@@ -11,9 +11,10 @@ from pydantic import BaseModel, Field
 
 from app import __version__
 from app.api.dependencies import SettingsDep
+from app.api.guard import GuardedRoute
 from app.core.config import Settings
 
-router = APIRouter(tags=["system"])
+router = APIRouter(route_class=GuardedRoute, tags=["system"])
 
 # The major version of the API under /api/v1. A client states the majors it supports.
 API_VERSION = "1"

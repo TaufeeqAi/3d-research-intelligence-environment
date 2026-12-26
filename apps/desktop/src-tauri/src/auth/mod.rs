@@ -254,8 +254,9 @@ impl Auth {
     }
 
     /// Signs in through the system browser. An earlier sign-in that has not finished is
-    /// cancelled and keeps nothing.
-    pub async fn sign_in(&self) -> CommandResult<SignedIn> {
+    /// cancelled and keeps nothing. `again` asks the provider not to answer with a session the
+    /// browser still has.
+    pub async fn sign_in(&self, again: bool) -> CommandResult<SignedIn> {
         let origin = self.origin()?.to_owned();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let (cancel_sender, cancel) = oneshot::channel();
@@ -275,7 +276,7 @@ impl Auth {
         let redirect_uri = loopback.redirect_uri().to_owned();
         let pkce = Pkce::generate();
         let state = oidc::random_token(32);
-        let url = oidc::authorization_url(&provider, &redirect_uri, &state, &pkce.challenge)
+        let url = oidc::authorization_url(&provider, &redirect_uri, &state, &pkce.challenge, again)
             .map_err(sign_in_error)?;
         (self.browser)(url.as_str()).map_err(|error| {
             log::error!("the browser could not be opened: {error}");

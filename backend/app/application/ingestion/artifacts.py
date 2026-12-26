@@ -13,20 +13,22 @@ from app.domain.extraction.contracts import SupportVerdict
 from app.domain.extraction.verification import VerificationPlan
 
 
-def _base(tenant_id: UUID, workspace_id: UUID) -> str:
-    return f"tenants/{tenant_id}/workspaces/{workspace_id}"
+def workspace_prefix(tenant_id: UUID, workspace_id: UUID) -> str:
+    """What every key of a workspace starts with. The final slash is part of it: without one,
+    a name that merely begins the same way would match too."""
+    return f"tenants/{tenant_id}/workspaces/{workspace_id}/"
 
 
 def parse_output_key(tenant_id: UUID, workspace_id: UUID, parse_run_id: UUID) -> str:
-    return f"{_base(tenant_id, workspace_id)}/parse-runs/{parse_run_id}/document.json.gz"
+    return f"{workspace_prefix(tenant_id, workspace_id)}parse-runs/{parse_run_id}/document.json.gz"
 
 
 def extraction_output_key(tenant_id: UUID, workspace_id: UUID, run_id: UUID) -> str:
-    return f"{_base(tenant_id, workspace_id)}/extraction-runs/{run_id}/output.json"
+    return f"{workspace_prefix(tenant_id, workspace_id)}extraction-runs/{run_id}/output.json"
 
 
 def verification_key(tenant_id: UUID, workspace_id: UUID, run_id: UUID) -> str:
-    return f"{_base(tenant_id, workspace_id)}/extraction-runs/{run_id}/verification.json"
+    return f"{workspace_prefix(tenant_id, workspace_id)}extraction-runs/{run_id}/verification.json"
 
 
 def dump(value: Mapping[str, Any]) -> bytes:

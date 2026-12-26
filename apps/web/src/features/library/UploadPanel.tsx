@@ -19,15 +19,22 @@ import { useDesktop } from "../../desktop/context";
 import { useImportQueue, useNotifier } from "../../desktop/services";
 import { errorMessage, unwrap } from "../../lib/api";
 import { isRunning } from "../../lib/format";
+import { pause, waitBeforeRetry } from "../../lib/waiting";
 import { paths } from "../../routes";
 import { useApi } from "../../session";
+import { jobInterval } from "./jobInterval";
 
 interface Attempt {
   key: string;
   name: string;
   upload?: Upload;
   error?: string;
+  /** The server asked to wait this many seconds before the file is sent again. */
+  waiting?: number;
 }
+
+/** How often one file is sent before its error is shown. */
+const TRIES = 6;
 
 /** A PDF chosen in the browser, or one chosen or dropped in the desktop app (a handle). */
 type Source = File | PickedFile;
@@ -53,11 +60,17 @@ export function UploadPanel({ workspaceId }: { workspaceId: string }) {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
 
+  const jobKey = (id: string) => ["w", workspaceId, "job", id];
+  const running = attempts.filter(({ upload }) => {
+    const job =
+      upload?.job && (queryClient.getQueryData<IngestionJob>(jobKey(upload.job.id)) ?? upload.job);
+    return job && isRunning(job.state);
+  }).length;
   const jobs = useQueries({
     queries: attempts
       .filter((attempt) => attempt.upload?.job)
       .map((attempt) => ({
-        queryKey: ["w", workspaceId, "job", attempt.upload!.job!.id],
+        queryKey: jobKey(attempt.upload!.job!.id),
         initialData: attempt.upload!.job!,
         queryFn: () =>
           unwrap(
@@ -66,7 +79,7 @@ export function UploadPanel({ workspaceId }: { workspaceId: string }) {
             }),
           ),
         refetchInterval: (query: { state: { data?: IngestionJob } }) =>
-          query.state.data && isRunning(query.state.data.state) ? 2000 : false,
+          query.state.data && isRunning(query.state.data.state) ? jobInterval(running) : false,
       })),
   });
   const jobById = new Map(
@@ -79,13 +92,16 @@ export function UploadPanel({ workspaceId }: { workspaceId: string }) {
     forget(sources.filter((source) => source.size === 0));
     if (pdfs.length === 0) return;
     setBusy(true);
+    const closed = closing.current.signal;
     for (const [index, source] of pdfs.entries()) {
-      if (!mounted.current) {
+      if (closed.aborted) {
         // The page closed (signed out, another workspace): the rest is not uploaded.
         forget(pdfs.slice(index));
         return;
       }
       const key = `${source.name}-${source.size}-${Date.now()}-${Math.random()}`;
+      const update = (change: Partial<Attempt>) =>
+        setAttempts((current) => current.map((a) => (a.key === key ? { ...a, ...change } : a)));
       setAttempts((current) => [{ key, name: source.name }, ...current]);
       try {
         // A desktop handle is read once, right before its upload.
@@ -94,22 +110,14 @@ export function UploadPanel({ workspaceId }: { workspaceId: string }) {
               type: "application/pdf",
             })
           : source;
-        const form = new FormData();
-        form.append("file", file, file.name);
-        const upload = await unwrap(
-          api.POST("/api/v1/workspaces/{workspace_id}/uploads", {
-            params: { path: { workspace_id: workspaceId } },
-            // The browser sets the multipart boundary for FormData bodies.
-            body: form as never,
-          }),
-        );
+        const upload = await sendPatiently(file, closed, (waiting) => update({ waiting }));
+        if (upload === null) continue; // the page closed while it waited
         if (upload.job) notifier?.rememberJobName(upload.job.id, source.name);
-        setAttempts((current) => current.map((a) => (a.key === key ? { ...a, upload } : a)));
+        update({ upload });
       } catch (error) {
-        const problem = error instanceof DesktopError ? importProblem(error) : errorMessage(error);
-        setAttempts((current) =>
-          current.map((a) => (a.key === key ? { ...a, error: problem } : a)),
-        );
+        update({
+          error: error instanceof DesktopError ? importProblem(error) : errorMessage(error),
+        });
       }
     }
     setBusy(false);
@@ -118,18 +126,50 @@ export function UploadPanel({ workspaceId }: { workspaceId: string }) {
     await queryClient.invalidateQueries({ queryKey: ["w", workspaceId, "overview"] });
   }
 
+  /**
+   * Sends one file, and again when the server asks to wait: somebody who drops a folder of two
+   * hundred papers should find all of them, not the first hundred and an error for each of the
+   * others. Null when the page closed in the meantime.
+   */
+  async function sendPatiently(
+    file: File,
+    closed: AbortSignal,
+    onWait: (seconds: number | undefined) => void,
+  ): Promise<Upload | null> {
+    for (let tries = 1; ; tries += 1) {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      try {
+        return await unwrap(
+          api.POST("/api/v1/workspaces/{workspace_id}/uploads", {
+            params: { path: { workspace_id: workspaceId } },
+            // The browser sets the multipart boundary for FormData bodies.
+            body: form as never,
+          }),
+        );
+      } catch (error) {
+        const seconds = waitBeforeRetry(error);
+        if (seconds === null || tries === TRIES) throw error;
+        onWait(seconds);
+        await pause(seconds, closed);
+        if (closed.aborted) return null;
+        onWait(undefined);
+      }
+    }
+  }
+
   /** Gives back the handles of desktop files that will not be read. */
   function forget(sources: Source[]) {
     const tokens = sources.filter(isPicked).map((source) => source.token);
     if (bridge && tokens.length > 0) void bridge.importDiscard(tokens).catch(() => undefined);
   }
 
-  const mounted = useRef(false);
+  // Aborted when the page closes: signed out, or another workspace.
+  const closing = useRef(new AbortController());
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
+    const controller = new AbortController();
+    closing.current = controller;
+    return () => controller.abort();
   }, []);
 
   // Files from the File menu or a drop on the window, queued for this workspace.
@@ -257,7 +297,9 @@ export function UploadPanel({ workspaceId }: { workspaceId: string }) {
                 ) : !attempt.upload ? (
                   <span className="flex items-center gap-1.5 text-[0.8125rem] text-fg-muted">
                     <Spinner />
-                    Uploading…
+                    {attempt.waiting === undefined
+                      ? "Uploading…"
+                      : `The server asks to wait. Trying again in ${attempt.waiting} s…`}
                   </span>
                 ) : (
                   <span className="flex flex-wrap items-center gap-2">

@@ -73,6 +73,8 @@ Shareable context lives in the URL (charter, state ownership): a link to a reade
 | `/w/:w/projects/:p/gaps`, `/w/:w/projects/:p/gaps/:run` | Gap analysis and one stored run (M7) |
 | `/w/:w/projects/:p/hypotheses?status=` | Hypotheses of the project, filtered by status (M7) |
 | `/w/:w/projects/:p/hypotheses/:hypothesis` | The hypothesis workbench (M7) |
+| `/w/:w/data`, `/w/:w/projects/:p/data` | Export and deletion of a workspace or a project (M11) |
+| `/w/:w/access` | API tokens and sessions, one's own and for administrators the organization's (M11) |
 
 The browser build uses real paths (`BrowserRouter`). The desktop build (`--mode desktop`) uses hash routes, because the shell serves files and only the hash part of its URL is free to change. Before any route renders, the app checks the server (§2.2).
 
@@ -238,6 +240,18 @@ A hypothesis drafted by the system carries the tag "System draft: waiting for a 
 
 The research map (`/w/:w/map`, M9) draws the knowledge graph as a space to move through, in five views (galaxy by theme, relations around a node, timeline, semantic, evidence canvas) and three displays (3D, 2D, table). Every line opens in the inspector to its statements and quoted passages, each with "Open in PDF"; the semantic view always says what its positions reflect. The 3D engine loads only with the map. The Explore page links to it and keeps its list explorer. Details: [Research Map](visualization.md).
 
+## 6.5 Export and deletion
+
+Export and deletion have a page for a workspace ("Export and deletion", `/w/:w/data`) and one for a project ("Data", `/w/:w/projects/:p/data`). It prepares and downloads exports, and it deletes: a dialog shows the counts of what goes and what stays, says how long the deletion can be cancelled, and asks for the typed name, which the server checks again. While a deletion waits or runs, a notice above every page of the target says so and offers to cancel it to those who may. The start page lists workspaces that were deleted, for administrators. Rules, formats and API are in [Data lifecycle](data-lifecycle.md).
+
+## 6.6 Access and API tokens
+
+`/w/:w/access`, in the settings of the sidebar (ADR-035). Everybody sees their own API tokens, of every organization, and can create one, rotate it and revoke it. Creating offers only the scopes the person's role covers, this workspace first, and only ends the server allows. The token is shown once, in the dialog that made it: it is held by that dialog's mutation (`gcTime: 0`) and is gone from the page and from the query cache when the dialog closes. A click beside the dialog does not close it. "Sign out everywhere" is here and in the user menu.
+
+An administrator of the organization (`manage_access`) also sees every token for it, can revoke one or turn API tokens off, and can end the sessions of its people.
+
+A 401 with the code `session_ended` is not followed by a renewal, in the browser or the desktop app: a renewed token belongs to the same ended session. The sign-in page says "You were signed out", and the next sign-in asks the provider for `prompt=login`, because its own session in the browser may still be open and would be refused again. The desktop app also forgets its refresh token.
+
 ## 7. API additions for the workspace
 
 | Method and path | Purpose |
@@ -278,6 +292,8 @@ Relationships now carry `subject_label` and `object_label`, resolved in batches,
 | `src/test/browserSignIn.test.tsx` | OIDC in the browser against a stand-in for `oidc-client-ts`: the sign-in request built from the server's settings, the callback with bearer tokens, a return address outside the app refused, an unregistered account, a callback that cannot finish, a refused token ending the session, sign-out at the provider |
 | `src/test/desktopSignIn.test.tsx` | OIDC in the desktop app against the fake bridge: sign-in through the system browser and bearer tokens, a kept session restored, each error code, Cancel, a refused token, an unregistered account, the provider away and Try again, no credential store, the account in the user menu |
 | `src/test/desktopFeatures.test.tsx`, `src/desktop/desktop.test.ts` | Import by chooser, menu (with the workspace question) and drop, refused files and missing rights; notifications only on observed changes; the update card and install, up to date; About, diagnostics, switch server, sign-out from the menu; the crash notice once; the last page reopened; redacted error forwarding; version comparison, redaction, token claims, the notifier and the import queue |
+| `src/test/access.test.tsx` | Creating, rotating and revoking API tokens; that a token is shown once and no copy is kept; the organization's tokens, its switch and ending a member's sessions; signing out everywhere |
+| `src/test/dataLifecycle.test.tsx` | Deleting a project and a workspace with counts and the typed name, a refusal, cancelling, notices by state and role; preparing, downloading and expiring exports, in the browser and in the desktop app |
 | `src/lib/export.test.ts`, `src/features/reader/geometry.test.ts` | Export formats and escaping, the counter-evidence section of the answer export; span geometry |
 | `backend/tests/integration/test_workspace_api.py` | The API additions of §7 against PostgreSQL |
 | `backend/tests/unit/domain/test_comparability.py` | The comparability rules |

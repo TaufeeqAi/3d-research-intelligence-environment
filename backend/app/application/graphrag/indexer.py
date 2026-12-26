@@ -28,6 +28,7 @@ from typing import Any
 from uuid import UUID
 
 from app.application.access import Clock, utc_now
+from app.application.observation import SILENT, Observer, Step
 from app.application.ports import (
     CommunityReporter,
     OutboxMessage,
@@ -35,6 +36,7 @@ from app.application.ports import (
     UnitOfWork,
     UnitOfWorkFactory,
 )
+from app.domain.ai.budget import TokenBudget
 from app.domain.common.errors import ConflictError, DomainError
 from app.domain.common.ids import new_id
 from app.domain.graph.models import GraphEdge, GraphNode
@@ -103,7 +105,7 @@ class _Planned:
 
 @dataclass(slots=True)
 class _Usage:
-    budget: int
+    budget: TokenBudget
     input_tokens: int = 0
     output_tokens: int = 0
     cost: Decimal | None = None
@@ -122,14 +124,16 @@ class _Usage:
 
     @property
     def spent(self) -> int:
-        return self.input_tokens + self.output_tokens
+        # The budget also counts what failed calls cost, which no outcome reports.
+        return max(self.input_tokens + self.output_tokens, self.budget.spent)
 
     def as_json(self) -> dict[str, Any]:
         return {
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
             "cost_estimate_usd": str(self.cost) if self.cost is not None else None,
-            "token_budget": self.budget,
+            "token_budget": self.budget.limit,
+            "tokens_spent": self.spent,
             "model_reports": self.model_reports,
             "extractive_reports": self.extractive_reports,
             "reused_reports": self.reused_reports,
@@ -147,6 +151,7 @@ class GraphRagIndexer:
         settings: GraphRagSettings | None = None,
         clock: Clock = utc_now,
         models: TaskModels | None = None,
+        observer: Observer = SILENT,
     ) -> None:
         """``reporter`` is the deployment's own; ``models``, when given, chooses per workspace
         instead (ADR-027)."""
@@ -155,6 +160,7 @@ class GraphRagIndexer:
         self._settings = settings or GraphRagSettings()
         self._clock = clock
         self._models = models
+        self._observer = observer
 
     def for_workspace(self, tenant_id: UUID, workspace_id: UUID) -> GraphRagIndexer:
         """This indexer with the report writer the workspace chose."""
@@ -165,6 +171,7 @@ class GraphRagIndexer:
             reporter=self._models.reporter(tenant_id, workspace_id),
             settings=self._settings,
             clock=self._clock,
+            observer=self._observer,
         )
 
     @property
@@ -306,6 +313,32 @@ class GraphRagIndexer:
             index = uow.graphrag.update_index(index.started(projection.id, self._clock()))
             current = uow.graphrag.current_index(workspace_id)
 
+        with self._observer.step(
+            Step.COMMUNITY_BUILD, tenant_id=str(tenant_id), workspace_id=str(workspace_id),
+            index_id=str(index.id),
+        ) as record:  # fmt: skip
+            built = self._attempt(
+                tenant_id, workspace_id, index, current, nodes, edges, force, actor
+            )
+            failure = (built.error or {}).get("failure_class")
+            record.note(
+                outcome=built.status.value,
+                failure_class=str(failure) if failure is not None else None,
+            )
+            return built
+
+    def _attempt(
+        self,
+        tenant_id: UUID,
+        workspace_id: UUID,
+        index: GraphRagIndex,
+        current: GraphRagIndex | None,
+        nodes: Sequence[GraphNode],
+        edges: Sequence[GraphEdge],
+        force: bool,
+        actor: Principal | None,
+    ) -> GraphRagIndex:
+        """The build in its final state, failed when it could not be finished."""
         try:
             return self._run(tenant_id, workspace_id, index, current, nodes, edges, force, actor)
         except Exception as error:
@@ -381,7 +414,7 @@ class GraphRagIndexer:
 
         planned = self._plan(graph, configuration)
         evidence = self._evidence(tenant_id, workspace_id, planned) if self._reporter else {}
-        usage = _Usage(self._settings.report_token_budget)
+        usage = _Usage(TokenBudget(self._settings.report_token_budget, "the theme reports"))
         communities, members = self._rows(index, planned, evidence, usage)
         counts = {
             "nodes": len(graph.nodes),
@@ -548,10 +581,12 @@ class GraphRagIndexer:
             return fallback
         assert self._reporter is not None  # noqa: S101 - _model_refused checks it
         try:
-            outcome = self._reporter.report(item.community, evidence, max_findings=max_findings)
+            outcome = self._reporter.report(
+                item.community, evidence, max_findings=max_findings, budget=usage.budget
+            )
         except IngestionFailure as failure:
             logger.warning(
-                "graphrag.report_failed failure=%s level=%s",
+                "graphrag.report_failed failure_class=%s community_level=%s",
                 failure.failure_class.value,
                 item.level,
             )
@@ -587,6 +622,6 @@ class GraphRagIndexer:
             for span in link.evidence_span_ids[:2]
         )
         estimate = int(size / _CHARS_PER_TOKEN) + 2_000
-        if usage.spent + estimate > usage.budget:
+        if usage.spent + estimate > usage.budget.limit:
             return "token_budget"
         return None

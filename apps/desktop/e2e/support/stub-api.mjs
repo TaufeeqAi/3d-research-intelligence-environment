@@ -173,6 +173,7 @@ export async function startStubApi({ port = 0, host = "127.0.0.1", log = () => {
       },
     ],
     ["GET", workspacePath("/projects"), () => [200, data.projects()]],
+    ["GET", workspacePath("/deletions"), () => [200, data.deletions()]],
     ["GET", workspacePath(`/projects/${data.P}/papers`), () => [200, data.projectPapers()]],
     [
       "GET",

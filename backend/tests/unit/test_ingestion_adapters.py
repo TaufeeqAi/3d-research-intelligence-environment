@@ -25,6 +25,7 @@ from app.infrastructure.extraction.claude import (
 from app.infrastructure.parsing.pdf import PdfLayoutParser
 from app.infrastructure.parsing.sandbox import SandboxedPdfParser, remove_tree
 from app.infrastructure.storage import FilesystemBlobStore, TenantScopedStore, check_key
+from tests.support.budget import ample
 from tests.support.claude import fake_client as _client
 from tests.support.claude import fake_message as _message
 from tests.support.pdf import sample_paper
@@ -133,18 +134,20 @@ def test_the_support_verifier_never_turns_a_missing_verdict_into_a_pass() -> Non
         {"verdicts": [{"key": "a", "verdict": "supported", "reason": "says so"}]}
     )
     client = _client([_message(parsed)])
-    result = ClaudeSupportVerifier(client).check([_question("a"), _question("b")])
+    result = ClaudeSupportVerifier(client).check([_question("a"), _question("b")], budget=ample())
     assert [(v.key, v.supported) for v in result] == [("a", True), ("b", False)]
 
 
 def test_a_truncated_support_answer_fails_every_item() -> None:
     client = _client([_message(None, stop_reason="max_tokens")])
-    result = ClaudeSupportVerifier(client).check([_question("a")])
+    result = ClaudeSupportVerifier(client).check([_question("a")], budget=ample())
     assert [v.verdict for v in result] == ["not_supported"]
 
 
 def test_support_questions_are_sent_in_batches() -> None:
     empty = claude._Verdicts.model_validate({"verdicts": []})
     client = _client([_message(empty), _message(empty)])
-    ClaudeSupportVerifier(client, batch_size=2).check([_question(str(i)) for i in range(3)])
+    ClaudeSupportVerifier(client, batch_size=2).check(
+        [_question(str(i)) for i in range(3)], budget=ample()
+    )
     assert len(client.messages.calls) == 2

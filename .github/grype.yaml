@@ -1,0 +1,6 @@
+# Settings of the container scan in CI (SEC-SC-2). Fails on high and critical findings that have
+# a fix; the full list, fixable or not, is kept with every run as an artifact.
+#
+# An accepted finding goes under `ignore` with the advisory, the reason it does not apply here,
+# and the date to look at it again. Never ignore by package alone.
+ignore: []

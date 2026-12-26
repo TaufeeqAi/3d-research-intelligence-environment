@@ -73,8 +73,11 @@ export interface DesktopBridge {
   /** Stores the server and restarts the app; resolves only if the restart does not happen. */
   serverSet(origin: string): Promise<void>;
   serverClear(): Promise<void>;
-  /** A second call, or authSignOut, cancels a sign-in still waiting for the browser. */
-  authSignIn(): Promise<SignInResult>;
+  /**
+   * A second call, or authSignOut, cancels a sign-in still waiting for the browser. `again`: the
+   * provider must ask who the person is, also when the browser is still signed in there.
+   */
+  authSignIn(again: boolean): Promise<SignInResult>;
   authAccessToken(): Promise<string | null>;
   authSignOut(): Promise<void>;
   importPickPdfs(): Promise<PickedFile[]>;

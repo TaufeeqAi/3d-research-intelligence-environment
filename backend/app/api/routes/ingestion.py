@@ -6,17 +6,23 @@ from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
 from app.api import schemas
 from app.api.dependencies import IngestionDep, PrincipalDep, SettingsDep
 from app.api.errors import ERROR_RESPONSES, UPLOAD_ERROR_RESPONSES
+from app.api.guard import GuardedRoute
+from app.api.json_limits import MAX_OFFSET, Storable, unstorable
 from app.application.ingestion.service import UploadPaper
+from app.core.metrics import count_refused
 from app.domain.common.errors import PayloadTooLargeError
 from app.domain.ingestion.models import IngestionJob
 from app.domain.vocabulary import IngestionState, PaperIdentifierScheme, VersionKind
 
 router = APIRouter(
-    prefix="/workspaces/{workspace_id}", tags=["ingestion"], responses=ERROR_RESPONSES
+    route_class=GuardedRoute,
+    prefix="/workspaces/{workspace_id}",
+    tags=["ingestion"],
+    responses=ERROR_RESPONSES,
 )
 
 Limit = Annotated[int, Query(ge=1, le=200)]
-Offset = Annotated[int, Query(ge=0)]
+Offset = Annotated[int, Query(ge=0, le=MAX_OFFSET)]
 _CHUNK = 1024 * 1024
 
 
@@ -31,6 +37,7 @@ def _read_limited(upload: UploadFile, limit: int) -> bytes:
     while chunk := upload.file.read(_CHUNK):
         size += len(chunk)
         if size > limit:
+            count_refused("body_too_large")
             raise PayloadTooLargeError(f"the file is larger than the limit of {limit} bytes")
         chunks.append(chunk)
     return b"".join(chunks)
@@ -39,6 +46,9 @@ def _read_limited(upload: UploadFile, limit: int) -> bytes:
 @router.post(
     "/uploads",
     operation_id="uploadPaper",
+    # One file and the fields below. Without this, a body of a thousand small files would make
+    # a thousand temporary ones.
+    form_limits={"max_files": 1, "max_fields": 10, "max_part_size": 16 * 1024},
     status_code=status.HTTP_201_CREATED,
     responses={
         **UPLOAD_ERROR_RESPONSES,
@@ -52,12 +62,12 @@ def upload_paper(
     principal: PrincipalDep,
     ingestion: IngestionDep,
     settings: SettingsDep,
-    title: Annotated[str | None, Form(max_length=500)] = None,
-    version_label: Annotated[str, Form(min_length=1, max_length=200)] = "v1",
+    title: Annotated[str | None, Form(max_length=500), Storable] = None,
+    version_label: Annotated[str, Form(min_length=1, max_length=200), Storable] = "v1",
     version_kind: Annotated[VersionKind, Form()] = VersionKind.UNKNOWN,
-    doi: Annotated[str | None, Form(max_length=300)] = None,
-    arxiv_id: Annotated[str | None, Form(max_length=100)] = None,
-    origin_url: Annotated[str | None, Form(max_length=2000)] = None,
+    doi: Annotated[str | None, Form(max_length=300), Storable] = None,
+    arxiv_id: Annotated[str | None, Form(max_length=100), Storable] = None,
+    origin_url: Annotated[str | None, Form(max_length=2000), Storable] = None,
 ) -> schemas.Upload:
     """Store a PDF and queue it for ingestion.
 
@@ -76,7 +86,7 @@ def upload_paper(
         workspace_id,
         UploadPaper(
             data=data,
-            filename=file.filename,
+            filename=None if unstorable(file.filename or "") else file.filename,
             title=title,
             identifiers=identifiers,
             version_label=version_label,

@@ -7,12 +7,14 @@ from typing import Annotated, Any
 from uuid import UUID
 
 import structlog
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import StreamingResponse
 
 from app.api import schemas
 from app.api.dependencies import IndexingDep, PrincipalDep, ResearchDep, RetrievalDep
 from app.api.errors import ERROR_RESPONSES, SEARCH_ERROR_RESPONSES, problem_of
+from app.api.guard import GuardedRoute, RunningWork, running_work
+from app.api.json_limits import MAX_OFFSET
 from app.application.retrieval.service import SearchOutcome
 from app.domain.common.errors import DomainError
 from app.domain.retrieval.records import RunRecord
@@ -22,10 +24,12 @@ logger = structlog.get_logger(__name__)
 # A comment line sent while a stage runs long, so that proxies keep the stream open.
 HEARTBEAT_SECONDS = 15.0
 
-router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["research"])
+RunningWorkDep = Annotated[RunningWork, Depends(running_work)]
+
+router = APIRouter(route_class=GuardedRoute, prefix="/workspaces/{workspace_id}", tags=["research"])
 
 Limit = Annotated[int, Query(ge=1, le=200)]
-Offset = Annotated[int, Query(ge=0)]
+Offset = Annotated[int, Query(ge=0, le=MAX_OFFSET)]
 
 
 def _search_out(outcome: SearchOutcome) -> schemas.SearchResponse:
@@ -185,6 +189,7 @@ def ask_research_question_streamed(
     body: schemas.AskRequest,
     principal: PrincipalDep,
     research: ResearchDep,
+    place: RunningWorkDep,
 ) -> StreamingResponse:
     """Answer a question as askResearchQuestion does, reporting each stage as it finishes.
 
@@ -222,11 +227,19 @@ def ask_research_question_streamed(
             events.put(_event("error", problem.model_dump()))
         finally:
             events.put(None)
+            release()
 
     # The run outlives the request if the client disconnects; it carries the request's
-    # logging context with it.
+    # logging context with it, and the place it was given. If the place ended with the request,
+    # somebody who hangs up at once could start any number of runs.
     context = contextvars.copy_context()
-    threading.Thread(target=context.run, args=(work,), daemon=True).start()
+    thread = threading.Thread(target=context.run, args=(work,), daemon=True)
+    release = place.take_over()
+    try:
+        thread.start()
+    except BaseException:
+        release()
+        raise
 
     def stream() -> Iterator[str]:
         while True:

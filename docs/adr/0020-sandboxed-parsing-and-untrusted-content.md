@@ -66,10 +66,10 @@ Introduced with the first parser in M3. Changing parsers keeps the same sandbox 
 
 ## Validation criteria
 
-- [ ] A test proves the parser sandbox cannot open network connections.
-- [ ] Resource-bomb fixtures (huge page counts, decompression bombs, deeply nested objects) fail within limits without affecting other jobs.
-- [ ] A prompt-injection test set of crafted PDFs does not change extraction outputs beyond the injected document's own items, does not trigger tool calls, and does not leak other documents' content.
-- [ ] Document text containing HTML or script renders inert in the UI (frontend test).
+- [x] A test proves the parser sandbox cannot open network connections.
+- [x] Resource-bomb fixtures (huge page counts, decompression bombs, deeply nested objects) fail within limits without affecting other jobs.
+- [x] A prompt-injection test set of crafted PDFs does not change extraction outputs beyond the injected document's own items, does not trigger tool calls, and does not leak other documents' content.
+- [x] Document text containing HTML or script renders inert in the UI (frontend test).
 
 ## Reconsider when
 
@@ -79,3 +79,4 @@ Only to strengthen the controls (for example, moving to microVM isolation if con
 
 - [Security and Data Governance](../security/security-and-data-governance.md)
 - ADR-010, ADR-011, ADR-017
+- [ADR-036](0036-kernel-isolation-for-the-parser-and-one-gate-for-model-calls.md), which strengthens this decision, and [Untrusted content](../security/untrusted-content.md), which describes the result

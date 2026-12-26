@@ -56,12 +56,24 @@ export type SessionStatus = "pending" | "signed-in" | "signed-out";
 /** Why the last session ended, shown on the sign-in page. */
 export type SessionEnd =
   | { reason: "expired" }
+  /** The server ended it: signed out everywhere, by the person or an administrator (ADR-035). */
+  | { reason: "ended_by_server" }
+  /** The person signed out everywhere from here. */
+  | { reason: "signed_out_everywhere" }
   /** Signed in at the provider, but the API knows no active user with that identity. */
   | { reason: "not_registered"; account: string | null }
   /** Desktop: the provider cannot be reached to renew the session, which is kept for later. */
   | { reason: "provider_unreachable" }
   /** Desktop: the OS credential store (keychain) is locked or refused; the session is kept. */
   | { reason: "credential_store_unavailable" };
+
+/**
+ * Whether the provider has to check the person again. It may still be signed in in this browser
+ * and would answer with the session the server has ended.
+ */
+export function mustProveAgain(ended: SessionEnd | null): boolean {
+  return ended?.reason === "ended_by_server" || ended?.reason === "signed_out_everywhere";
+}
 
 export interface SignInOptions {
   /** Development sign-in: the subject of a registered user. */
@@ -88,7 +100,8 @@ export interface Session {
    * browser in the desktop app; rejects with a DesktopError there).
    */
   signIn(options?: SignInOptions): Promise<void>;
-  signOut(): void;
+  /** `everywhere`: the server has just ended every session, and the sign-in page says so. */
+  signOut(everywhere?: boolean): void;
   /** The API refused the session: sign out and say so on the sign-in page (OIDC). */
   expire(): void;
   ended: SessionEnd | null;

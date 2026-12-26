@@ -8,6 +8,8 @@ from fastapi import APIRouter, Query, Response, status
 from app.api import schemas
 from app.api.dependencies import ConflictsDep, GapsDep, HypothesesDep, PrincipalDep
 from app.api.errors import ERROR_RESPONSES, SEARCH_ERROR_RESPONSES
+from app.api.guard import GuardedRoute
+from app.api.json_limits import MAX_OFFSET
 from app.application.analysis.conflicts import ConflictView, Discovery
 from app.application.analysis.hypotheses import (
     BaselineInput,
@@ -20,12 +22,14 @@ from app.domain.analysis.models import ConflictAssessment, Hypothesis, SideRef
 from app.domain.retrieval.records import RunRecord
 from app.domain.vocabulary import ConflictOrigin, ConflictStatus, ConflictType, HypothesisStatus
 
-router = APIRouter(prefix="/workspaces/{workspace_id}/projects/{project_id}")
+router = APIRouter(
+    route_class=GuardedRoute, prefix="/workspaces/{workspace_id}/projects/{project_id}"
+)
 
 Limit = Annotated[int, Query(ge=1, le=200)]
 # The hypothesis version a removal was made from; a newer one refuses it (409).
-ExpectedVersion = Annotated[int | None, Query(ge=1)]
-Offset = Annotated[int, Query(ge=0)]
+ExpectedVersion = Annotated[int | None, Query(ge=1, le=2**31 - 1)]
+Offset = Annotated[int, Query(ge=0, le=MAX_OFFSET)]
 
 
 # --------------------------------------------------------------------------- converters

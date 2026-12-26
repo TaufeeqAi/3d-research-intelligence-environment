@@ -59,9 +59,9 @@ Introduce progressively: console exporters (M1) → local Compose profile (M3–
 
 ## Validation criteria
 
-- [ ] Each SLO in the charter has a dashboard panel and an alert rule.
-- [ ] From an alert, an operator can reach the related trace and logs in under three navigation steps (runbook test).
-- [ ] An induced outbox stall raises a projection-lag alert in staging.
+- [x] Each SLO in the charter has a dashboard panel and an alert rule (`test_every_service_level_has_a_panel_and_an_alert`; the rules are tested with `promtool`).
+- [ ] From an alert, an operator can reach the related trace and logs in under three navigation steps (runbook test). M11: the trace is reached in two steps and its logs in the third, measured through Grafana's API on 24 December 2026.
+- [ ] An induced outbox stall raises a projection-lag alert in staging. M11: shown on a local machine on 24 December 2026, firing after seven minutes and ending after the repair; there is no staging yet.
 
 ## Reconsider when
 

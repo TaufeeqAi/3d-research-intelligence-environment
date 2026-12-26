@@ -25,6 +25,8 @@ from app.application.ingestion.pipeline import IngestionPipeline, PipelineSettin
 from app.application.ports import SupportVerifier, Synthesizer
 from app.application.research.service import ResearchService, ResearchSettings
 from app.application.retrieval.indexing import IndexingService
+from app.domain.ai.budget import TokenBudget
+from app.domain.common.errors import InvariantViolationError
 from app.domain.extraction.contracts import SupportQuestion, SupportVerdict, VerifierIdentity
 from app.domain.ingestion.models import IngestionFailure
 from app.domain.research.models import (
@@ -181,7 +183,12 @@ class Scripted:
         return SynthesizerIdentity("test", "scripted", "none", "1")
 
     def synthesize(
-        self, question: str, passages: Sequence[Passage], *, max_statements: int
+        self,
+        question: str,
+        passages: Sequence[Passage],
+        *,
+        max_statements: int,
+        budget: TokenBudget,
     ) -> Draft:
         return self._write(passages)
 
@@ -196,7 +203,9 @@ class Judge:
     def identity(self) -> VerifierIdentity:
         return VerifierIdentity("test:judge", "1")
 
-    def check(self, questions: Sequence[SupportQuestion]) -> list[SupportVerdict]:
+    def check(
+        self, questions: Sequence[SupportQuestion], *, budget: TokenBudget
+    ) -> list[SupportVerdict]:
         verdict = "supported" if self._supported else "not_supported"
         return [SupportVerdict(q.key, verdict, "stand-in") for q in questions]  # type: ignore[arg-type]
 
@@ -530,7 +539,13 @@ def test_a_point_that_names_a_foreign_chunk_shows_nothing(
             {"t": beta.tenant_id},
         ).scalar_one()
     scope = IndexScope(alpha.tenant_id, alpha.workspace_id)
-    index.upsert(scope, [_point(foreign, ours, "worldsim", "Tokamak plasma zebra.")])
+    wrong = _point(foreign, ours, "worldsim", "Tokamak plasma zebra.")
+    # The index refuses to replace the entry of the other tenant, so the wrong one can only be
+    # planted once that entry is gone.
+    with pytest.raises(InvariantViolationError, match="another workspace"):
+        index.upsert(scope, [wrong])
+    index.delete(IndexScope(beta.tenant_id, beta.workspace_id), [foreign])
+    index.upsert(scope, [wrong])
     query = IndexQuery(
         mode=RetrievalMode.KEYWORD,
         limit=5,

@@ -9,10 +9,22 @@ import {
   DropdownMenuTrigger,
   Kbd,
 } from "@research/ui";
-import { Check, ChevronRight, Gauge, LogOut, Menu, Monitor, Moon, Search, Sun } from "lucide-react";
-import { Fragment } from "react";
+import {
+  Check,
+  ChevronRight,
+  Gauge,
+  LogOut,
+  Menu,
+  Monitor,
+  MonitorX,
+  Moon,
+  Search,
+  Sun,
+} from "lucide-react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router";
 
+import { SignOutEverywhereDialog } from "../../features/access/SignOutEverywhere";
 import { useProjects } from "../../features/projects/hooks";
 import { useMe, useWorkspace } from "../../lib/hooks";
 import { useTheme, type ThemePreference } from "../../lib/theme";
@@ -30,6 +42,7 @@ const PROJECT_SECTION_LABEL: Record<string, string> = {
   conflicts: "Conflicts",
   gaps: "Gaps",
   hypotheses: "Hypotheses",
+  data: "Export and deletion",
 };
 
 interface Crumb {
@@ -136,56 +149,64 @@ export function ThemeMenu() {
 function UserMenu() {
   const { account, signOut } = useSession();
   const me = useMe();
+  const [everywhere, setEverywhere] = useState(false);
   const name = me.data?.display_name ?? account ?? "";
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Account: ${name}`}
-          className="inline-flex items-center gap-2 rounded-full p-0.5 outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Avatar name={name} />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
-        <div className="flex items-center gap-2.5 px-2 py-2">
-          <Avatar name={name} className="size-8" />
-          <div className="min-w-0">
-            <p className="m-0 truncate text-sm font-medium text-fg">{name}</p>
-            {account ? <p className="m-0 truncate text-xs text-fg-subtle">{account}</p> : null}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Account: ${name}`}
+            className="inline-flex items-center gap-2 rounded-full p-0.5 outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Avatar name={name} />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          <div className="flex items-center gap-2.5 px-2 py-2">
+            <Avatar name={name} className="size-8" />
+            <div className="min-w-0">
+              <p className="m-0 truncate text-sm font-medium text-fg">{name}</p>
+              {account ? <p className="m-0 truncate text-xs text-fg-subtle">{account}</p> : null}
+            </div>
           </div>
-        </div>
-        {me.data?.roles.length ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Organizations</DropdownMenuLabel>
-            {me.data.roles.map((role) => (
-              <p
-                key={role.organization_id}
-                className="m-0 flex items-center justify-between gap-2 px-2 py-1 text-[0.8125rem] text-fg"
-              >
-                <span className="truncate">{role.organization_name}</span>
-                <span className="shrink-0 text-xs text-fg-subtle capitalize">
-                  {role.role.replaceAll("_", " ")}
-                </span>
-              </p>
-            ))}
-          </>
-        ) : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link to={paths.system()} className="no-underline hover:no-underline">
-            <Gauge />
-            System status
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem destructive onSelect={signOut}>
-          <LogOut />
-          Sign out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {me.data?.roles.length ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Organizations</DropdownMenuLabel>
+              {me.data.roles.map((role) => (
+                <p
+                  key={role.organization_id}
+                  className="m-0 flex items-center justify-between gap-2 px-2 py-1 text-[0.8125rem] text-fg"
+                >
+                  <span className="truncate">{role.organization_name}</span>
+                  <span className="shrink-0 text-xs text-fg-subtle capitalize">
+                    {role.role.replaceAll("_", " ")}
+                  </span>
+                </p>
+              ))}
+            </>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link to={paths.system()} className="no-underline hover:no-underline">
+              <Gauge />
+              System status
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem destructive onSelect={() => signOut()}>
+            <LogOut />
+            Sign out
+          </DropdownMenuItem>
+          <DropdownMenuItem destructive onSelect={() => setEverywhere(true)}>
+            <MonitorX />
+            Sign out everywhere…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <SignOutEverywhereDialog open={everywhere} onOpenChange={setEverywhere} />
+    </>
   );
 }
 

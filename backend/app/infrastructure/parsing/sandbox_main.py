@@ -1,116 +1,130 @@
 """Entry point of the parser sandbox process (ADR-020). Not imported by the application.
 
-    python -s -m app.infrastructure.parsing.sandbox_main <task> <input file> <output directory>
+    python -P -s -B -m app.infrastructure.parsing.sandbox_main <task> <input file> <output dir>
 
-Before it reads the input, the process makes itself unable to do anything but parse:
-
-* an audit hook refuses network connections, name lookups, and starting other programs, for
-  the rest of the process (audit hooks cannot be removed);
-* on Linux and macOS, resource limits cap memory, CPU time, file size and open files.
+The process loads the parser and reads the input, then gives up everything else
+(:mod:`app.infrastructure.parsing.confinement`), and only then looks at what it has read.
 
 It writes ``document.json.gz`` and ``result.json`` to the output directory. ``result.json``
-holds ``{"status": "ok" | "invalid_input" | "parser_error", "message": ...}``.
+holds ``{"status": ..., "message": ..., "isolation": [...]}`` with one of the statuses ``ok``,
+``invalid_input``, ``parser_error`` and ``not_isolated``. The parent treats both files as
+written by an attacker, because after a successful attack on the parser they are.
 
-Tasks: ``parse`` (the parser), ``network_probe`` (tries to connect; used by the test that proves
-the sandbox has no network).
+Tasks: ``parse`` (the parser), ``isolation`` (reports which layers of isolation this machine has)
+and ``network_probe`` (tries to connect; used by the test that proves there is no network).
 """
 
+import importlib
 import json
 import os
 import sys
+import sysconfig
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
 
-_BLOCKED_EVENTS = (
-    "socket.connect",
-    "socket.bind",
-    "socket.getaddrinfo",
-    "socket.gethostbyname",
-    "socket.sendto",
-    "subprocess.Popen",
-    "os.system",
-    "os.exec",
-    "os.posix_spawn",
-    "os.spawn",
-    "os.fork",
-    "ctypes.dlopen",
+type Outcome = tuple[str, str | None]
+type Task = Callable[[bytes, Path, Mapping[str, str]], Outcome]
+
+# Loaded lazily by the parser or the interpreter, from places that are out of reach later.
+_NEEDED_LATER = (
+    "pdfminer.cmapdb",
+    "encodings.idna",
+    "traceback",
+    "socket",
+    "app.domain.vocabulary",
 )
 
 
-def _deny(event: str, _: tuple[Any, ...]) -> None:
-    if event.startswith(_BLOCKED_EVENTS):
-        raise PermissionError(f"sandbox: {event} is not allowed")
-
-
-def _limit_resources() -> None:
-    if (
-        sys.platform == "win32"
-    ):  # pragma: no cover - no rlimits on Windows; the parent enforces time
-        return
-    import resource
-
-    memory = int(os.environ.get("SANDBOX_MEMORY_BYTES", str(1536 * 1024 * 1024)))
-    cpu = int(os.environ.get("SANDBOX_CPU_SECONDS", "120"))
-    output = int(os.environ.get("SANDBOX_OUTPUT_BYTES", str(256 * 1024 * 1024)))
-    resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
-    resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
-    resource.setrlimit(resource.RLIMIT_FSIZE, (output, output))
-    resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-
-
-def _write_result(output: Path, status: str, message: str | None = None) -> None:
-    (output / "result.json").write_text(json.dumps({"status": status, "message": message}))
-
-
-def main(argv: list[str]) -> int:
-    task, input_path, output_dir = argv
-    output = Path(output_dir)
-    # Imported before the hook so that loading the parser's own modules is not affected.
+def _parse(data: bytes, output: Path, settings: Mapping[str, str]) -> Outcome:
     from app.domain.ingestion.models import IngestionFailure
     from app.domain.vocabulary import FailureClass
     from app.infrastructure.parsing.pdf import ParserLimits, PdfLayoutParser
 
-    _limit_resources()
-    sys.addaudithook(_deny)
-
-    if task == "network_probe":
-        import socket
-
-        try:
-            socket.create_connection(("127.0.0.1", 9), timeout=1)
-        except PermissionError as error:
-            _write_result(output, "blocked", str(error))
-            return 0
-        except OSError as error:
-            _write_result(output, "connection_failed", str(error))
-            return 0
-        _write_result(output, "connected")
-        return 0
-
-    if task != "parse":
-        _write_result(output, "parser_error", f"unknown task {task}")
-        return 2
-    limits = ParserLimits(max_pages=int(os.environ.get("SANDBOX_MAX_PAGES", "300")))
-    data = Path(input_path).read_bytes()
+    limits = ParserLimits(max_pages=int(settings["SANDBOX_MAX_PAGES"]))
     try:
         document = PdfLayoutParser(limits).parse(data)
     except IngestionFailure as failure:
-        status = (
-            "invalid_input"
-            if failure.failure_class is FailureClass.INVALID_INPUT
-            else "parser_error"
-        )
-        _write_result(output, status, str(failure))
-        return 0
-    except MemoryError:
-        _write_result(output, "parser_error", "the parser ran out of memory")
-        return 0
+        invalid = failure.failure_class is FailureClass.INVALID_INPUT
+        return ("invalid_input" if invalid else "parser_error"), str(failure)
     except RecursionError:
-        _write_result(output, "invalid_input", "the PDF is nested too deeply")
-        return 0
+        return "invalid_input", "the PDF is nested too deeply"
     (output / "document.json.gz").write_bytes(document.encode())
-    _write_result(output, "ok")
+    return "ok", None
+
+
+def _network_probe(data: bytes, output: Path, settings: Mapping[str, str]) -> Outcome:
+    import socket
+
+    try:
+        socket.create_connection(("127.0.0.1", 9), timeout=1)
+    except PermissionError as error:
+        return "blocked", str(error)
+    except OSError as error:
+        return "connection_failed", str(error)
+    return "connected", None
+
+
+def _isolation(data: bytes, output: Path, settings: Mapping[str, str]) -> Outcome:
+    return "ok", None
+
+
+TASKS: Mapping[str, Task] = {
+    "parse": _parse,
+    "isolation": _isolation,
+    "network_probe": _network_probe,
+}
+
+
+def _readable() -> list[Path]:
+    """Python's own library, and the character tables of the PDF library."""
+    import pdfminer
+
+    library = {Path(sysconfig.get_path(name)) for name in ("stdlib", "platstdlib")}
+    if sys.platform == "win32":
+        library.add(Path(sys.base_prefix) / "DLLs")
+    return [*sorted(library), Path(pdfminer.__file__).parent / "cmap"]
+
+
+def _write_result(output: Path, outcome: Outcome, isolation: frozenset[str]) -> None:
+    status, message = outcome
+    result = {"status": status, "message": message, "isolation": sorted(isolation)}
+    (output / "result.json").write_text(json.dumps(result), encoding="utf-8")
+
+
+def main(argv: list[str], tasks: Mapping[str, Task] = TASKS, *, audit: bool = True) -> int:
+    task, input_path, output_dir = argv
+    output = Path(output_dir).resolve()
+    settings = dict(os.environ)
+    isolation: frozenset[str] = frozenset()
+    try:
+        from app.infrastructure.parsing.confinement import Limits, NotIsolatedError, confine
+
+        importlib.import_module("app.infrastructure.parsing.pdf")
+        for module in _NEEDED_LATER:
+            importlib.import_module(module)
+        data = Path(input_path).read_bytes()
+        try:
+            isolation = confine(
+                limits=Limits(
+                    memory_bytes=int(settings["SANDBOX_MEMORY_BYTES"]),
+                    cpu_seconds=int(settings["SANDBOX_CPU_SECONDS"]),
+                    file_bytes=int(settings["SANDBOX_OUTPUT_BYTES"]),
+                ),
+                readable=_readable(),
+                writable=output,
+                require_kernel=settings.get("SANDBOX_REQUIRE_KERNEL") == "1",
+                audit=audit,
+            )
+        except (NotIsolatedError, OSError, ValueError) as error:
+            _write_result(output, ("not_isolated", str(error)), isolation)
+            return 1
+        outcome = tasks[task](data, output, settings)
+    except MemoryError:
+        outcome = ("parser_error", "the parser ran out of memory")
+    except Exception as error:
+        # The message of an unforeseen error can hold text of the document; its type cannot.
+        outcome = ("parser_error", f"the parser failed ({type(error).__name__})")
+    _write_result(output, outcome, isolation)
     return 0
 
 

@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import {
+  mustProveAgain,
   safeNext,
   SessionContext,
   type Session,
@@ -19,7 +20,14 @@ import {
   type SessionStatus,
   type SignInOptions,
 } from "../session";
-import { bearerClient, NotRegisteredError, primeMe, probeMe, RequestAuth } from "./common";
+import {
+  bearerClient,
+  NotRegisteredError,
+  primeMe,
+  probeMe,
+  RequestAuth,
+  SessionEndedError,
+} from "./common";
 import { createUserManager } from "./oidcBrowser";
 
 interface State {
@@ -125,12 +133,16 @@ export function BrowserOidcSessionProvider({
     return refreshing.current;
   }, [manager]);
 
-  const expire = useCallback(() => {
-    if (!userRef.current) return;
-    settled.current = true;
-    void manager.removeUser();
-    apply(null, { reason: "expired" });
-  }, [apply, manager]);
+  const end = useCallback(
+    (endedByServer: boolean) => {
+      if (!userRef.current) return;
+      settled.current = true;
+      void manager.removeUser();
+      apply(null, { reason: endedByServer ? "ended_by_server" : "expired" });
+    },
+    [apply, manager],
+  );
+  const expire = useCallback(() => end(false), [end]);
   const expireRef = useRef(expire);
   useLayoutEffect(() => {
     expireRef.current = expire;
@@ -210,36 +222,43 @@ export function BrowserOidcSessionProvider({
   }, [refresh]);
 
   const [auth] = useState(() => new RequestAuth());
-  useLayoutEffect(() => auth.use(accessToken, expire), [accessToken, auth, expire]);
+  useLayoutEffect(() => auth.use(accessToken, end), [accessToken, auth, end]);
   const api = useMemo(() => bearerClient(baseUrl, fetch, auth), [auth, baseUrl, fetch]);
 
+  const again = mustProveAgain(state.ended);
   const signIn = useCallback(
     async ({ next }: SignInOptions = {}) => {
-      await manager.signinRedirect({ state: { next: safeNext(next) } });
+      await manager.signinRedirect({
+        state: { next: safeNext(next) },
+        ...(again ? { prompt: "login" } : {}),
+      });
     },
-    [manager],
+    [again, manager],
   );
 
-  const signOut = useCallback(() => {
-    const user = userRef.current;
-    settled.current = true;
-    apply(null);
-    void (async () => {
-      try {
-        const metadata = await manager.metadataService.getMetadata();
-        if (user?.refresh_token && metadata.revocation_endpoint) {
-          await manager.revokeTokens(["refresh_token"]);
+  const signOut = useCallback(
+    (everywhere = false) => {
+      const user = userRef.current;
+      settled.current = true;
+      apply(null, everywhere ? { reason: "signed_out_everywhere" } : null);
+      void (async () => {
+        try {
+          const metadata = await manager.metadataService.getMetadata();
+          if (user?.refresh_token && metadata.revocation_endpoint) {
+            await manager.revokeTokens(["refresh_token"]);
+          }
+          await manager.removeUser();
+          if (metadata.end_session_endpoint) {
+            await manager.signoutRedirect({ id_token_hint: user?.id_token });
+          }
+        } catch {
+          // The local session is over either way.
+          await manager.removeUser().catch(() => undefined);
         }
-        await manager.removeUser();
-        if (metadata.end_session_endpoint) {
-          await manager.signoutRedirect({ id_token_hint: user?.id_token });
-        }
-      } catch {
-        // The local session is over either way.
-        await manager.removeUser().catch(() => undefined);
-      }
-    })();
-  }, [apply, manager]);
+      })();
+    },
+    [apply, manager],
+  );
 
   const completeSignIn = useCallback(() => {
     // Once per page: React may run the callback page's effect twice.
@@ -264,6 +283,11 @@ export function BrowserOidcSessionProvider({
           if (error instanceof NotRegisteredError) {
             await manager.removeUser().catch(() => undefined);
             apply(null, { reason: "not_registered", account: error.account });
+            throw error;
+          }
+          if (error instanceof SessionEndedError) {
+            await manager.removeUser().catch(() => undefined);
+            apply(null, { reason: "ended_by_server" });
             throw error;
           }
           // Only a 401 ends a session. The API could not check the token just now (it

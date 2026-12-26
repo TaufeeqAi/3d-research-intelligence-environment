@@ -146,7 +146,7 @@ export function PaperPage() {
           ) : null}
           <nav
             aria-label="Paper sections"
-            className="-mt-2 flex gap-1 overflow-x-auto border-b border-border"
+            className="-mt-2 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border"
           >
             {PAPER_TABS.map((t) => {
               const current = t.id === tab;

@@ -1,14 +1,21 @@
-"""Liveness and readiness endpoints."""
+"""Liveness and readiness endpoints.
+
+Both must answer while everything else is stuck. During an outage the thread pool that runs the
+other endpoints can fill up with requests waiting for a dependency, so neither endpoint uses it:
+liveness runs on the event loop and readiness on threads of its own.
+"""
 
 from typing import Literal
 
-from fastapi import APIRouter, Response, status
+import anyio.to_thread
+from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field
 
 from app import __version__
-from app.api.dependencies import ReadinessDep, SettingsDep
+from app.api.dependencies import get_app_settings, get_readiness_service
+from app.api.guard import GuardedRoute
 
-router = APIRouter(prefix="/health", tags=["system"])
+router = APIRouter(route_class=GuardedRoute, prefix="/health", tags=["system"])
 
 
 class HealthResponse(BaseModel):
@@ -26,7 +33,8 @@ class ReadinessResponse(BaseModel):
 
 
 @router.get("", operation_id="getHealth", summary="Liveness: the process is running")
-def get_health(settings: SettingsDep) -> HealthResponse:
+async def get_health(request: Request) -> HealthResponse:
+    settings = get_app_settings(request)
     return HealthResponse(
         service=settings.service_name,
         version=__version__,
@@ -40,8 +48,11 @@ def get_health(settings: SettingsDep) -> HealthResponse:
     summary="Readiness: dependencies needed to serve requests are reachable",
     responses={status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ReadinessResponse}},
 )
-def get_readiness(readiness: ReadinessDep, response: Response) -> ReadinessResponse:
-    report = readiness.run()
+async def get_readiness(request: Request, response: Response) -> ReadinessResponse:
+    readiness = get_readiness_service(request)
+    report = await anyio.to_thread.run_sync(
+        readiness.run, limiter=anyio.CapacityLimiter(1), abandon_on_cancel=True
+    )
     if not report.ready:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return ReadinessResponse(

@@ -3,7 +3,7 @@ and the resolution of an evidence span back to the exact place it came from (loc
 R1-R4 of the Evidence Policy)."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from app.application.access import open_workspace
@@ -11,9 +11,12 @@ from app.application.ports import BlobStore, UnitOfWork, UnitOfWorkFactory
 from app.domain.common.errors import InvariantViolationError, NotFoundError
 from app.domain.documents.locate import (
     RuleOutcome,
+    SpanNotice,
     check_geometry,
     check_table_locator,
     check_text_locator,
+    with_notes,
+    with_page_notes,
 )
 from app.domain.documents.models import DocumentFigure, DocumentSection, DocumentTable
 from app.domain.documents.parsed import ParsedDocument, sha256_hex
@@ -41,6 +44,8 @@ class SpanResolution:
     # One outcome per rule that could be checked. A rule that needs data the deployment does
     # not have (a parse without stored output) is reported as not checked, never as passed.
     rules: list[RuleOutcome]
+    # What the reader should know about the page although the span resolves.
+    notices: list[SpanNotice] = field(default_factory=list)
 
     @property
     def resolved(self) -> bool:
@@ -117,7 +122,7 @@ class DocumentService:
         rules = locator_rules(
             span, parse_run, asset, document, table, file_intact=file_intact, problem=problem
         )
-        return SpanResolution(span, parse_run, asset, rules)
+        return SpanResolution(span, parse_run, asset, rules, _notices(span, document))
 
     @staticmethod
     def _parse_run(uow: UnitOfWork, workspace_id: UUID, parse_run_id: UUID) -> ParseRun:
@@ -125,6 +130,21 @@ class DocumentService:
         if parse_run is None:
             raise NotFoundError("parse run", parse_run_id)
         return parse_run
+
+
+def _notices(span: EvidenceSpan, document: ParsedDocument | None) -> list[SpanNotice]:
+    if document is None:
+        return []
+    notices: list[SpanNotice] = []
+    if span.char_start is not None and span.char_end is not None:
+        rules = with_notes(document, span.char_start, span.char_end, ())
+    else:
+        rules = with_page_notes(document, span.page_start, ())
+    if rules:
+        notices.append(SpanNotice.TEXT_OVER_IMAGE)
+    if any(span.page_start <= hidden.page <= span.page_end for hidden in document.hidden_text):
+        notices.append(SpanNotice.HIDDEN_TEXT_ON_PAGE)
+    return notices
 
 
 def load_parse_output(

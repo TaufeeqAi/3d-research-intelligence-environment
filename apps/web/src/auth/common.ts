@@ -1,7 +1,7 @@
 import { createApiClient, type ApiClient, type Me } from "@research/api-client";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { isUnauthenticated, unwrap } from "../lib/api";
+import { ApiError, isUnauthenticated, unwrap } from "../lib/api";
 
 /** Signed in at the provider, but the API has no active user with that identity. */
 export class NotRegisteredError extends Error {
@@ -15,6 +15,26 @@ export class NotRegisteredError extends Error {
     );
     this.name = "NotRegisteredError";
     this.account = account;
+  }
+}
+
+/** Signed in at the provider with a session from before the server ended them all. */
+export class SessionEndedError extends Error {
+  constructor() {
+    super("Your sessions were ended. Sign in again.");
+    this.name = "SessionEndedError";
+  }
+}
+
+/** The code of a 401 for a session that was ended on the server (ADR-035). */
+const SESSION_ENDED = "session_ended";
+
+async function endedByServer(refusal: Response): Promise<boolean> {
+  try {
+    const problem = (await refusal.clone().json()) as { code?: unknown } | null;
+    return problem?.code === SESSION_ENDED;
+  } catch {
+    return false;
   }
 }
 
@@ -32,6 +52,9 @@ export async function probeMe(
   try {
     return await unwrap(probe.GET("/api/v1/me"));
   } catch (error) {
+    if (error instanceof ApiError && error.problem?.code === SESSION_ENDED) {
+      throw new SessionEndedError();
+    }
     if (isUnauthenticated(error)) throw new NotRegisteredError(account);
     throw error;
   }
@@ -40,8 +63,9 @@ export async function probeMe(
 /**
  * An API client that sends the session's bearer token. When the API refuses a token (401) and
  * the session can renew it, the request is sent once more with a renewed token; a second
- * refusal, or no token to retry with, is reported as a refused session. The retry goes
- * straight to fetch, so it can never loop.
+ * refusal, or no token to retry with, is reported as a refused session. A session the server
+ * has ended is not renewed: that would only give another token of the same session. The retry
+ * goes straight to fetch, so it can never loop.
  */
 export function bearerClient(
   baseUrl: string,
@@ -57,14 +81,15 @@ export function bearerClient(
     if (token) request.headers.set("Authorization", `Bearer ${token}`);
     const response = await send(request);
     if (response.status !== 401) return response;
-    const renewed = replay ? await auth.renew() : null;
+    const ended = await endedByServer(response);
+    const renewed = replay && !ended ? await auth.renew() : null;
     if (!replay || !renewed) {
-      auth.refused();
+      auth.refused(ended);
       return response;
     }
     replay.headers.set("Authorization", `Bearer ${renewed}`);
     const again = await send(replay);
-    if (again.status === 401) auth.refused();
+    if (again.status === 401) auth.refused(await endedByServer(again));
     return again;
   };
   return createApiClient({ baseUrl, fetch: withToken });
@@ -78,12 +103,12 @@ export function bearerClient(
  */
 export class RequestAuth {
   private getToken: () => Promise<string | null> = async () => null;
-  private onRefused: () => void = () => undefined;
+  private onRefused: (endedByServer: boolean) => void = () => undefined;
   private renewToken: (() => Promise<string | null>) | null = null;
 
   use(
     getToken: () => Promise<string | null>,
-    onRefused: () => void,
+    onRefused: (endedByServer: boolean) => void,
     renew: (() => Promise<string | null>) | null = null,
   ) {
     this.getToken = getToken;
@@ -92,7 +117,7 @@ export class RequestAuth {
   }
 
   readonly token = () => this.getToken();
-  readonly refused = () => this.onRefused();
+  readonly refused = (endedByServer: boolean) => this.onRefused(endedByServer);
   readonly canRenew = () => this.renewToken !== null;
   readonly renew = () => (this.renewToken ? this.renewToken() : Promise.resolve(null));
 }

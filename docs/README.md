@@ -14,7 +14,7 @@ The documents in the first table are the **M0 charter** and are in **Proposed** 
 | [Annotation Guideline](research/annotation-guideline.md) | How annotators label evidence, claims, results, conditions and questions |
 | [Metric Definitions](research/metric-definitions.md) | Exact formulas and matching rules for every quality metric |
 | [Security and Data Governance](security/security-and-data-governance.md) | Data classes, identity, tenant isolation, untrusted content, provider governance, testing plan |
-| [ADR register](adr/README.md) | Architecture decision records ADR-001 to ADR-026 |
+| [ADR register](adr/README.md) | All architecture decision records, with their status |
 
 ## Implementation guides
 
@@ -29,9 +29,25 @@ The documents in the first table are the **M0 charter** and are in **Proposed** 
 | [Web Research Workspace](architecture/web-workspace.md) | The research screens: journeys and what each screen covers, routes and state, the PDF reader and its highlights, streamed answers, the results comparison, accessibility and tests (M8) |
 | [Research Map](architecture/visualization.md) | The 3D and 2D research map: the scene read model, the galaxy, relations, timeline, semantic and evidence views and what their positions mean, how every link resolves to evidence, accessibility, rendering performance and how it was measured (M9) |
 | [Desktop Application](architecture/desktop.md) | The connected desktop app: start-up and server check, the app commands and events the web app calls, webview security, desktop sign-in, releases and updates, limits (M10) |
+| [Untrusted Content](security/untrusted-content.md) | What hostile files and model replies can try, what stops it, how it is tested and what remains (M11) |
+| [Data Lifecycle](architecture/data-lifecycle.md) | Deleting projects, workspaces and tenants with a grace period, how a deletion runs and proves that nothing is left, exports, retention periods, adding a table (M11) |
+| [Threat Model](security/threat-model.md) | Assets, trust boundaries, every threat with its control, the test that proves the control and what risk remains (M11) |
+| [API Tokens](development/api-tokens.md) | How scripts and programs use the API: making a token, what it may do, rotation and revocation (M11) |
 | [Local Development Setup](development/local-setup.md) | Prerequisites, first run, everyday commands, how the pieces connect, troubleshooting |
 | [Backend README](../backend/README.md) | Backend layout, commands, configuration, sign-in, database roles |
 | [Desktop README](../apps/desktop/README.md) | Desktop shell commands, security model, icons |
+
+## Operations
+
+| Document | Purpose |
+|---|---|
+| [Observability](operations/observability.md) | Metrics, traces and logs, what they may never contain, dashboards and alerts, running the monitoring stack |
+| [Service Levels](operations/service-levels.md) | The targets, how each one is measured and what happens when it is missed |
+| [Runbooks](operations/runbooks/README.md) | One page for each alert and for the incidents no alert can see |
+| [Incident Response](operations/incident-response.md) | Who does what in a serious case |
+| [Edge Security](operations/edge-security.md) | What a deployment puts in front of the API: reverse proxy, TLS, trusted proxies, and how the request limits are set and tuned |
+| [Backup and Restore](operations/backup-and-restore.md) | Making encrypted backups, watching them, restoring step by step, the restore drill |
+| [Failure Modes](operations/failure-modes.md) | What people see and what recovers by itself when a service, a provider or a worker fails |
 
 ## Conventions
 

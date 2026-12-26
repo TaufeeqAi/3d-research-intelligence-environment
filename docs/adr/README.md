@@ -52,7 +52,7 @@ Accepted ADRs are never edited in substance. A changed decision is a new ADR tha
 
 ## Register
 
-All ADRs below are `Proposed`, dated 2026-12-08, and await approval as part of the M0 charter sign-off.
+All ADRs below are `Proposed`. ADR-001 to ADR-020 are dated 2026-12-08 and await approval as part of the M0 charter sign-off; the later ones give their date in the file.
 
 | ID | Title | Status | Reconsider when |
 |---|---|---|---|
@@ -85,6 +85,13 @@ All ADRs below are `Proposed`, dated 2026-12-08, and await approval as part of t
 | [ADR-027](0027-provider-keys-and-a-model-per-task.md) | Provider keys stored by organizations, and a model chosen per task | Proposed | A customer requires keys in their own key management service, or embeddings become selectable per workspace |
 | [ADR-028](0028-research-map-scene-read-model-and-engine.md) | A bounded scene read model and an instanced, worker-laid-out research map | Proposed | A projection exceeds 50,000 nodes, the scene request exceeds one second at p95, or 5,000 nodes miss 30 FPS on reference hardware |
 | [ADR-029](0029-desktop-connection-sign-in-and-updates.md) | Desktop server connection, OIDC sign-in and signed updates | Proposed | A customer's provider cannot register loopback redirects, offline use is required, or releases need access control |
+| [ADR-030](0030-least-privilege-and-checks-at-the-point-of-use.md) | Least privilege for the runtime role, and boundary checks at the point of use | Proposed | The API and the workers get separate credentials, or a customer needs a dedicated database |
+| [ADR-031](0031-governed-deletion-export-and-retention.md) | Delete through one audited path in the database, in steps that can be repeated | Proposed | A real deletion takes longer than a day, or legal review asks for periods or proof this design cannot give |
+| [ADR-032](0032-encrypted-backup-sets-and-restore-drill.md) | Encrypted backup sets, restore and the restore drill | Proposed | A day of lost work is not acceptable, or the measured recovery time exceeds half of the target |
+| [ADR-033](0033-self-hosted-monitoring-stack.md) | Self-hosted monitoring stack, enforced redaction and no debug capture | Proposed | The service is hosted, or running the stack takes more than half a day a month |
+| [ADR-034](0034-request-limits-and-web-protection.md) | Request limits before the work, and a web server of our own for the web app | Proposed | People who use the app normally are refused, or a tenant needs limits of its own |
+| [ADR-035](0035-api-tokens-for-programs-and-ending-sessions.md) | Personal API tokens for programs, and ending sessions on the server | Proposed | An organization runs integrations that no single person should own, or a provider sends no `auth_time` |
+| [ADR-036](0036-kernel-isolation-for-the-parser-and-one-gate-for-model-calls.md) | Kernel isolation for the parser and one gate for model calls | Proposed | Shared hosts at scale, or a task that needs a tool |
 
 Section references (§) in the table refer to the master implementation plan's "Reversible decisions" table.
 

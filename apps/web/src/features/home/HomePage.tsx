@@ -25,6 +25,7 @@ import { formatDate, formatRelative } from "../../lib/format";
 import { useMe } from "../../lib/hooks";
 import { paths } from "../../routes";
 import { useApi } from "../../session";
+import { DeletedWorkspaces } from "../data/DeletedWorkspaces";
 
 export function HomePage() {
   const api = useApi();
@@ -97,6 +98,7 @@ export function HomePage() {
         </QueryState>
       )}
       <CreateWorkspace />
+      <DeletedWorkspaces />
     </div>
   );
 }

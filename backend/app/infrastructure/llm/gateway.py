@@ -6,15 +6,14 @@ A base URL a person types is an address this server will call, so on a hosted de
 must be https and must not resolve to a private, loopback or link-local address: otherwise the
 settings page could be used to reach machines inside the network (server-side request forgery).
 Local and test deployments may allow private addresses, so a model served by Ollama on the same
-machine can be used. The check resolves the name once, when the URL is saved; it narrows the
-risk but cannot rule out a name that later resolves elsewhere.
+machine can be used. The check here gives the person a clear answer when the URL is saved; a
+name can resolve elsewhere later, so the same rule is applied again to every connection
+(``egress``).
 """
 
-import ipaddress
-import socket
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -24,10 +23,16 @@ import openai
 from app.application.ports import ModelEndpoint, ModelInfo
 from app.domain.ai.models import PROVIDERS, ApiStyle, ProviderCheckFailed, ProviderId, ProviderSpec
 from app.domain.common.errors import InvalidInputError
+from app.infrastructure.llm.egress import (
+    EndpointRefused,
+    Resolver,
+    endpoint_client,
+    is_public,
+    resolve,
+)
 
 type AnthropicClients = Callable[[str | None, float], anthropic.Anthropic]
 type OpenAIClients = Callable[[str, str | None, float], openai.OpenAI]
-type Resolver = Callable[[str, int], Iterable[str]]
 
 _CACHE_SECONDS = 600.0
 # Placeholder for endpoints that take no key; the SDK insists on a value.
@@ -36,23 +41,6 @@ NO_KEY = "not-needed"
 
 def _anthropic_client(api_key: str | None, timeout: float) -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=api_key, max_retries=1, timeout=timeout)
-
-
-def _openai_client(base_url: str, api_key: str | None, timeout: float) -> openai.OpenAI:
-    return openai.OpenAI(
-        base_url=base_url, api_key=api_key or NO_KEY, max_retries=1, timeout=timeout
-    )
-
-
-def _resolve(host: str, port: int) -> list[str]:
-    return [str(info[4][0]) for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
-
-
-def _is_public(address: str) -> bool:
-    ip = ipaddress.ip_address(address.split("%", 1)[0])
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
-    return ip.is_global and not (ip.is_multicast or ip.is_reserved)
 
 
 def _number(value: Any) -> int | None:
@@ -73,18 +61,32 @@ class HttpProviderGateway:
         allow_private: bool,
         timeout_seconds: float = 20.0,
         anthropic_clients: AnthropicClients = _anthropic_client,
-        openai_clients: OpenAIClients = _openai_client,
-        resolver: Resolver = _resolve,
+        openai_clients: OpenAIClients | None = None,
+        resolver: Resolver = resolve,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._allow_private = allow_private
         self._timeout = timeout_seconds
         self._anthropic_clients = anthropic_clients
-        self._openai_clients = openai_clients
+        self._openai_clients = openai_clients or self._openai_client
         self._resolver = resolver
         self._clock = clock
         self._cache: dict[tuple[object, ...], tuple[float, tuple[ModelInfo, ...]]] = {}
         self._lock = threading.Lock()
+
+    def _openai_client(self, base_url: str, api_key: str | None, timeout: float) -> openai.OpenAI:
+        return openai.OpenAI(
+            base_url=base_url,
+            api_key=api_key or NO_KEY,
+            max_retries=1,
+            timeout=timeout,
+            http_client=endpoint_client(
+                base_url,
+                allow_private=self._allow_private,
+                timeout=timeout,
+                resolver=self._resolver,
+            ),
+        )
 
     # ------------------------------------------------------------------ endpoints
     def check_base_url(self, provider: ProviderId, base_url: str | None) -> str | None:
@@ -116,7 +118,7 @@ class HttpProviderGateway:
             raise InvalidInputError(f"the host {host} could not be found") from error
         if not addresses:
             raise InvalidInputError(f"the host {host} could not be found")
-        if not all(_is_public(address) for address in addresses):
+        if not all(is_public(address) for address in addresses):
             raise InvalidInputError(
                 f"{host} is a private or local address, which this server may not call"
             )
@@ -215,5 +217,10 @@ def _openai_check_failure(
             return ProviderCheckFailed(f"{spec.name} rejected the key", rejected=True)
         return ProviderCheckFailed(
             f"{spec.name} answered with status {error.status_code}", rejected=False
+        )
+    if isinstance(error.__cause__, EndpointRefused):
+        return ProviderCheckFailed(
+            f"{base_url} leads to a private or local address, which this server may not call",
+            rejected=False,
         )
     return ProviderCheckFailed(f"{spec.name} could not be reached at {base_url}", rejected=False)

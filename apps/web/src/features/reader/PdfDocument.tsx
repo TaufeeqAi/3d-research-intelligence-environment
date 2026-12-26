@@ -11,7 +11,14 @@ import {
 import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 
-import { cssRect, userSpaceRect, viewportRect, type CssRect, type PageView } from "./geometry";
+import {
+  cssRect,
+  pageScale,
+  userSpaceRect,
+  viewportRect,
+  type CssRect,
+  type PageView,
+} from "./geometry";
 
 GlobalWorkerOptions.workerSrc = workerSrc;
 
@@ -24,6 +31,20 @@ export interface PdfDocumentProps {
   highlights: readonly BoundingBox[];
   onPageCount?: (count: number) => void;
 }
+
+/**
+ * What pdf.js may do with an uploaded file. It runs no scripts of the document here: only the
+ * separate viewer of pdf.js has an engine for them, and neither that nor its layers for links,
+ * forms and attachments are used. No address of extra data is given, so it fetches nothing.
+ */
+const DOCUMENT_OPTIONS = {
+  enableXfa: false,
+  useWorkerFetch: false,
+  useWasm: false,
+  // In pixels: a scan of a page at 600 dpi has 35 million. A larger picture is left out.
+  maxImageSize: 100_000_000,
+  canvasMaxAreaInBytes: 256 * 1024 * 1024,
+} as const;
 
 interface Rendered {
   width: number;
@@ -55,7 +76,7 @@ export default function PdfDocument({
 
   useEffect(() => {
     let cancelled = false;
-    const task = getDocument({ data: new Uint8Array(data.slice(0)), enableXfa: false });
+    const task = getDocument({ data: new Uint8Array(data.slice(0)), ...DOCUMENT_OPTIONS });
     task.promise.then(
       (loaded) => {
         if (cancelled) return;
@@ -96,9 +117,15 @@ export default function PdfDocument({
       try {
         const page = await document.getPage(Math.min(Math.max(1, pageNumber), document.numPages));
         if (cancelled) return;
-        const scale = (width / page.getViewport({ scale: 1 }).width) * zoom;
+        const size = pageScale(
+          page.getViewport({ scale: 1 }),
+          width,
+          zoom,
+          window.devicePixelRatio || 1,
+        );
+        if (!size) throw new Error("the page has no size");
+        const { scale, ratio } = size;
         const viewport: PageViewport = page.getViewport({ scale });
-        const ratio = window.devicePixelRatio || 1;
         target.width = Math.floor(viewport.width * ratio);
         target.height = Math.floor(viewport.height * ratio);
         target.style.width = `${viewport.width}px`;

@@ -279,6 +279,4 @@ class ArxivSource:
         except OSError as error:
             # The cache only saves a later download; the paper is loaded either way.
             partial.unlink(missing_ok=True)
-            logger.warning(
-                "corpus.cache_unwritable", path=str(path), error_type=type(error).__name__
-            )
+            logger.warning("corpus.cache_unwritable", error_type=type(error).__name__)

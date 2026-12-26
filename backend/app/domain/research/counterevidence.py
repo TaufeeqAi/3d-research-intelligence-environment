@@ -26,6 +26,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
+from app.domain.ai.budget import TokenBudget
 from app.domain.documents.sentences import sentence_ranges
 from app.domain.research.models import Passage
 from app.domain.retrieval.lexical import terms
@@ -115,8 +116,14 @@ class CueJudge:
         )
 
     def judge(
-        self, statement: str, passages: Sequence[Passage], *, max_findings: int
+        self,
+        statement: str,
+        passages: Sequence[Passage],
+        *,
+        max_findings: int,
+        budget: TokenBudget | None = None,
     ) -> CounterOutcome:
+        """``budget`` is part of the port and has nothing to limit here: no model is called."""
         wanted = set(terms(statement))
         scored: list[tuple[tuple[int, int], CounterFinding]] = []
         for passage in passages:

@@ -20,6 +20,7 @@ from app.infrastructure.postgres.schema import (
     enum_column,
     jsonb,
     ref,
+    timestamp,
     uq,
     user_ref,
 )
@@ -57,6 +58,8 @@ users = define(
     Column("display_name", Text, nullable=False),
     Column("email", Text),
     enum_column("status", RecordStatus, default=RecordStatus.ACTIVE),
+    # Sessions that began earlier were ended (ADR-035). NULL: none ever were.
+    timestamp("sessions_valid_from"),
     # One identity belongs to exactly one tenant in v1 (OQ-1: nothing is shared across tenants).
     uq("issuer", "external_subject"),
     mutable=True,

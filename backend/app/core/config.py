@@ -5,7 +5,8 @@ file that is never committed. See ``.env.example`` at the repository root.
 """
 
 from functools import lru_cache
-from typing import Literal, Self
+from ipaddress import ip_network
+from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, SecretStr, model_validator
@@ -30,6 +31,24 @@ def _is_local_web_origin(origin: str) -> bool:
         return False
     host = (parts.hostname or "").rstrip(".").lower()
     return host in _LOCAL_HOSTS or (host.endswith(".localhost") and host != "tauri.localhost")
+
+
+# What this server is called when nothing is configured and it runs for local work. A web page
+# that points its own name at 127.0.0.1 is refused, so it cannot use the development sign-in.
+_LOCAL_SERVER_NAMES = (
+    "localhost",
+    "*.localhost",
+    "127.0.0.1",
+    "::1",
+    # The names of the API for other containers: in the compose project, and from outside of it.
+    "api",
+    "host.docker.internal",
+)
+
+# A limit for one person and for everybody of a tenant together, then for one API process.
+_Count = Annotated[int, Field(ge=1)]
+PerCaller = tuple[_Count, _Count]
+AtOnce = tuple[_Count, _Count, _Count]
 
 
 class Settings(BaseSettings):
@@ -75,12 +94,16 @@ class Settings(BaseSettings):
     oidc_authorize_audience: str | None = None
     # Tolerance for clock differences when checking token expiry and issue times.
     oidc_clock_skew_seconds: int = Field(default=60, ge=0, le=300)
+    # API tokens for programs (ADR-035). The longest a token may live, in days, counted from when
+    # its secret was made. Tokens that exist keep the expiry they were given.
+    api_token_max_days: int = Field(default=90, ge=1, le=365)
     # The oldest desktop app version this server works with; older apps ask to be updated.
     min_desktop_version: str = Field(default="0.1.0", pattern=r"^\d+\.\d+\.\d+$")
 
     cors_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
+            "http://127.0.0.1:5173",
             "http://tauri.localhost",
             "https://tauri.localhost",
             "tauri://localhost",
@@ -95,6 +118,12 @@ class Settings(BaseSettings):
     otel_sdk_disabled: bool = Field(
         default=False, validation_alias=AliasChoices("OTEL_SDK_DISABLED")
     )
+
+    # Observability (ADR-033). How often metrics are sent to the collector, and the file in
+    # which the backup job records its last run (docs/operations/observability.md); without
+    # it, nothing is known about backups and no backup alert can fire.
+    metrics_interval_seconds: int = Field(default=15, ge=5, le=300)
+    backup_status_file: str | None = None
 
     # Object storage for uploaded files and pipeline artifacts. "filesystem" keeps them under
     # storage_path (local work and tests); "s3" talks to MinIO or any S3-compatible store.
@@ -111,6 +140,9 @@ class Settings(BaseSettings):
     parser_timeout_seconds: int = Field(default=120, gt=0)
     parser_max_pages: int = Field(default=300, gt=0)
     parser_memory_bytes: int = Field(default=1536 * 1024 * 1024, gt=0)
+    # Whether a worker refuses to start when the kernel cannot isolate the parser (Landlock and
+    # seccomp, on Linux). Required in staging and production unless set.
+    require_parser_isolation: bool | None = None
 
     # "builtin" is the deterministic rule-based extractor that needs no provider; "anthropic"
     # uses Claude for extraction and an independent Claude call for support checks (V3).
@@ -175,6 +207,8 @@ class Settings(BaseSettings):
     counterevidence_model: str = "claude-opus-5-5"
     counterevidence_top_k: int = Field(default=8, ge=1, le=30)
     counterevidence_max_findings: int = Field(default=3, ge=1, le=10)
+    # Tokens one search may spend, over all the statements it searches against.
+    counterevidence_token_budget: int = Field(default=120_000, gt=0)
 
     # GraphRAG community index. "builtin" writes extractive reports from the graph and needs
     # no provider; "anthropic" writes them with Claude under a token budget per build.
@@ -192,8 +226,70 @@ class Settings(BaseSettings):
     graphrag_rebuild_on_change: bool = False
 
     worker_poll_seconds: float = Field(default=2.0, gt=0)
-    worker_lease_seconds: int = Field(default=900, ge=60)
+    # How long a job stays with a worker that died; a working one renews its lease.
+    worker_lease_seconds: int = Field(default=300, ge=60)
     worker_max_attempts: int = Field(default=3, ge=1)
+
+    # Export, deletion and retention (ADR-031). How long a deletion can be cancelled before
+    # anything is removed, and how long work that was running when the target was closed gets
+    # to end; the longer of the two counts.
+    deletion_grace_days: float = Field(default=7, ge=0, le=90)
+    deletion_settle_seconds: int = Field(default=900, ge=0)
+    # A finished export can be downloaded this long; then its file is deleted.
+    export_keep_hours: float = Field(default=72, gt=0, le=24 * 30)
+    # The original files one export may hold, and where archives are written before they are
+    # stored (the system's temporary folder when empty). The disk needs room for one archive.
+    export_max_bytes: int = Field(default=20 * 1024**3, gt=0)
+    export_scratch_path: str | None = None
+    # What `apply-retention` removes. The periods need legal review before production (SQ-3).
+    # Delivered outbox events and records of old exports:
+    retention_operational_days: int = Field(default=30, ge=1)
+    # Audit events. The database refuses to remove any of the last 90 days.
+    retention_audit_days: int = Field(default=730, ge=91)
+
+    # Request limits and web protection (ADR-034, docs/operations/edge-security.md). "memory"
+    # counts inside one API process; "redis" shares the counts between all of them.
+    rate_limit_store: Literal["memory", "redis"] = "memory"
+    redis_url: SecretStr | None = None
+    # Network addresses are counted under a hash with this secret, the same for every process.
+    rate_limit_secret: SecretStr | None = None
+    # While Redis cannot be reached each process counts for itself, with this share of every
+    # limit: one divided by the number of API processes keeps the total the same.
+    rate_limit_fallback_share: float = Field(default=0.25, gt=0, le=1)
+    # Requests per minute (exports: per hour), as [one person, their whole tenant].
+    limit_reads: PerCaller = (1200, 12000)
+    limit_writes: PerCaller = (240, 2400)
+    limit_searches: PerCaller = (240, 1200)
+    limit_uploads: PerCaller = (120, 600)
+    limit_model_work: PerCaller = (30, 200)
+    limit_exports: PerCaller = (30, 100)
+    # Requests per minute of one network address: those that need no sign-in, and failed
+    # attempts to sign in.
+    limit_public: int = Field(default=300, ge=1)
+    limit_failed_sign_ins: int = Field(default=120, ge=1)
+    # Requests that may run at once, as [one person, their tenant, one API process].
+    at_once_uploads: AtOnce = (4, 12, 8)
+    at_once_model_work: AtOnce = (3, 12, 16)
+    at_once_exports: AtOnce = (2, 6, 8)
+    # Addresses or networks of the reverse proxies in front of the API. Only what they write
+    # into X-Forwarded-For is believed.
+    trusted_proxies: list[str] = []
+    # The names clients reach this server under, "*.example.org" for every name below one.
+    allowed_hosts: list[str] = []
+    # The page /api/docs and the OpenAPI document. Off in staging and production by default.
+    api_docs: bool | None = None
+    # How long browsers remember to use only https. Sent in staging and production.
+    hsts_seconds: int = Field(default=31_536_000, ge=0)
+    # Sizes in bytes. Files have their own limit, upload_max_bytes.
+    request_max_bytes: int = Field(default=1024 * 1024, ge=1024)
+    request_max_header_bytes: int = Field(default=32 * 1024, ge=4096)
+    # Seconds: the longest pause while a request arrives (also the time for a whole request
+    # without a file), the time for a whole upload, and the time until an answer starts.
+    # Answers that have started are not cut.
+    request_pause_seconds: float = Field(default=30, gt=0)
+    request_upload_seconds: float = Field(default=900, gt=0)
+    request_answer_seconds: float = Field(default=60, gt=0)
+    request_model_answer_seconds: float = Field(default=600, gt=0)
 
     @property
     def effective_migration_database_url(self) -> str:
@@ -204,10 +300,31 @@ class Settings(BaseSettings):
         return [scope for scope in self.oidc_scopes.replace(",", " ").split() if scope]
 
     @property
+    def deployed(self) -> bool:
+        return self.environment in {"staging", "production"}
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        return self.api_docs if self.api_docs is not None else not self.deployed
+
+    @property
+    def server_names(self) -> tuple[str, ...]:
+        """The names requests may be sent to; empty when any name is accepted (tests)."""
+        if self.allowed_hosts or self.environment != "local":
+            return tuple(self.allowed_hosts)
+        return _LOCAL_SERVER_NAMES
+
+    @property
     def private_model_endpoints_allowed(self) -> bool:
         if self.allow_private_model_endpoints is not None:
             return self.allow_private_model_endpoints
         return self.environment in {"local", "test", "ci"}
+
+    @property
+    def parser_isolation_required(self) -> bool:
+        if self.require_parser_isolation is not None:
+            return self.require_parser_isolation
+        return self.environment in {"staging", "production"}
 
     @model_validator(mode="after")
     def _require_explicit_configuration_outside_local(self) -> Self:
@@ -263,6 +380,56 @@ class Settings(BaseSettings):
             raise ValueError(
                 "RESEARCH_EMBEDDER=http needs RESEARCH_EMBEDDING_URL and RESEARCH_EMBEDDING_MODEL"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _require_protection_outside_local(self) -> Self:
+        if self.rate_limit_store == "redis" and not (
+            self.redis_url and self.redis_url.get_secret_value()
+        ):
+            raise ValueError("RESEARCH_RATE_LIMIT_STORE=redis needs RESEARCH_REDIS_URL")
+        for name in ("reads", "writes", "searches", "uploads", "model_work", "exports"):
+            user, tenant = getattr(self, f"limit_{name}")
+            if user > tenant:
+                raise ValueError(
+                    f"RESEARCH_LIMIT_{name.upper()}: one person may not have more than the tenant"
+                )
+        for name in ("uploads", "model_work", "exports"):
+            user, tenant, _process = getattr(self, f"at_once_{name}")
+            if user > tenant:
+                raise ValueError(
+                    f"RESEARCH_AT_ONCE_{name.upper()}: one person may not have more than the tenant"
+                )
+        for value in self.trusted_proxies:
+            try:
+                network = ip_network(value.strip(), strict=False)
+            except ValueError as error:
+                raise ValueError(
+                    "RESEARCH_TRUSTED_PROXIES must hold addresses or networks"
+                ) from error
+            if network.prefixlen == 0:
+                raise ValueError(
+                    "RESEARCH_TRUSTED_PROXIES must not name every address: "
+                    "anybody could then write their own X-Forwarded-For"
+                )
+        for host in self.allowed_hosts:
+            name = host.removeprefix("*.")
+            if not name or (any(character in name for character in "*/ :@") and name != "::1"):
+                raise ValueError(
+                    "RESEARCH_ALLOWED_HOSTS must hold names without scheme and port, "
+                    "such as research.example.org or *.example.org"
+                )
+        if self.deployed:
+            if self.rate_limit_store != "redis":
+                raise ValueError("RESEARCH_RATE_LIMIT_STORE must be redis in staging or production")
+            secret = self.rate_limit_secret
+            if secret is None or len(secret.get_secret_value()) < 32:
+                raise ValueError(
+                    "RESEARCH_RATE_LIMIT_SECRET must have at least 32 characters in staging or "
+                    "production"
+                )
+            if not self.allowed_hosts:
+                raise ValueError("RESEARCH_ALLOWED_HOSTS must be set in staging or production")
         return self
 
 

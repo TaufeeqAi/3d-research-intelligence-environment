@@ -1,0 +1,250 @@
+# promtool test rules infrastructure/observability/prometheus/tests/*.yaml
+#
+# Each alert is given a state in which it must fire and one in which it must stay quiet.
+
+rule_files:
+  - ../rules/platform.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a healthy deployment raises nothing
+    interval: 1m
+    input_series:
+      - series: 'research_dependency_ready{dependency="database",instance="a"}'
+        values: 1x200
+      - series: 'research_dependency_ready{dependency="search_index",instance="a"}'
+        values: 1x200
+      - series: 'research_worker_heartbeat_timestamp_seconds{instance="w"}'
+        values: 0+60x200
+      - series: 'research_outbox_oldest_event_seconds{event_type="paper_version.ingested"}'
+        values: 0 5 250 0 0x200
+      - series: 'research_outbox_events{event_type="paper_version.ingested",state="failing"}'
+        values: 0 1 1 1 0x200
+      - series: 'research_outbox_events{event_type="paper_version.ingested",state="given_up"}'
+        values: 0x200
+      - series: "research_ingestion_oldest_ready_job_seconds"
+        values: 0 600 1200 0x200
+      - series: 'research_ingestion_job_duration_seconds_count{outcome="completed",failure_class="none"}'
+        values: 0+1x200
+      - series: 'research_ingestion_job_duration_seconds_count{outcome="failed",failure_class="invalid_input"}'
+        values: 0+1x200
+      - series: 'research_answer_duration_seconds_count{outcome="answered"}'
+        values: 0+1x200
+      - series: 'research_answer_duration_seconds_count{outcome="refused"}'
+        values: 0+1x200
+      - series: 'research_llm_request_duration_seconds_count{provider="anthropic",outcome="ok"}'
+        values: 0+4x200
+      - series: 'research_llm_request_duration_seconds_count{provider="anthropic",outcome="provider_error"}'
+        values: 0+1x200
+      - series: "research_database_connections"
+        values: 20x200
+      - series: "research_database_connection_limit"
+        values: 100x200
+      - series: 'research_db_pool_connections{job="research-api",instance="a",state="in_use"}'
+        values: 5x200
+      - series: 'research_db_pool_limit{job="research-api",instance="a"}'
+        values: 15x200
+      - series: 'system_filesystem_usage{mountpoint="/",state="free"}'
+        values: 50x200
+      - series: 'system_filesystem_usage{mountpoint="/",state="used"}'
+        values: 45x200
+      - series: 'system_filesystem_usage{mountpoint="/",state="reserved"}'
+        values: 5x200
+      - series: "research_backup_last_success_timestamp_seconds"
+        values: 0x200
+      - series: "research_backup_verified"
+        values: 1x200
+      - series: "research_backup_status_readable"
+        values: 1x200
+      - series: 'research_tenant_boundary_violations_total{boundary="row_level_security"}'
+        values: 0x200
+      - series: "research_graph_check_problems"
+        values: 0x200
+      - series: 'up{job="loki"}'
+        values: 1x200
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 5m
+        exp_samples: []
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 180m
+        exp_samples: []
+
+  - name: an API or a worker that is gone is noticed by its silence
+    interval: 1m
+    input_series:
+      - series: 'research_dependency_ready{dependency="database",instance="a"}'
+        values: 1x10 stale
+      - series: 'research_worker_heartbeat_timestamp_seconds{instance="w"}'
+        values: 0+60x10 stale
+    promql_expr_test:
+      - expr: count by (alertname, severity) (ALERTS{alertstate="firing"})
+        eval_time: 10m
+        exp_samples: []
+      - expr: count by (alertname, severity) (ALERTS{alertstate="firing"})
+        eval_time: 16m
+        exp_samples:
+          - labels: '{alertname="ApiMissing",severity="critical"}'
+            value: 1
+          - labels: '{alertname="WorkerMissing",severity="critical"}'
+            value: 1
+
+  - name: a stalled outbox pages somebody, with the way to its traces
+    interval: 1m
+    external_labels:
+      grafana: https://grafana
+      runbooks: https://runbooks
+    input_series:
+      - series: 'research_dependency_ready{dependency="database",instance="a"}'
+        values: 1x60
+      - series: 'research_worker_heartbeat_timestamp_seconds{instance="w"}'
+        values: 0+60x60
+      - series: 'research_outbox_oldest_event_seconds{event_type="paper_version.ingested",instance="a"}'
+        values: 0+60x60
+      - series: 'research_outbox_oldest_event_seconds{event_type="paper_version.ingested",instance="b"}'
+        values: 0+60x60
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: OutboxStalled
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: OutboxStalled
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: Changes have been waiting for 10m 0s to reach the search index and the graph.
+              description: Answers and searches are based on an old state of the papers. The error traces show the failing deliveries; if there are none, no worker is delivering.
+              runbook_url: "https://runbooks/outbox-stalled.md"
+              dashboard_url: "https://grafana/d/research-projections"
+              traces_url: "https://grafana/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22limit%22%3A20%2C%22query%22%3A%22%7Bname%3D%5C%22outbox.deliver%5C%22%20%26%26%20status%3Derror%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+
+  - name: a database that refuses connections is named
+    interval: 1m
+    input_series:
+      - series: 'research_dependency_ready{dependency="database",instance="a"}'
+        values: 1x5 0x30
+      - series: 'research_dependency_ready{dependency="search_index",instance="a"}'
+        values: 1x40
+      - series: 'research_worker_heartbeat_timestamp_seconds{instance="w"}'
+        values: 0+60x40
+    promql_expr_test:
+      - expr: count by (alertname, dependency) (ALERTS{alertstate="firing"})
+        eval_time: 10m
+        exp_samples:
+          - labels: '{alertname="DependencyDown",dependency="database"}'
+            value: 1
+
+  - name: the loss of the store of the request limits is a warning and no emergency
+    interval: 1m
+    input_series:
+      - series: 'research_dependency_ready{dependency="database",instance="a"}'
+        values: 1x40
+      - series: 'research_dependency_ready{dependency="limit_store",instance="a"}'
+        values: 1x5 0x30
+      - series: 'research_worker_heartbeat_timestamp_seconds{instance="w"}'
+        values: 0+60x40
+    promql_expr_test:
+      - expr: count by (alertname, severity) (ALERTS{alertstate="firing"})
+        eval_time: 15m
+        exp_samples:
+          - labels: '{alertname="RequestLimitsNotShared",severity="warning"}'
+            value: 1
+
+  - name: every other alert fires in the state it is written for
+    interval: 1m
+    input_series:
+      - series: 'research_dependency_ready{dependency="database",instance="a"}'
+        values: 1x400
+      # Alive, and stuck since the start.
+      - series: 'research_worker_heartbeat_timestamp_seconds{instance="w"}'
+        values: 0x400
+      - series: 'research_outbox_events{event_type="paper_version.ingested",state="failing"}'
+        values: 2x400
+      - series: 'research_outbox_events{event_type="paper_version.ingested",state="given_up"}'
+        values: 1x400
+      - series: "research_ingestion_oldest_ready_job_seconds"
+        values: 0+60x400
+      - series: 'research_ingestion_job_duration_seconds_count{outcome="completed",failure_class="none"}'
+        values: 0+1x400
+      - series: 'research_ingestion_job_duration_seconds_count{outcome="failed",failure_class="provider_error"}'
+        values: 0+1x400
+      - series: 'research_answer_duration_seconds_count{outcome="answered"}'
+        values: 0+1x400
+      - series: 'research_answer_duration_seconds_count{outcome="failed"}'
+        values: 0+1x400
+      - series: 'research_llm_request_duration_seconds_count{provider="groq",outcome="ok"}'
+        values: 0+1x400
+      - series: 'research_llm_request_duration_seconds_count{provider="groq",outcome="timeout"}'
+        values: 0+1x400
+      - series: 'research_llm_request_duration_seconds_count{provider="anthropic",outcome="ok"}'
+        values: 0+1x400
+      - series: "research_database_connections"
+        values: 90x400
+      - series: "research_database_connection_limit"
+        values: 100x400
+      - series: 'research_db_pool_connections{job="research-api",instance="a",state="in_use"}'
+        values: 15x400
+      - series: 'research_db_pool_limit{job="research-api",instance="a"}'
+        values: 15x400
+      - series: 'system_filesystem_usage{mountpoint="/",state="free"}'
+        values: 4x400
+      - series: 'system_filesystem_usage{mountpoint="/",state="used"}'
+        values: 96x400
+      - series: "research_backup_last_success_timestamp_seconds"
+        values: -86400x400
+      - series: "research_backup_verified"
+        values: 0x400
+      - series: "research_backup_status_readable"
+        values: 0x400
+      - series: 'research_tenant_boundary_violations_total{boundary="object_storage"}'
+        values: 0x390 1x10
+      # A command that ended hours ago.
+      - series: "research_graph_check_problems"
+        values: 3 stale
+      - series: 'up{job="loki"}'
+        values: 0x400
+      - series: 'otelcol_exporter_send_failed_spans_total{exporter="otlp_grpc/tempo"}'
+        values: 0+5x400
+    promql_expr_test:
+      - expr: count by (alertname, severity) (ALERTS{alertstate="firing"})
+        eval_time: 392m
+        exp_samples:
+          - labels: '{alertname="WorkerStuck",severity="critical"}'
+            value: 1
+          - labels: '{alertname="OutboxDeliveriesFailing",severity="warning"}'
+            value: 1
+          - labels: '{alertname="OutboxEventsGivenUp",severity="warning"}'
+            value: 1
+          - labels: '{alertname="IngestionBacklogOld",severity="warning"}'
+            value: 1
+          - labels: '{alertname="IngestionFailing",severity="warning"}'
+            value: 1
+          - labels: '{alertname="AnswersFailing",severity="warning"}'
+            value: 1
+          # Of the two providers only the one that fails.
+          - labels: '{alertname="ModelProviderFailing",severity="warning"}'
+            value: 1
+          - labels: '{alertname="DatabaseConnectionsHigh",severity="warning"}'
+            value: 1
+          - labels: '{alertname="DatabasePoolExhausted",severity="warning"}'
+            value: 1
+          - labels: '{alertname="DiskFillingUp",severity="warning"}'
+            value: 1
+          - labels: '{alertname="DiskAlmostFull",severity="critical"}'
+            value: 1
+          - labels: '{alertname="BackupTooOld",severity="critical"}'
+            value: 1
+          - labels: '{alertname="BackupNotVerified",severity="warning"}'
+            value: 1
+          - labels: '{alertname="BackupStatusUnreadable",severity="critical"}'
+            value: 1
+          - labels: '{alertname="TenantBoundaryViolation",severity="critical"}'
+            value: 1
+          - labels: '{alertname="GraphEvidenceBroken",severity="critical"}'
+            value: 1
+          - labels: '{alertname="MonitoringTargetDown",severity="warning"}'
+            value: 1
+          - labels: '{alertname="TelemetryLost",severity="warning"}'
+            value: 1

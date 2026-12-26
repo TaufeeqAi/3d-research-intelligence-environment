@@ -13,7 +13,7 @@ from uuid import UUID
 from app.application.library.documents import load_parse_output, locator_rules
 from app.application.ports import BlobStore, UnitOfWork, UnitOfWorkFactory
 from app.domain.common.errors import InvalidInputError
-from app.domain.documents.locate import RuleOutcome, locate_within
+from app.domain.documents.locate import RuleOutcome, locate_within, with_page_notes
 from app.domain.documents.models import DocumentTable
 from app.domain.documents.parsed import ParsedDocument, sha256_hex
 from app.domain.identity.models import Principal
@@ -160,7 +160,8 @@ def locate(
                 created_at=now,
                 created_by=principal.user_id,
             )
-            located = Located(passage, span, [], ("table_rows",), lines, chunk.text)
+            rules = with_page_notes(document, parsed.page, ("table_rows",))
+            located = Located(passage, span, [], rules, lines, chunk.text)
             table: DocumentTable | None = source.tables[position]
         else:
             if chunk.char_start is None or chunk.char_end is None:

@@ -59,4 +59,8 @@ export const paths = {
   hypothesis: (w: string, project: string, hypothesis: string) =>
     `/w/${w}/projects/${project}/hypotheses/${hypothesis}`,
   aiSettings: (w: string) => `/w/${w}/settings/ai`,
+  /** API tokens and sessions: the person's own, and the organization's for administrators. */
+  access: (w: string) => `/w/${w}/access`,
+  /** Export and deletion of the workspace; a project has a section "data" of its own. */
+  workspaceData: (w: string) => `/w/${w}/data`,
 };

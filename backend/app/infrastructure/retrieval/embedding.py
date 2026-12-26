@@ -22,9 +22,11 @@ from collections.abc import Sequence
 from functools import lru_cache
 from typing import Any
 
+from app.core.metrics import MODEL_RETRIES, recorder
 from app.domain.common.errors import InvalidInputError, UnavailableError
 from app.domain.retrieval.lexical import terms
 from app.domain.retrieval.models import HASHING_MODEL, HASHING_PROVIDER, EmbedderIdentity
+from app.infrastructure.llm.metering import EMBEDDING, EMBEDDING_SERVICE, measured_call
 
 _PAIR_WEIGHT = 0.5
 _TRIGRAM_WEIGHT = 0.3
@@ -125,7 +127,8 @@ class HttpEmbedder:
         request = urllib.request.Request(  # noqa: S310 - the scheme is checked in __init__
             self._url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST"
         )
-        payload = self._send(request)
+        with measured_call(EMBEDDING_SERVICE, self._model, EMBEDDING):
+            payload = self._send(request)
         try:
             rows = sorted(payload["data"], key=lambda row: row["index"])
             vectors = [tuple(float(value) for value in row["embedding"]) for row in rows]
@@ -142,6 +145,7 @@ class HttpEmbedder:
         failure: Exception | None = None
         for attempt in range(self._attempts):
             if attempt:
+                recorder.add(MODEL_RETRIES, provider=EMBEDDING_SERVICE, task=EMBEDDING)
                 time.sleep(min(2.0**attempt, 10.0))
             try:
                 with urllib.request.urlopen(request, timeout=self._timeout) as response:  # noqa: S310

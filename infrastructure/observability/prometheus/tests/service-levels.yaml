@@ -1,0 +1,183 @@
+# promtool test rules infrastructure/observability/prometheus/tests/*.yaml
+#
+# Each alert is given a state in which it must fire and one in which it must stay quiet.
+
+rule_files:
+  - ../rules/service-levels.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: errors above the fast burn rate page somebody
+    interval: 1m
+    input_series:
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/me",status_class="2xx"}'
+        values: 0+90x120
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/me",status_class="5xx"}'
+        values: 0+10x120
+    promql_expr_test:
+      - expr: round(research:http_errors:ratio_rate5m, 0.001)
+        eval_time: 90m
+        exp_samples:
+          - labels: "{}"
+            value: 0.1
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ApiErrorsFast
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: The API is failing 10% of its requests.
+              description: At this rate the error allowance of the month is used up in two days.
+              runbook_url: "https://runbooks/api-errors.md"
+              dashboard_url: "https://grafana/d/research-api"
+              traces_url: "https://grafana/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22limit%22%3A20%2C%22query%22%3A%22%7Bkind%3Dserver%20%26%26%20span.http.status_code%3E%3D500%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+    external_labels: &links
+      grafana: https://grafana
+      runbooks: https://runbooks
+
+  - name: errors that have stopped end the alert although the hour still counts them
+    interval: 1m
+    input_series:
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/me",status_class="2xx"}'
+        values: 0+90x120
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/me",status_class="5xx"}'
+        values: 0+30x60 1800x60
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: ApiErrorsFast
+        exp_alerts: []
+
+  - name: a single error among a few requests wakes nobody
+    interval: 1m
+    input_series:
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/me",status_class="2xx"}'
+        values: 0 0 0 1 1 2 2 2 3 3 4 4 4 4 5
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/me",status_class="5xx"}'
+        values: 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: ApiErrorsFast
+        exp_alerts: []
+
+  - name: a readiness probe that answers 503 is not an error of the service
+    interval: 1m
+    input_series:
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/me",status_class="2xx"}'
+        values: 0+10x90
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/health/ready",status_class="5xx"}'
+        values: 0+60x90
+    promql_expr_test:
+      - expr: research:http_errors:ratio_rate1h
+        eval_time: 80m
+        exp_samples:
+          - labels: research:http_errors:ratio_rate1h
+            value: 0
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: ApiErrorsFast
+        exp_alerts: []
+
+  - name: a lower rate for hours is a warning and not a page
+    interval: 5m
+    input_series:
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/me",status_class="2xx"}'
+        values: 0+950x100
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/me",status_class="5xx"}'
+        values: 0+50x100
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: ApiErrorsFast
+        exp_alerts: []
+      - eval_time: 7h
+        alertname: ApiErrorsSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The API has been failing 5% of its requests for hours.
+              description: At this rate the error allowance of the month is used up in five days.
+              runbook_url: "https://runbooks/api-errors.md"
+              dashboard_url: "https://grafana/d/research-api"
+              traces_url: "https://grafana/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22limit%22%3A20%2C%22query%22%3A%22%7Bkind%3Dserver%20%26%26%20span.http.status_code%3E%3D500%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-6h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+    external_labels: *links
+
+  - name: a few slow requests on a quiet night are nobody's concern
+    interval: 1m
+    input_series:
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/me",le="0.5"}'
+        values: 0x60
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/me",le="1"}'
+        values: 0+0.2x60
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/me",le="+Inf"}'
+        values: 0+0.2x60
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/me"}'
+        values: 0+0.2x60
+    promql_expr_test:
+      - expr: research:http_acknowledgement:p95_30m > bool 0.5
+        eval_time: 60m
+        exp_samples:
+          - value: 1
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: ApiSlow
+        exp_alerts: []
+
+  - name: slow requests are noticed, slow answers are not mistaken for them
+    interval: 1m
+    input_series:
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/workspaces/{workspace_id}/projects/{project_id}/research-runs",le="0.5"}'
+        values: 0x60
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/workspaces/{workspace_id}/projects/{project_id}/research-runs",le="30"}'
+        values: 0+60x60
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/workspaces/{workspace_id}/projects/{project_id}/research-runs",le="+Inf"}'
+        values: 0+60x60
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/me",le="0.5"}'
+        values: 0+60x60
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/me",le="1"}'
+        values: 0+60x60
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/me",le="+Inf"}'
+        values: 0+60x60
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: ApiSlow
+        exp_alerts: []
+
+  - name: each latency target has an alert
+    interval: 1m
+    input_series:
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/me",le="0.5"}'
+        values: 0x60
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/me",le="1"}'
+        values: 0+60x60
+      - series: 'research_http_request_duration_seconds_bucket{route="/api/v1/me",le="+Inf"}'
+        values: 0+60x60
+      - series: 'research_http_request_duration_seconds_count{route="/api/v1/me"}'
+        values: 0+60x60
+      - series: 'research_retrieval_duration_seconds_count{outcome="found"}'
+        values: 0+60x60
+      - series: "research_answer_first_event_seconds_count"
+        values: 0+60x60
+      - series: 'research_retrieval_duration_seconds_bucket{outcome="found",le="2"}'
+        values: 0x60
+      - series: 'research_retrieval_duration_seconds_bucket{outcome="found",le="5"}'
+        values: 0+60x60
+      - series: 'research_retrieval_duration_seconds_bucket{outcome="found",le="+Inf"}'
+        values: 0+60x60
+      - series: 'research_answer_first_event_seconds_bucket{le="1"}'
+        values: 0x60
+      - series: 'research_answer_first_event_seconds_bucket{le="1.5"}'
+        values: 0+60x60
+      - series: 'research_answer_first_event_seconds_bucket{le="+Inf"}'
+        values: 0+60x60
+    promql_expr_test:
+      - expr: count by (alertname, severity) (ALERTS{alertstate="firing"})
+        eval_time: 60m
+        exp_samples:
+          - labels: '{alertname="ApiSlow",severity="warning"}'
+            value: 1
+          - labels: '{alertname="RetrievalSlow",severity="warning"}'
+            value: 1
+          - labels: '{alertname="FirstAnswerEventSlow",severity="warning"}'
+            value: 1

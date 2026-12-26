@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from app.domain.common.characters import printable_text
 from app.domain.common.errors import DomainError, InvalidTransitionError
 from app.domain.common.ids import new_id
 from app.domain.vocabulary import FailureClass, IngestionState
@@ -31,6 +32,23 @@ ACTIVE_STATES = frozenset(STAGES)
 WAITING_STATES = frozenset({S.RETRY_PENDING, S.NEEDS_REVIEW})
 TERMINAL_STATES = frozenset({S.COMPLETED, S.FAILED, S.CANCELLED})
 _INTERRUPTIONS = frozenset({S.FAILED, S.NEEDS_REVIEW, S.RETRY_PENDING, S.CANCELLED})
+
+
+# Marks, among the outputs of a job, the stage that a worker is working on. The mark is written
+# with the move into the stage and goes away with the move out of it, so a job that is claimed
+# with the mark still on it had a worker that did not live to report. A worker that lives and could
+# not reach the database takes the mark away when it gives its jobs back (release_worker_leases).
+_IN_PROGRESS = "in_progress"
+
+
+def _at_rest(outputs: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in outputs.items() if key != _IN_PROGRESS}
+
+
+def _started(outputs: Mapping[str, Any], stage: IngestionState) -> dict[str, Any]:
+    if stage not in ACTIVE_STATES:
+        return _at_rest(outputs)
+    return {**outputs, _IN_PROGRESS: stage.value}
 
 
 def next_stage(state: IngestionState) -> IngestionState:
@@ -69,13 +87,19 @@ def backoff(attempt: int, *, base_seconds: float = 30.0, cap_seconds: float = 18
 
 
 class IngestionFailure(DomainError):  # noqa: N818 - named after the ontology term
-    """A stage failed. Carries the failure class that decides whether it is retried."""
+    """A stage failed. Carries the failure class that decides whether it is retried.
+
+    ``final`` says that trying again by itself cannot help, whatever the class.
+    """
 
     code = "ingestion_failed"
 
-    def __init__(self, failure_class: FailureClass, message: str, **details: Any) -> None:
+    def __init__(
+        self, failure_class: FailureClass, message: str, *, final: bool = False, **details: Any
+    ) -> None:
         super().__init__(message)
         self.failure_class = failure_class
+        self.final = final
         self.details = details
 
 
@@ -161,16 +185,26 @@ class IngestionJob:
         finished = changes.pop("finished_at", None)
         if target in TERMINAL_STATES:
             finished = finished or changes.get("_now")
+            # Nobody works on it any more, whoever made the last step.
+            changes |= {"lease_owner": None, "lease_expires_at": None}
         changes.pop("_now", None)
         return replace(self, state=target, finished_at=finished, **changes)
 
     def advanced(self, outputs: Mapping[str, Any], now: datetime) -> IngestionJob:
-        """The current stage finished; record its outputs and move to the next one."""
-        merged = {**self.stage_outputs, **outputs}
+        """The current stage finished; record its outputs and start on the next one."""
+        target = next_stage(self.state)
+        merged = _started({**self.stage_outputs, **outputs}, target)
         return self._to(
-            next_stage(self.state), stage_outputs=merged, failed_stage=None, failure_class=None,
+            target, stage_outputs=merged, failed_stage=None, failure_class=None,
             error=None, _now=now,
         )  # fmt: skip
+
+    @property
+    def was_interrupted(self) -> bool:
+        """Whether a worker started on the current stage and never reported how it went: it was
+        killed, or it ran out of memory. Without counting this as a failure, a file that kills
+        its worker would be handed to one worker after the other for ever."""
+        return self.stage_outputs.get(_IN_PROGRESS) == self.state.value
 
     def failed(
         self, failure: IngestionFailure, now: datetime, *, max_attempts: int
@@ -178,17 +212,21 @@ class IngestionJob:
         """Record a failure: retry later if the class allows and attempts remain."""
         attempts = self.attempt_count + 1
         stage = self.state if self.state in ACTIVE_STATES else self.failed_stage
-        error = {"message": str(failure), "stage": stage.value if stage else None,
-                 **failure.details}  # fmt: skip
-        if is_retryable(failure.failure_class) and attempts < max_attempts:
+        # Parts of the message can come from a file or a provider, and must be storable.
+        error = {"message": printable_text(str(failure)),
+                 "stage": stage.value if stage else None, **failure.details}  # fmt: skip
+        outputs = _at_rest(self.stage_outputs)
+        may_retry = is_retryable(failure.failure_class) and not failure.final
+        if may_retry and attempts < max_attempts:
             return self._to(
                 S.RETRY_PENDING, failed_stage=stage, failure_class=failure.failure_class,
                 attempt_count=attempts, error=error, available_at=now + backoff(attempts),
-                lease_owner=None, lease_expires_at=None,
+                lease_owner=None, lease_expires_at=None, stage_outputs=outputs,
             )  # fmt: skip
         return self._to(
             S.FAILED, failed_stage=stage, failure_class=failure.failure_class,
             attempt_count=attempts, error=error, lease_owner=None, lease_expires_at=None, _now=now,
+            stage_outputs=outputs,
         )  # fmt: skip
 
     def needs_review(
@@ -198,13 +236,25 @@ class IngestionJob:
         return self._to(
             S.NEEDS_REVIEW, failed_stage=self.state, error={"review_reason": reason.reason,
                                                            **reason.details},
-            stage_outputs={**self.stage_outputs, **(outputs or {})},
+            stage_outputs=_at_rest({**self.stage_outputs, **(outputs or {})}),
             lease_owner=None, lease_expires_at=None,
         )  # fmt: skip
 
-    def waiting(self, until: datetime) -> IngestionJob:
-        """Stay in the current stage and come back later (e.g. while indexing catches up)."""
-        return replace(self, available_at=until, lease_owner=None, lease_expires_at=None)
+    def waiting(self, until: datetime, reason: str | None = None) -> IngestionJob:
+        """Stay in the current stage and come back later (e.g. while indexing catches up).
+
+        This is not a failure and uses no attempt. ``reason`` tells people what the job waits
+        for when that is something out of the ordinary, such as a store that is down.
+        """
+        error = {"message": reason, "stage": self.state.value, "waiting": True} if reason else None
+        return replace(
+            self, available_at=until, lease_owner=None, lease_expires_at=None, error=error,
+            stage_outputs=_at_rest(self.stage_outputs),
+        )  # fmt: skip
+
+    def taken_up(self) -> IngestionJob:
+        """A worker begins with the current stage of a job that was put down before it."""
+        return replace(self, stage_outputs=_started(self.stage_outputs, self.state))
 
     def leased(self, worker_id: str, until: datetime) -> IngestionJob:
         return replace(self, lease_owner=worker_id, lease_expires_at=until)
@@ -213,7 +263,9 @@ class IngestionJob:
         """Leave RETRY_PENDING for the stage that failed."""
         if self.state is not S.RETRY_PENDING or self.failed_stage is None:
             raise InvalidTransitionError("only a job waiting for a retry can resume")
-        return self._to(self.failed_stage)
+        return self._to(
+            self.failed_stage, stage_outputs=_started(self.stage_outputs, self.failed_stage)
+        )
 
     def retry_requested(self, now: datetime) -> IngestionJob:
         """A person asks for a failed job to be tried again from the stage that failed."""
@@ -231,4 +283,7 @@ class IngestionJob:
     def cancelled(self, now: datetime) -> IngestionJob:
         if self.is_finished:
             raise InvalidTransitionError(f"the job is already {self.state.value}")
-        return self._to(S.CANCELLED, lease_owner=None, lease_expires_at=None, _now=now)
+        return self._to(
+            S.CANCELLED, lease_owner=None, lease_expires_at=None, _now=now,
+            stage_outputs=_at_rest(self.stage_outputs),
+        )  # fmt: skip

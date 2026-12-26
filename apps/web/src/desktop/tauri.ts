@@ -47,7 +47,7 @@ export async function createTauriBridge(): Promise<DesktopBridge> {
     serverGet: () => call("server_get"),
     serverSet: (origin) => call("server_set", { origin }),
     serverClear: () => call("server_clear"),
-    authSignIn: () => call("auth_sign_in"),
+    authSignIn: (again) => call("auth_sign_in", { again }),
     authAccessToken: () => call("auth_access_token"),
     authSignOut: () => call("auth_sign_out"),
     importPickPdfs: () => call("import_pick_pdfs"),

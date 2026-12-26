@@ -21,6 +21,7 @@ from app.infrastructure.llm.chat import (
     status_failure,
     timeout_failure,
     unreachable_failure,
+    unreadable_failure,
 )
 
 # USD per million tokens (input, output). Used for the cost estimate recorded on each run.
@@ -52,6 +53,25 @@ def provider_failure(error: anthropic.AnthropicError) -> IngestionFailure:
     if isinstance(error, anthropic.APIStatusError):
         return status_failure(error.status_code, error.request_id)
     return unreachable_failure()
+
+
+_NOT_A_MESSAGE = (
+    AssertionError, AttributeError, LookupError, RuntimeError, TypeError, ValueError,
+)  # fmt: skip
+
+
+def _final_message(stream: Any) -> Any:
+    """The whole message, or a provider failure when what arrives is not a message stream.
+
+    The SDK builds the message from events without checking them: an error page or a damaged
+    event surfaces as whatever the building code trips over.
+    """
+    try:
+        return stream.get_final_message()
+    except anthropic.AnthropicError, ValidationError:
+        raise
+    except _NOT_A_MESSAGE as error:
+        raise unreadable_failure() from error
 
 
 class AnthropicChat:
@@ -108,7 +128,7 @@ class AnthropicChat:
         messages = self._client.beta.messages if self._beta else self._client.messages
         try:
             with messages.stream(**request) as stream:
-                message = stream.get_final_message()
+                message = _final_message(stream)
         except anthropic.AnthropicError as error:
             raise provider_failure(error) from error
         except ValidationError:

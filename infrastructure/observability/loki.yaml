@@ -1,0 +1,54 @@
+# Loki: log records of the API and the workers, sent by the collector.
+# One process on a local volume. Logs are kept for 14 days (docs/operations/observability.md).
+
+# There is one tenant, Loki has no login of its own, and only the monitoring network reaches it.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  log_level: warn
+
+common:
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+
+schema_config:
+  configs:
+    - from: 2026-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  retention_period: 336h
+  # What a mistake in the code can write before it is cut off.
+  ingestion_rate_mb: 4
+  ingestion_burst_size_mb: 8
+  max_line_size: 64KB
+  otlp_config:
+    resource_attributes:
+      # Two attributes are index labels; everything else, trace and process ID included, can be
+      # filtered on but does not multiply the number of streams.
+      ignore_defaults: true
+      attributes_config:
+        - action: index_label
+          attributes: [service.name, deployment.environment.name]
+
+# Deletes what is older than the retention period; without it logs would be kept forever.
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+analytics:
+  reporting_enabled: false
