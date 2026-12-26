@@ -67,7 +67,7 @@ services:
   # S3-compatible object storage for development. Production uses any S3-compatible service;
   # the application talks to it only through the object-storage adapter.
   object-storage:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     environment:
       RUSTFS_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-research_dev}
       RUSTFS_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-research_dev_secret}
